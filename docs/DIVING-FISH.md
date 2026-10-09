@@ -20,7 +20,7 @@ dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --batch-human 5
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --batch-human 6 .reference/charts/game-extracted artifacts/evaluation/human-remaster
 ```
 
-输出同样是 `summary.json`，其中 `planner` 标明求解器。需要和基线对比时，再按[配置与动作规划](HUMAN-PLANNER.md)使用 `--compare-planners 5 all` 和 `--compare-planners 6 all`。不要运行其他难度后再丢弃结果。
+输出同样是 `summary.json`，其中 `planner` 标明求解器。所有生成入口均使用 `HumanPlanner`；实现与验证范围见[配置与动作规划](HUMAN-PLANNER.md)。不要运行其他难度后再丢弃结果。
 
 两个难度分别生成上传包，再分别上传到同一评估账号。每次使用新的输出目录：
 

@@ -130,7 +130,7 @@ public static class PatternAnalyzer
                 var step = ButtonStep(demands[start].Note.StartPosition, following.Demands[lane].Note.StartPosition);
                 var direction = lane == 0 ? following.Direction : following.SecondDirection;
                 if (Math.Sign(step) == direction && Math.Abs(step) is 1 or 2 &&
-                    interval <= NormalHandPlanner.FastSweepInterval * Math.Abs(step) + Epsilon)
+                    interval <= HumanMotionModel.FastSweepIntervalSeconds * Math.Abs(step) + Epsilon)
                     return following with { Demands = new[] { demands[start] }.Concat(following.Demands).ToArray() };
             }
             return null;
@@ -175,7 +175,7 @@ public static class PatternAnalyzer
         if (interval <= Epsilon) return false;
         var steps = Enumerable.Range(0, 2).Select(lane => ButtonStep(previous[lane].Note.StartPosition, next[lane].Note.StartPosition)).ToArray();
         if (steps.Where((step, lane) => Math.Sign(step) != directions[lane] || Math.Abs(step) is not (1 or 2) ||
-                interval > NormalHandPlanner.FastSweepInterval * Math.Abs(step) + Epsilon).Any()) return false;
+                interval > HumanMotionModel.FastSweepIntervalSeconds * Math.Abs(step) + Epsilon).Any()) return false;
         if (directions[0] == directions[1]) return true;
         var separation = ((previous[1].Note.StartPosition - previous[0].Note.StartPosition) * directions[0] + 8) % 8;
         return separation > Math.Abs(steps[0]) + Math.Abs(steps[1]);

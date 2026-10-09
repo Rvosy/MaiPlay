@@ -75,20 +75,6 @@ public sealed class PlannerComparisonTests
     }
 
     [Fact]
-    public void BaselineReportSeparatesFullScoreFromExecutableMotion()
-    {
-        var plan = NormalHandPlanner.Plan(SimaiParser.ParseChart("(120)1-5[0.5##1]/5-1[0.5##1],E", first: 1));
-        var inspected = PlannerComparison.WithMotionDiagnostics(plan);
-
-        Assert.True(inspected.AllCriticalPerfect);
-        Assert.False(inspected.IsExecutable);
-        Assert.False(inspected.IsSolved);
-        Assert.Single(inspected.Diagnostics!.Movement.Collisions.Intervals);
-        Assert.Equal(plan.Tracks, inspected.Tracks);
-        Assert.Equal(plan.Results, inspected.Results);
-    }
-
-    [Fact]
     public void ComparisonReturnsRegressionForNewCollisionWithIdenticalGrades()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"MaiPlay-motion-comparison-{Guid.NewGuid():N}");
@@ -100,7 +86,7 @@ public sealed class PlannerComparisonTests
             File.WriteAllText(Path.Combine(root, "maidata.txt"), "&title=Collision\n&first=1\n&lv_5=11.6\n&inote_5=(120)1,E\n");
             HandPlan Colliding(Chart chart)
             {
-                var plan = NormalHandPlanner.Plan(chart);
+                var plan = HumanPlanner.Plan(chart);
                 var original = Assert.Single(plan.Tracks);
                 HandTrack[] tracks = [original, original with { Hand = original.Hand == HandSide.Left ? HandSide.Right : HandSide.Left }];
                 var replay = new HandReplay(tracks);
@@ -108,7 +94,7 @@ public sealed class PlannerComparisonTests
                 var results = session.Advance(session.FinishTime + .1).Where(e => e.IsFinal).ToArray();
                 return plan with { Tracks = tracks, Replay = replay, Results = results, Achievement = session.Achievement.Percentage, DXScore = session.DXScore };
             }
-            var exit = PlannerComparison.Run(root, output, 5, "11+", chart => NormalHandPlanner.Plan(chart), Colliding,
+            var exit = PlannerComparison.Run(root, output, 5, "11+", chart => HumanPlanner.Plan(chart), Colliding,
                 "baseline", "candidate");
 
             Assert.Equal(2, exit);
@@ -143,7 +129,7 @@ public sealed class PlannerComparisonTests
             HandPlan Baseline(Chart chart)
             {
                 calls.Add(chart.Difficulty);
-                return NormalHandPlanner.Plan(chart);
+                return HumanPlanner.Plan(chart);
             }
             var exitCode = PlannerComparison.Run(root, output, 5, "11+", Baseline,
                 _ => throw new InvalidOperationException("candidate failed"), "baseline", "candidate");

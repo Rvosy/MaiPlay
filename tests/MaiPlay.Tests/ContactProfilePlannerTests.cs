@@ -4,13 +4,11 @@ namespace MaiPlay.Tests;
 
 public sealed class ContactProfilePlannerTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void OrdinaryTouchesKeepPalmContact(bool human)
+    [Fact]
+    public void OrdinaryTouchesKeepPalmContact()
     {
         var chart = SimaiParser.ParseChart("(120)C,E", first: 1);
-        var plan = Plan(chart, human);
+        var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.AllCriticalPerfect, Explain(plan));
         var pose = ContactPose(plan, Assert.Single(plan.Strokes));
         var contact = Assert.Single(pose.Contacts);
@@ -20,14 +18,12 @@ public sealed class ContactProfilePlannerTests
     }
 
     [Theory]
-    [InlineData(false, "E2h[#0.025]", "1")]
-    [InlineData(true, "E2", "1")]
-    [InlineData(false, "E2h[#0.025]", "1h[#0.5]")]
-    [InlineData(true, "E2", "1h[#0.5]")]
-    public void TouchContactAvoidsEarlyHitsAndUnrelatedTouchKeepsPalm(bool human, string touch, string next)
+    [InlineData("E2", "1")]
+    [InlineData("E2", "1h[#0.5]")]
+    public void TouchContactAvoidsEarlyHitsAndUnrelatedTouchKeepsPalm(string touch, string next)
     {
         var chart = SimaiParser.ParseChart($"(120){{#0.1}}{touch},{next},{{#1}}C,E", first: 1);
-        var plan = Plan(chart, human);
+        var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.AllCriticalPerfect, Explain(plan));
         Assert.Empty(plan.Gaps);
         var hit = Assert.Single(plan.Results, e => e.IsFinal && e.Note.Source == next);
@@ -37,13 +33,11 @@ public sealed class ContactProfilePlannerTests
         VerifyReplay(plan);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AdjacentButtonChordStillUsesTwoHandsAndTheOriginalFingerWidth(bool human)
+    [Fact]
+    public void AdjacentButtonChordStillUsesTwoHandsAndTheOriginalFingerWidth()
     {
         var chart = SimaiParser.ParseChart("(120)1/2,E", first: 1);
-        var plan = Plan(chart, human);
+        var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.AllCriticalPerfect, Explain(plan));
         Assert.Equal(2, plan.Strokes.Select(s => s.Hand).Distinct().Count());
         foreach (var stroke in plan.Strokes)
@@ -62,7 +56,6 @@ public sealed class ContactProfilePlannerTests
         VerifyReplay(plan);
     }
 
-    private static HandPlan Plan(Chart chart, bool human) => human ? HumanPlanner.Plan(chart) : NormalHandPlanner.Plan(chart);
 
     private static HandPose ContactPose(HandPlan plan, PlannedStroke stroke) =>
         Assert.IsType<HandPose>(plan.Replay.PoseAt(stroke.Hand, stroke.Start + .005));

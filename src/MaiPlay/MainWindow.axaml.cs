@@ -26,6 +26,8 @@ public sealed partial class MainWindow : Window
     private HandPlan? _generatedPlan;
     private CancellationTokenSource? _planning;
     private bool _closed;
+    private readonly HashSet<Key> _heldFrameKeys = [];
+    private WindowState _windowStateBeforeFullscreen;
     private bool _ready, _loading, _audioReady, _wasPlaying;
 
     public MainWindow()
@@ -39,6 +41,8 @@ public sealed partial class MainWindow : Window
         Opened += async (_, _) => await InitializeAsync();
         Closed += (_, _) => { _closed = true; _planning?.Cancel(); _timer.Stop(); SaveSettings(); _sounds.Dispose(); _audio.Dispose(); _skin?.Dispose(); };
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => _heldFrameKeys.Remove(e.Key), RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => _heldFrameKeys.Clear();
     }
 
     private async Task InitializeAsync()
@@ -146,6 +150,8 @@ public sealed partial class MainWindow : Window
         _sounds.Reset();
         _session = new PlaybackSession(choice.Chart, ModePicker.SelectedIndex == 1 ? PlayMode.Algorithm : PlayMode.AutoPlay,
             _generatedPlan?.Replay.Events ?? _inputLog?.Events);
+        PlayfieldSongTitle.Text = choice.Chart.Title;
+        PlayfieldDifficulty.Text = $"{choice.Chart.DifficultyName} · 定数 {choice.Chart.Level}";
         Playfield.Chart = choice.Chart;
         Playfield.Engine = _session;
         Playfield.HandReplay = _generatedPlan?.Replay ?? _inputLog?.HandReplay;
@@ -199,22 +205,25 @@ public sealed partial class MainWindow : Window
     {
         Playfield.Time = time;
         Playfield.InvalidateVisual();
-        ComboText.Text = (_session?.Combo ?? 0).ToString();
-        CompletedText.Text = (_session?.Completed ?? 0).ToString();
-        MissText.Text = (_session?.Missed ?? 0).ToString();
-        RemainingText.Text = (_session?.Remaining ?? 0).ToString();
+        NoteProgressText.Text = $"{(_session?.Completed ?? 0) + (_session?.Missed ?? 0)} / {_session?.Chart.Notes.Count ?? 0} NOTES";
         DxScoreText.Text = $"DX  {_session?.DXScore ?? 0} / {_session?.MaximumDXScore ?? 0}";
         RatingText.Text = _session is { } ratingSession && decimal.TryParse(ratingSession.Chart.Level,
             System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var constant)
             ? $"Rating  {RatingCalculator.Calculate(constant, ratingSession.Achievement.Percentage)} / {RatingCalculator.Calculate(constant, 101)} · 定数 {constant}"
             : "Rating —（缺少定数）";
         TimingSummary.Text = $"FAST {_session?.FastCount ?? 0} · LATE {_session?.LateCount ?? 0}";
+        PlayfieldTiming.Text = TimingSummary.Text;
         int Count(string family) => _session is null ? 0 : Enum.GetValues<AchievementGrade>()
             .Where(x => JudgementDisplay.Family(x) == family).Sum(x => _session.GradeCounts[(int)x]);
+        CriticalPerfectText.Text = Count("CP").ToString();
+        PerfectText.Text = Count("PERFECT").ToString();
+        GreatText.Text = Count("GREAT").ToString();
+        GoodText.Text = Count("GOOD").ToString();
+        MissText.Text = Count("MISS").ToString();
         GradeSummary.Text = $"CP {Count("CP")} · PERFECT {Count("PERFECT")}\nGREAT {Count("GREAT")} · GOOD {Count("GOOD")}";
         var duration = _audioReady ? _audio.Duration : _session?.Chart.Duration ?? 0;
         Progress.SetTime(time);
-        TimeText.Text = $"{FormatTime(time)} / {FormatTime(duration)}";
+        TimeText.Text = $"{FormatTime(time, true)} / {FormatTime(duration)}";
         JudgmentText.Text = _session?.LastEvent is { } last
             ? $"{JudgementDisplay.Label(last.Grade)} {JudgementDisplay.Timing(last)} · {last.Note.Kind} · {FormatTime(last.Time)}"
             : "空格：播放 / 暂停 · R：重开";
@@ -279,6 +288,29 @@ public sealed partial class MainWindow : Window
     }
 
     private void ZoomIn_Click(object? sender, RoutedEventArgs e) => Progress.Zoom(.5);
+    private void PreviousFrame_Click(object? sender, RoutedEventArgs e) => StepFrame(-1);
+    private void NextFrame_Click(object? sender, RoutedEventArgs e) => StepFrame(1);
+
+    private void StepFrame(int direction)
+    {
+        if (!_audioReady || _session is null || _loading || _planning != null || SettingsPanel.IsVisible) return;
+        Pause();
+        Seek(_audio.Position + direction / 60d);
+    }
+
+    private void PlaybackRate_Changed(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || PlaybackRatePicker.SelectedItem is not ComboBoxItem { Tag: string value }) return;
+        try
+        {
+            var resume = _audio.IsPlaying;
+            Pause();
+            _audio.PlaybackRate = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+            if (resume) Play_Click(this, new());
+            UpdateTransport();
+        }
+        catch (Exception ex) { AudioFailure(ex); }
+    }
     private void ZoomOut_Click(object? sender, RoutedEventArgs e) => Progress.Zoom(2);
     private void FitTimeline_Click(object? sender, RoutedEventArgs e) => Progress.Fit();
     private void PlanIssue_Changed(object? sender, SelectionChangedEventArgs e)
@@ -317,24 +349,60 @@ public sealed partial class MainWindow : Window
     {
         if (!_ready) return;
         PlayButton.IsEnabled = RestartButton.IsEnabled = _audioReady && !_loading && _planning is null;
+        PreviousFrameButton.IsEnabled = NextFrameButton.IsEnabled = PlayButton.IsEnabled;
+        PlaybackRatePicker.IsEnabled = !_loading && _planning is null;
         Progress.IsEnabled = _audioReady && !_loading && _planning is null;
         GeneratePlanButton.IsEnabled = _session != null && !_loading && _planning is null;
-        PlannerPicker.IsEnabled = _planning is null;
         GeneratePlanButton.Content = _planning is null ? "求解手顺" : "正在求解并核验…";
         PlayButton.Content = _audio.IsPlaying ? "暂停" : "播放";
         PlaybackLabel.Text = _audio.IsPlaying ? "播放中" : _audioReady && _audio.Position >= _audio.Duration ? "播放结束" : "已暂停";
     }
 
+    private void Fullscreen_Click(object? sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.FullScreen)
+        {
+            WindowState = _windowStateBeforeFullscreen;
+            FullscreenButton.Content = "全屏";
+        }
+        else
+        {
+            _windowStateBeforeFullscreen = WindowState;
+            WindowState = WindowState.FullScreen;
+            FullscreenButton.Content = "退出全屏";
+        }
+    }
+
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F11 || (e.Key == Key.Escape && WindowState == WindowState.FullScreen))
+        {
+            Fullscreen_Click(this, new());
+            e.Handled = true;
+            return;
+        }
         if (SettingsPanel.IsVisible)
         {
             if (e.Key == Key.Escape) { CloseSettings_Click(this, new()); e.Handled = true; }
             return;
         }
         if (e.Source is TextBox or ComboBox or ComboBoxItem or NumericUpDown || e.KeyModifiers != KeyModifiers.None) return;
+        if (e.Key is Key.Left or Key.Right)
+        {
+            var frames = _heldFrameKeys.Add(e.Key) ? 1 : 3;
+            StepFrame((e.Key == Key.Left ? -1 : 1) * frames);
+            e.Handled = true;
+        }
+        if (e.Key is Key.Up or Key.Down && PlaybackRatePicker.IsEnabled)
+        {
+            PlaybackRatePicker.SelectedIndex = Math.Clamp(PlaybackRatePicker.SelectedIndex + (e.Key == Key.Up ? 1 : -1),
+                0, PlaybackRatePicker.ItemCount - 1);
+            e.Handled = true;
+        }
         if (e.Key == Key.Space) { Play_Click(this, new()); e.Handled = true; }
         if (e.Key == Key.R) { Restart_Click(this, new()); e.Handled = true; }
+        if (e.Key == Key.OemComma) { StepFrame(-1); e.Handled = true; }
+        if (e.Key == Key.OemPeriod) { StepFrame(1); e.Handled = true; }
     }
 
     private void Difficulty_Changed(object? sender, SelectionChangedEventArgs e)
@@ -391,15 +459,13 @@ public sealed partial class MainWindow : Window
         if (_session is null || _planning != null || _loading) return;
         Pause();
         var chart = _session.Chart;
-        var useHumanPlanner = PlannerPicker.SelectedIndex == 1;
         using var cancellation = new CancellationTokenSource();
         _planning = cancellation;
         UpdateTransport();
         SetStatus("正在求解手顺，并通过实际输入核验整首谱面…");
         try
         {
-            var plan = await Task.Run(() => useHumanPlanner ? HumanPlanner.Plan(chart, cancellation.Token)
-                : NormalHandPlanner.Plan(chart, cancellation.Token), cancellation.Token);
+            var plan = await Task.Run(() => HumanPlanner.Plan(chart, cancellation.Token), cancellation.Token);
             if (_closed || cancellation.IsCancellationRequested || _session?.Chart != chart) return;
             _generatedPlan = plan;
             _inputLog = null;
@@ -462,10 +528,10 @@ public sealed partial class MainWindow : Window
         var algorithm = ModePicker.SelectedIndex == 1;
         ModeLabel.Text = algorithm ? _generatedPlan is null ? "ALGORITHM / INPUT REPLAY" : "ALGORITHM / SOLUTION" : "AUTO PLAY";
         ModeHint.Text = !algorithm ? "按谱面时机自动完成，显示理想判定。"
-            : _generatedPlan is { } plan ? $"求解结果 · CP {plan.Results.Count - plan.Errors.Count}/{plan.Chart.Notes.Count} · 缺口 {plan.Gaps.Count}\n○ 蓝色左手 · ◇ 橙色右手"
+            : _generatedPlan is { } plan ? $"求解结果 · CP {plan.Results.Count - plan.Errors.Count}/{plan.Chart.Notes.Count} · 缺口 {plan.Gaps.Count}\n● 蓝色左手 · ● 红色右手"
             : _inputLog is null ? "未加载输入。可在设置中加载日志；无输入时按实际状态判定。"
             : $"回放 {Path.GetFileName(_settings.InputLogPath)} · {_inputLog.Events.Count} 条区域输入。" +
-              (_inputLog.HandReplay is null ? "" : "\n○ 蓝色左手 · ◇ 橙色右手");
+              (_inputLog.HandReplay is null ? "" : "\n● 蓝色左手 · ● 红色右手");
         ToolTip.SetTip(ModeHint, algorithm ? _settings.InputLogPath : null);
         InputLogHint.Text = _generatedPlan is { } generated ? $"当前谱面的求解结果 · {generated.Strokes.Count} 个动作\n整首核验 {generated.Results.Count - generated.Errors.Count} CP · {generated.Achievement:F4}%"
             : _inputLog is null ? "未加载输入日志。算法游玩将按无输入状态判定。"
@@ -513,7 +579,7 @@ public sealed partial class MainWindow : Window
 
     private async void Demo_Click(object? sender, RoutedEventArgs e) => await LoadDemoAsync();
 
-    private async void NormalDemo_Click(object? sender, RoutedEventArgs e)
+    private async void PlanDemo_Click(object? sender, RoutedEventArgs e)
     {
         if (_loading || _planning != null) return;
         await LoadSongAsync(Path.Combine(AppContext.BaseDirectory, "samples", "HandReplay", "maidata.txt"));
@@ -682,7 +748,9 @@ public sealed partial class MainWindow : Window
         { SetStatus($"设置无法保存：{e.Message}", true); }
     }
 
-    private static string FormatTime(double time) => $"{(time < 0 ? "−" : "")}{(int)Math.Abs(time) / 60:00}:{Math.Abs(time) % 60:00.0}";
+    private static string FormatTime(double time, bool precise = false)
+        => $"{(time < 0 ? "−" : "")}{(int)Math.Abs(time) / 60:00}:" +
+           (Math.Abs(time) % 60).ToString(precise ? "00.000" : "00.0", System.Globalization.CultureInfo.InvariantCulture);
     private sealed record DifficultyChoice(Chart Chart) { public override string ToString() => $"{Chart.DifficultyName}  ·  {Chart.Level}"; }
     private sealed record SkinChoice(string? Path) { public override string ToString() => Path == null ? "MaiPlay · 内置" : System.IO.Path.GetFileNameWithoutExtension(Path); }
 }

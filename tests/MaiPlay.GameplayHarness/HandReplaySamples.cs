@@ -23,17 +23,17 @@ internal static class HandReplaySamples
             """);
         WriteClockAudio(Path.Combine(output, "track.wav"));
         var chart = SimaiParser.LoadSong(output).Charts.Single();
-        var plan = NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart);
         if (!plan.AllCriticalPerfect) throw new InvalidDataException("求解示例未通过整首判定核验。");
         File.WriteAllText(Path.Combine(output, "hands.json"), JsonSerializer.Serialize(new InputLog { Hands = plan.Tracks }, Json));
-        var reports = Path.Combine("artifacts", "normal-planner-validation");
+        var reports = Path.Combine("artifacts", "human-planner-validation");
         Directory.CreateDirectory(reports);
         Verify(chart, Path.Combine(output, "hands.json"), Path.Combine(reports, "sample-results.json"), 12);
         WriteTechniques(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, "HandTechniques"));
         if (officialSong is not null)
         {
             var official = SimaiParser.LoadSong(officialSong).Charts.Single(c => c.Difficulty == 4);
-            var officialPlan = NormalHandPlanner.Plan(official);
+            var officialPlan = HumanPlanner.Plan(official);
             var path = Path.Combine(reports, "official-expert-hands.json");
             File.WriteAllText(path, JsonSerializer.Serialize(new InputLog { Hands = officialPlan.Tracks }, Json));
             Verify(official, path, Path.ChangeExtension(path, ".results.json"), official.Duration + 2);

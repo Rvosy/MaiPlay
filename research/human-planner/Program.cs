@@ -113,7 +113,7 @@ internal static class PatternValidation
                 g.Sum(c => c.Segments.Count(s => s.Kind == PatternKind.Rotation)), g.Sum(c => c.Segments.Count(s => s.Kind == PatternKind.Jack)),
                 choices.Count(c => c.Chart.Difficulty == g.Key.Difficulty && c.Chart.DisplayLevel == g.Key.DisplayLevel))).ToArray();
         var selection = new Selection(DateTimeOffset.UtcNow, Hash(typeof(HumanPlanner).Assembly.Location),
-            "Expert >= 12+; Master >= 11+; Re:Master excluded", NormalHandPlanner.FastRepeatInterval,
+            "Expert >= 12+; Master >= 11+; Re:Master excluded", HumanMotionModel.DefaultPreferredStrikeIntervalSeconds,
             files.Length, eligible, charts.Count, inventory, failures, choices);
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         File.WriteAllText(output, JsonSerializer.Serialize(selection, JsonOptions));
@@ -143,13 +143,12 @@ internal static class PatternValidation
             {
                 if (Hash(file) != entry.ChartSha256) throw new InvalidOperationException("谱面 SHA-256 与选取清单不一致。");
                 var chart = SimaiParser.LoadSong(file).Charts.Single(c => c.Difficulty == entry.Difficulty);
-                var baseline = Measure(chart, entry.Segments, c => NormalHandPlanner.Plan(c), model);
                 var candidate = Measure(chart, entry.Segments, c => HumanPlanner.Plan(c), model);
-                results.Add(new(chosen, baseline, candidate, Regressions(baseline, candidate), null));
+                results.Add(new(chosen, candidate, null));
             }
             catch (Exception error)
             {
-                results.Add(new(chosen, null, null, [], $"{error.GetType().Name}: {error.Message}"));
+                results.Add(new(chosen, null, $"{error.GetType().Name}: {error.Message}"));
             }
             var count = Interlocked.Increment(ref done);
             Console.WriteLine($"{count}/{selection.Charts.Count} · {entry.Title} #{entry.Difficulty} · {timer.Elapsed.TotalSeconds:F1}s");
@@ -160,14 +159,13 @@ internal static class PatternValidation
             Hash(typeof(HumanPlanner).Assembly.Location), InputLog.CurrentRuleVersion,
             new(model.Geometry.JudgementRadiusMillimeters, model.MaxSpeedMillimetersPerSecond, model.PreferredSpeedMillimetersPerSecond,
                 model.PreferredStrikeIntervalSeconds, selection.FastJackIntervalExclusive),
-            watch.Elapsed.TotalSeconds, selection.Scope, ordered.Count(c => c.Error is not null || c.Baseline?.Error is not null || c.Candidate?.Error is not null),
-            ordered.Count(c => c.Regressions.Count > 0),
-            Aggregate(ordered.Select(c => c.Baseline).OfType<PlanMetrics>()), Aggregate(ordered.Select(c => c.Candidate).OfType<PlanMetrics>()), ordered);
+            watch.Elapsed.TotalSeconds, selection.Scope, ordered.Count(c => c.Error is not null || c.Candidate?.Error is not null),
+            Aggregate(ordered.Select(c => c.Candidate).OfType<PlanMetrics>()), ordered);
         Directory.CreateDirectory(output);
         File.WriteAllText(Path.Combine(output, "pattern-validation.json"), JsonSerializer.Serialize(report, JsonOptions));
         File.WriteAllText(Path.Combine(output, "pattern-validation.md"), ValidationMarkdown(report));
-        Console.WriteLine($"完成 {ordered.Length} 张：回退 {report.RegressedCharts}，异常 {report.Errors}；旋转完整段 {report.Baseline.CompletedRotations} → {report.Candidate.CompletedRotations}/{report.Candidate.Rotations}。");
-        return report.Errors > 0 ? 1 : report.RegressedCharts > 0 ? 2 : 0;
+        Console.WriteLine($"完成 {ordered.Length} 张：异常 {report.Errors}；旋转完整段 {report.Candidate.CompletedRotations}/{report.Candidate.Rotations}。");
+        return report.Errors > 0 ? 1 : 0;
     }
 
     private static PlanMetrics Measure(Chart chart, IReadOnlyList<SegmentCase> segments, Func<Chart, HandPlan> planner, HumanMotionModel model)
@@ -205,23 +203,6 @@ internal static class PatternValidation
         }
     }
 
-    private static IReadOnlyList<string> Regressions(PlanMetrics baseline, PlanMetrics candidate)
-    {
-        if (baseline.Error is not null || candidate.Error is not null) return [];
-        var reasons = new List<string>();
-        if (candidate.CP < baseline.CP || candidate.Achievement < baseline.Achievement || candidate.DXScore < baseline.DXScore)
-            reasons.Add("judgement");
-        if (candidate.Gaps > baseline.Gaps) reasons.Add("gaps");
-        if (candidate.Patterns.Count(p => p.Kind == PatternKind.Rotation && p.Completed) < baseline.Patterns.Count(p => p.Kind == PatternKind.Rotation && p.Completed))
-            reasons.Add("rotation-completion");
-        var before = Aggregate([baseline]);
-        var after = Aggregate([candidate]);
-        if (after.AssignedFastJackPairs < before.AssignedFastJackPairs) reasons.Add("fast-jack-assignment");
-        if (after.FastJackSameHandRatio is { } afterRatio && before.FastJackSameHandRatio is { } beforeRatio && afterRatio > beforeRatio + 1e-9)
-            reasons.Add("fast-jack-same-hand");
-        return reasons;
-    }
-
     private static Totals Aggregate(IEnumerable<PlanMetrics> source)
     {
         var plans = source.Where(p => p.Error is null).ToArray();
@@ -235,27 +216,25 @@ internal static class PatternValidation
     private static string ValidationMarkdown(ValidationReport report)
     {
         var text = new StringBuilder("# 高速旋转与纵连回放验证\n\n");
-        text.AppendLine("清单按实际 PatternAnalyzer 配置与等级选取，选取不依赖曲名。每张谱分别运行 NormalHandPlanner 和 HumanPlanner，并核验整曲输入回放。此处为压力样本，不能代替整库或对应等级的通过率。").AppendLine();
+        text.AppendLine("清单按实际 PatternAnalyzer 配置与等级选取，选取不依赖曲名。每张谱运行 HumanPlanner，并核验整曲输入回放。此处为压力样本，不能代替整库或对应等级的通过率。").AppendLine();
         text.AppendLine(FormattableString.Invariant($"模型：判定环半径 {report.Model.JudgementRadiusMillimeters:F3} mm，速度上限 {report.Model.MaxSpeedMillimetersPerSecond:F0} mm/s，偏好速度 {report.Model.PreferredSpeedMillimetersPerSecond:F0} mm/s，偏好单手击打间隔 {report.Model.PreferredStrikeIntervalSeconds:F3} 秒。速度和击打偏好是未标定的搜索参数。")).AppendLine();
         text.AppendLine(FormattableString.Invariant($"Rotation 完整段要求段内全部音符 CP。快纵连来自 Jack 内间隔小于 {report.Model.FastJackIntervalExclusive:F3} 秒、至少 3 音符的连续子段；同手重复比例为相邻两音都有唯一分配手时，同手的音符对数除以可比较音符对数。未分配的音符对另记，避免漏打使比例看起来更低。")).AppendLine();
         text.AppendLine("| 求解器 | 全 CP 谱 | CP / 音符 | Gap | Rotation 完整 / 总段 | 快纵连完整 / 总段 | 同手 / 已分配音符对 | 未分配音符对 | 累计秒数 |");
         text.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|---:|");
-        AppendTotal("NormalHandPlanner", report.Baseline);
         AppendTotal("HumanPlanner", report.Candidate);
-        text.AppendLine().AppendLine($"异常 {report.Errors} 张；出现至少一项回退 {report.RegressedCharts} 张。回退包含成绩下降、Gap 增加、Rotation 完整段减少、快纵连分配减少或同手重复比例上升，逐项原因保存在 JSON。").AppendLine();
-        text.AppendLine("| 谱面 | 难度 / 等级 | CP 基线 → 候选 | Gap | 完整 Rotation | 快纵连同手比例 | 回退项 |");
+        text.AppendLine().AppendLine($"异常 {report.Errors} 张。").AppendLine();
+        text.AppendLine("| 谱面 | 难度 / 等级 | CP / 音符 | Gap | 完整 Rotation | 快纵连同手比例 | 异常 |");
         text.AppendLine("|---|---|---:|---:|---:|---:|---|");
         foreach (var item in report.Charts)
         {
             var chart = item.Selection.Chart;
-            if (item.Baseline is null || item.Candidate is null)
+            if (item.Candidate is null)
             {
                 text.AppendLine($"| {chart.Title.Replace("|", "\\|")} | {chart.Difficulty}/{chart.DisplayLevel} | 异常 | | | | {item.Error?.Replace("|", "\\|")} |");
                 continue;
             }
-            var before = Aggregate([item.Baseline]);
             var after = Aggregate([item.Candidate]);
-            text.AppendLine($"| {chart.Title.Replace("|", "\\|")} | {chart.Difficulty}/{chart.DisplayLevel} | {item.Baseline.CP} → {item.Candidate.CP} / {chart.Notes} | {item.Baseline.Gaps} → {item.Candidate.Gaps} | {before.CompletedRotations} → {after.CompletedRotations} / {after.Rotations} | {Percent(before.FastJackSameHandRatio)} → {Percent(after.FastJackSameHandRatio)} | {string.Join(", ", item.Regressions)} |");
+            text.AppendLine($"| {chart.Title.Replace("|", "\\|")} | {chart.Difficulty}/{chart.DisplayLevel} | {item.Candidate.CP} / {chart.Notes} | {item.Candidate.Gaps} | {after.CompletedRotations} / {after.Rotations} | {Percent(after.FastJackSameHandRatio)} | {item.Candidate.Error} |");
         }
         text.AppendLine().AppendLine("[pattern-validation.json](pattern-validation.json) 保留选取理由、谱面与程序集 SHA-256、各段判定和动作统计；不含谱面正文或手部轨迹。");
         return text.ToString();
@@ -285,7 +264,7 @@ internal static class PatternValidation
             while (index < pattern.Demands.Count)
             {
                 var end = index + 1;
-                while (end < pattern.Demands.Count && pattern.Demands[end].Start - pattern.Demands[end - 1].Start < NormalHandPlanner.FastRepeatInterval - 1e-8)
+                while (end < pattern.Demands.Count && pattern.Demands[end].Start - pattern.Demands[end - 1].Start < HumanMotionModel.DefaultPreferredStrikeIntervalSeconds - 1e-8)
                     end++;
                 if (end - index >= 3)
                 {
@@ -343,7 +322,7 @@ internal static class PatternValidation
         int FastJackPairs, int AssignedFastJackPairs, int SameHandFastJackPairs);
     private sealed record PlanMetrics(string Status, int Notes, int CP, int Gaps, decimal Achievement, int DXScore,
         double Seconds, HumanMotionMetrics? Movement, IReadOnlyList<PatternMetrics> Patterns, string? Error);
-    private sealed record ChartValidation(SelectedChart Selection, PlanMetrics? Baseline, PlanMetrics? Candidate, IReadOnlyList<string> Regressions, string? Error);
+    private sealed record ChartValidation(SelectedChart Selection, PlanMetrics? Candidate, string? Error);
     private sealed record Totals(int Charts, int AllCP, int Notes, int CP, int Gaps, double Seconds, int Rotations, int CompletedRotations,
         int FastJacks, int CompletedFastJacks, int FastJackPairs, int AssignedFastJackPairs, int SameHandFastJackPairs)
     {
@@ -352,6 +331,6 @@ internal static class PatternValidation
     private sealed record ModelParameters(double JudgementRadiusMillimeters, double MaxSpeedMillimetersPerSecond,
         double PreferredSpeedMillimetersPerSecond, double PreferredStrikeIntervalSeconds, double FastJackIntervalExclusive);
     private sealed record ValidationReport(DateTimeOffset CreatedAtUtc, string SelectionSha256, string SelectionAnalysisAssemblySha256,
-        string PlannerAssemblySha256, string RuleVersion, ModelParameters Model, double Seconds, string Scope, int Errors, int RegressedCharts,
-        Totals Baseline, Totals Candidate, IReadOnlyList<ChartValidation> Charts);
+        string PlannerAssemblySha256, string RuleVersion, ModelParameters Model, double Seconds, string Scope, int Errors,
+        Totals Candidate, IReadOnlyList<ChartValidation> Charts);
 }

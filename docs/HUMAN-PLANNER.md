@@ -1,10 +1,10 @@
 # 配置与动作规划
 
-`HumanPlanner` 是开发版的试验求解器。它按谱面配置生成局部打法候选，在同一次搜索中连接各段动作，并通过现有判定器核验整首谱面。默认入口仍使用 `NormalHandPlanner`；新求解器已接入开发版，尚未发布。
+`HumanPlanner` 是当前开发版唯一的手顺求解器。它按谱面配置生成局部打法候选，在同一次搜索中连接各段动作，并通过现有判定器核验整首谱面。基线求解器及其界面选择已移除；该入口变更尚未发布。
 
 ## 使用
 
-打开歌曲并选择难度，在主界面「运行模式」区域将「基线手顺」切换为「配置与动作规划（试验）」，再点击「求解手顺」。规划结束后可播放完整或部分完成的方案。回放、缺口定位和输入日志格式见[输入回放指南](INPUT-REPLAY.md)。
+打开歌曲并选择难度，在主界面「运行模式」区域点击「求解手顺」。规划结束后可播放完整或部分完成的方案。回放、缺口定位和输入日志格式见[输入回放指南](INPUT-REPLAY.md)。
 
 离线生成一张 Master 谱面：
 
@@ -12,20 +12,9 @@
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --plan-human "歌曲目录" artifacts/human-planner-validation/曲目名 5
 ```
 
-输出 `hands.json` 和 `results.json`。后者分别记录 `AllCriticalPerfect`、`IsExecutable` 和 `IsSolved`，并保存逐音符判定、分手动作、缺口、运动指标和独立 Slide 接缝。试验求解器还提供搜索成本、配置完成情况和打法使用次数；基线未提供的搜索统计为 `null`。两个入口都按同一运动模型补充报告，基线搜索本身保持原有行为。仅 `IsSolved` 为真时退出码为 `0`；未解或违反运动约束时仍保存轨迹并返回 `2`，异常返回 `1`。原有 `--plan` 继续调用基线求解器。
+输出 `hands.json` 和 `results.json`。后者分别记录 `AllCriticalPerfect`、`IsExecutable` 和 `IsSolved`，并保存逐音符判定、分手动作、缺口、运动指标、独立 Slide 接缝、搜索成本、配置完成情况和打法使用次数。仅 `IsSolved` 为真时退出码为 `0`；未解或违反运动约束时仍保存轨迹并返回 `2`，异常返回 `1`。`--plan` 和 `--plan-human` 均调用 `HumanPlanner`。
 
-按等级对照同一批谱面，从紫谱 11+ 和红谱 12+ 开始：
-
-```powershell
-dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --compare-planners 5 11+ .reference/charts/game-extracted reports/human-planner/master-11-plus
-dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --compare-planners 4 12+ .reference/charts/game-extracted reports/human-planner/expert-12-plus
-```
-
-难度编号 `4`、`5` 分别为 Expert、Master。显示等级参数只选取该等级，可依次改为 `12`、`12+`、`13` 等；`all` 选择该难度的全部等级。定数与显示等级的转换由 [`PlannerComparison.DisplayLevel`](../tests/MaiPlay.GameplayHarness/PlannerComparison.cs) 负责。
-
-每次对照生成 `comparison.json` 和 `comparison.md`，记录逐谱结果、等级汇总、谱面 SHA-256、判定规则版本、程序集指纹和运动模型参数。报告保存在 `reports/human-planner/`；曲库、音频和完整轨迹保留在本机目录。报告对应生成时的程序集，不自动代表之后修改的结果。
-
-对照保留 `change` 作为成绩变化，按 CP 数、达成率、DX 分数和缺口数比较；新增 `actionChange` 单独比较碰撞、超速、可执行状态、未分配接缝和同手断触。接力次数没有固定优劣，只改变分手、路程或转向等已记录指标时标为 `changed`，供回放检查。判定相同而动作退化的谱面仍列入变化表。退出码 `0` 表示本批未检出成绩或动作退步，不表示全部谱面已解；无匹配谱面或出现解析、求解异常时返回 `1`；任一维度退步或有得有失时返回 `2`。
+按难度批量验证使用 `--batch 难度编号 曲库目录 输出目录`。批次报告的内容和结果范围见[输入回放指南](INPUT-REPLAY.md)。旧的 `--compare-planners` 入口已移除；历史对照报告保留在 `reports/human-planner/`，只代表对应快照的验证结果。
 
 ## 实现分工
 
@@ -35,7 +24,7 @@ dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --compare-plann
 | 配置识别 | [`PatternAnalyzer`](../src/MaiPlay.Core/PatternAnalyzer.cs) | 将需求切为单击、双押、双押流、纵连、交互、轴、楼梯、转圈、散点、长按、Slide、Wifi 和 Touch 等段落 |
 | 独立 Slide 连接 | [`SlideConnections`](../src/MaiPlay.Core/SlideConnections.cs) | 识别名义时刻及端点一致的独立轨道，测量连续接缝与接力结果 |
 | 打法候选 | [`TechniqueCandidates`](../src/MaiPlay.Core/TechniqueCandidates.cs) | 为当前段提供同手、交互、单手扫键、左右接力、双手并扫等适用候选，并保留自由分手候选 |
-| 轨迹与接触 | [`ContactTrajectoryCompiler`](../src/MaiPlay.Core/ContactTrajectoryCompiler.cs) | 基线与新求解器共用掌面与四指接触、触区中心、Slide 校准和 Wifi 双手轨迹 |
+| 轨迹与接触 | [`ContactTrajectoryCompiler`](../src/MaiPlay.Core/ContactTrajectoryCompiler.cs) | 掌面与四指接触、触区中心、Slide 校准和 Wifi 双手轨迹 |
 | 搜索与运动约束 | [`HumanPlanner`](../src/MaiPlay.Core/HumanPlanner.cs)、[`HumanMotionModel`](../src/MaiPlay.Core/HumanMotionModel.cs) | 连接各段动作，检查占手、速度及手部圆碰撞，计算移动、偏侧、投影交叉及时机调整成本 |
 | 既有接触覆盖 | [`DemandCoverageProbe`](../src/MaiPlay.Core/DemandCoverageProbe.cs) | 用单音符真实回放确认已有接触能否直接打到 Tap 或 Touch，为搜索排序提供依据 |
 | 整曲核验 | [`HandReplay`](../src/MaiPlay.Core/HandReplay.cs)、[`PlaybackSession`](../src/MaiPlay.Core/PlaybackSession.cs) | 把轨迹转换为真实输入，再确定判定、成绩及失败位置 |
@@ -106,7 +95,7 @@ Slide 提前结束时，反馈按尾区完成前一采样的实际输入源寻�
 
 [`CabinetGeometry.Approximate43Inch`](../src/MaiPlay.Core/CabinetGeometry.cs) 为现有归一化坐标提供估算的毫米尺度。`ChartPoint` 以判定圈半径为单位；源传感画布和外键近似尚未独立对齐到实物尺寸。该尺度没有经过机台测量，不能把屏幕圆孔、判定圈、传感边界和外键视为同一物理半径。
 
-速度上限、偏好速度和单手偏好击打间隔由 `HumanMotionModel` 构造参数持有，都是可配置的搜索假设，尚未经过人体标定。默认速度上限换算自基线连续扫键已允许的每秒 30 个判定半径；新模型将这一上限统一用于所有移动，因此也比基线的普通空中移动限制宽。它提供搜索范围，不能视为一般玩家的能力标准。搜索成本混合了距离、速度、偏侧、交叉、重复击打、打法偏好和时机调整，只用于方案排序，不表示能量消耗或体力负荷。
+速度上限、偏好速度和单手偏好击打间隔由 `HumanMotionModel` 构造参数持有，都是可配置的搜索假设，尚未经过人体标定。默认速度上限由 `HumanMotionModel` 构造函数按每秒 30 个判定半径换算，统一用于所有移动。它提供搜索范围，不能视为一般玩家的能力标准。搜索成本混合了距离、速度、偏侧、交叉、重复击打、打法偏好和时机调整，只用于方案排序，不表示能量消耗或体力负荷。
 
 `HumanMotionMetrics` 统计生成轨迹的左右手路程、峰值速度、超速分段数、投影交叉次数与时长、方向反转次数，以及单手一秒内的动作峰值。投影交叉只表示屏幕平面中左手位于右手右侧；方向反转指相邻非零移动方向的夹角超过直角。动作峰值使用半开的一秒窗口，同手同刻开始的共享动作只计一次。
 
@@ -115,8 +104,6 @@ Slide 提前结束时，反馈按尾区完成前一采样的实际输入源寻�
 这项检查只近似手心周围的平面占用。任一手离屏后，其高度未知，重叠投影不作为硬碰撞。当前没有完整手掌及伸指轮廓、腕姿、手臂上下关系、前臂碰撞、三维避让或疲劳模型；固定圆不能证明不打结。轨迹仍由线段连接，出段反向成本和接缝速度差是诊断与排序依据，没有为全部拐点建立有限加速度约束。
 
 Touch、TouchHold 和 Slide 默认使用掌面圆，半径由 `ContactTrajectoryCompiler.PalmRadius` 持有，当前比例下直径约 89.4 mm。按钮继续使用原四指接触。掌面是固定估算，不会在搜索中不断放大。整曲回放确认提前误触后，`PlannerTimingFeedback.FingertipCandidates` 找出相关触摸动作，规划器尝试把这些动作改成四指小手，其余动作继续使用掌面。缩小后的 Slide 会按相同接触形状重新校准；只有实际成绩改善才保留缩小方案，时机调整仍是另一条可选修复路径。
-
-基线求解器先尝试大掌的时机候选，再尝试缩手。每次分配最多核验四个已有搜索末态，找到全 CP 即停止；仍有失败时，原始回放反馈得到的小手方案可再完整优化一次，避免中间的局部改善丢掉原先可行的方案。这条恢复分支不会递归增加。
 
 回放显示生成输入所用的接触轮廓，手位圆形和菱形另行保留。接触几何与物理手部圆职责不同，也都尚未经过人体与机台标定；不能把判定接触轮廓当成完整手形或从成绩推断真人可执行性。
 

@@ -18,6 +18,8 @@ public sealed record HumanMotionMetrics(double LeftDistanceMillimeters, double R
 public sealed class HumanMotionModel
 {
     private const double Epsilon = 1e-9;
+    public const double DefaultPreferredStrikeIntervalSeconds = .125;
+    public const double FastSweepIntervalSeconds = .1;
 
     public CabinetGeometry Geometry { get; }
     public double MaxSpeedMillimetersPerSecond { get; }
@@ -27,11 +29,11 @@ public sealed class HumanMotionModel
 
     public HumanMotionModel(CabinetGeometry? geometry = null, double? maxSpeedMillimetersPerSecond = null,
         double preferredSpeedMillimetersPerSecond = 1300,
-        double preferredStrikeIntervalSeconds = NormalHandPlanner.FastRepeatInterval,
+        double preferredStrikeIntervalSeconds = DefaultPreferredStrikeIntervalSeconds,
         double? handBodyRadiusMillimeters = null)
     {
         Geometry = geometry ?? CabinetGeometry.Approximate43Inch;
-        // 沿用基线扫键允许的每秒 30 个判定半径，作为未标定的可配置搜索上界。
+        // 每秒 30 个判定半径作为未标定的可配置搜索上界。
         var maximumSpeed = maxSpeedMillimetersPerSecond ?? Geometry.JudgementRadiusMillimeters * 30;
         if (!double.IsFinite(maximumSpeed) || maximumSpeed <= 0)
             throw new ArgumentOutOfRangeException(nameof(maxSpeedMillimetersPerSecond));

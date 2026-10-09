@@ -58,23 +58,20 @@ public sealed class WifiPalmPlannerTests
 
     [Theory]
     [MemberData(nameof(DirectionsAndDurations))]
-    public void BothPlannersCanJudgeThePalmSweep(int start, double duration)
+    public void PlannerCanJudgeThePalmSweep(int start, double duration)
     {
         var chart = Parse(start, duration);
-        foreach (var human in new[] { false, true })
-        {
-            var plan = human ? HumanPlanner.Plan(chart) : NormalHandPlanner.Plan(chart);
-            Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{human}: {e.Note.Source} {e.Grade}")));
-            Assert.Empty(plan.Gaps);
-            var strokes = plan.Strokes.Where(s => s.Technique == HandTechnique.Slide).ToArray();
-            Assert.Equal(2, strokes.Length);
-            Assert.Equal(strokes[0].Start, strokes[1].Start);
-            Assert.Equal(strokes[0].End, strokes[1].End);
-            Assert.All(plan.Tracks.SelectMany(t => t.Frames).SelectMany(f => f.Contacts).Where(c => c.Channel == InputChannel.Touch),
-                c => Assert.StartsWith("palm", c.Id));
-            Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
-            Replay(chart, plan.Tracks);
-        }
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source} {e.Grade}")));
+        Assert.Empty(plan.Gaps);
+        var strokes = plan.Strokes.Where(s => s.Technique == HandTechnique.Slide).ToArray();
+        Assert.Equal(2, strokes.Length);
+        Assert.Equal(strokes[0].Start, strokes[1].Start);
+        Assert.Equal(strokes[0].End, strokes[1].End);
+        Assert.All(plan.Tracks.SelectMany(t => t.Frames).SelectMany(f => f.Contacts).Where(c => c.Channel == InputChannel.Touch),
+            c => Assert.StartsWith("palm", c.Id));
+        Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
+        Replay(chart, plan.Tracks);
     }
 
     [Theory]

@@ -6,7 +6,7 @@ using MaiPlay.Core;
 
 if (args.Length is < 3 or > 5)
 {
-    Console.Error.WriteLine("用法：曲库目录 样本清单.json 输出.json [重复次数，默认3] [human或normal，默认human]");
+    Console.Error.WriteLine("用法：曲库目录 样本清单.json 输出.json [重复次数，默认3] [human]");
     return 1;
 }
 var json = new JsonSerializerOptions
@@ -17,8 +17,8 @@ var json = new JsonSerializerOptions
 var cases = JsonSerializer.Deserialize<Case[]>(File.ReadAllText(args[1]), json)!;
 var repetitions = args.Length > 3 ? int.Parse(args[3]) : 3;
 var planner = args.Length > 4 ? args[4] : "human";
-if (repetitions < 1 || planner is not ("human" or "normal")) throw new ArgumentException("重复次数须为正数，求解器须为 human 或 normal。");
-HandPlan Solve(Chart chart) => planner == "human" ? HumanPlanner.Plan(chart) : NormalHandPlanner.Plan(chart);
+if (repetitions < 1 || planner != "human") throw new ArgumentException("重复次数须为正数，求解器须为 human。");
+HandPlan Solve(Chart chart) => HumanPlanner.Plan(chart);
 string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 var rows = new List<object>();
 using var process = Process.GetCurrentProcess();

@@ -38,7 +38,7 @@
               </Grid>
               <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                 <Button Content="谱面示例" HorizontalAlignment="Stretch" Click="Demo_Click" />
-                <Button Grid.Column="1" Content="求解示例" HorizontalAlignment="Stretch" Click="NormalDemo_Click" />
+                <Button Grid.Column="1" Content="求解示例" HorizontalAlignment="Stretch" Click="PlanDemo_Click" />
               </Grid>
               <TextBlock x:Name="SongPath" Text="支持 maidata.txt / Simai" Classes="caption" TextTrimming="CharacterEllipsis" />
               <TextBlock Text="难度" Classes="caption" Margin="0,5,0,0" />
@@ -54,10 +54,7 @@
                 <ComboBoxItem Content="Auto Play" />
                 <ComboBoxItem Content="算法游玩" />
               </ComboBox>
-              <ComboBox x:Name="PlannerPicker" SelectedIndex="0">
-                <ComboBoxItem Content="基线手顺" />
-                <ComboBoxItem Content="配置与动作规划（试验）" />
-              </ComboBox>
+              <TextBlock Text="配置与动作规划" Classes="caption" />
               <Button x:Name="GeneratePlanButton" Content="求解手顺" HorizontalAlignment="Stretch" Click="GeneratePlan_Click" IsEnabled="False" />
               <TextBlock x:Name="ModeHint" Text="按谱面时机自动完成，显示理想判定。" Classes="caption" TextWrapping="Wrap" LineHeight="18" />
               <ComboBox x:Name="PlanIssuePicker" IsVisible="False" PlaceholderText="定位未解或误判音符" SelectionChanged="PlanIssue_Changed" />
@@ -86,29 +83,49 @@
             <TextBlock x:Name="PlaybackLabel" Grid.Column="1" Text="就绪" Foreground="#91A5BE" FontSize="12" />
           </Grid>
           <render:GameView x:Name="Playfield" Grid.Row="1" Margin="16,0" />
-          <Grid Grid.Row="2" ColumnDefinitions="*,*,*,*" Margin="24,8,24,12">
-            <StackPanel>
-              <TextBlock x:Name="ComboText" Text="0" FontFamily="Bahnschrift" FontSize="27" Foreground="White" />
-              <TextBlock Text="COMBO" Foreground="#91A5BE" FontSize="10" LetterSpacing="1.5" />
-            </StackPanel>
-            <StackPanel Grid.Column="1">
-              <TextBlock x:Name="CompletedText" Text="0" FontFamily="Bahnschrift" FontSize="27" Foreground="#70DCD3" />
-              <TextBlock Text="已完成" Foreground="#91A5BE" FontSize="10" />
-            </StackPanel>
-            <StackPanel Grid.Column="2">
-              <TextBlock x:Name="MissText" Text="0" FontFamily="Bahnschrift" FontSize="27" Foreground="#E9A596" />
-              <TextBlock Text="MISS" Foreground="#91A5BE" FontSize="10" LetterSpacing="1.5" />
-            </StackPanel>
-            <StackPanel Grid.Column="3">
-              <TextBlock x:Name="RemainingText" Text="0" FontFamily="Bahnschrift" FontSize="27" Foreground="White" />
-              <TextBlock Text="剩余" Foreground="#91A5BE" FontSize="10" />
-            </StackPanel>
+          <Grid Grid.Row="1" Grid.RowSpan="2" VerticalAlignment="Bottom" Margin="18,0,18,18" IsHitTestVisible="False">
+            <Grid HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="160" RowDefinitions="38,30,30,30,30,26,34" ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Row="0" Text="Critical&#10;Perfect" Foreground="#F5D76E" />
+            <TextBlock x:Name="CriticalPerfectText" Grid.Row="0" Grid.Column="1" Text="0" Foreground="#F5D76E" HorizontalAlignment="Right" FontFamily="Bahnschrift, Segoe UI" FontSize="22" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="1" Text="Perfect" Foreground="#F3AD72" />
+            <TextBlock x:Name="PerfectText" Grid.Row="1" Grid.Column="1" Text="0" Foreground="#F3AD72" HorizontalAlignment="Right" FontFamily="Bahnschrift, Segoe UI" FontSize="22" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="2" Text="Great" Foreground="#E995C3" />
+            <TextBlock x:Name="GreatText" Grid.Row="2" Grid.Column="1" Text="0" Foreground="#E995C3" HorizontalAlignment="Right" FontFamily="Bahnschrift, Segoe UI" FontSize="22" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="3" Text="Good" Foreground="#86D9A0" />
+            <TextBlock x:Name="GoodText" Grid.Row="3" Grid.Column="1" Text="0" Foreground="#86D9A0" HorizontalAlignment="Right" FontFamily="Bahnschrift, Segoe UI" FontSize="22" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="4" Text="Miss" Foreground="#A8AFBD" />
+            <TextBlock x:Name="MissText" Grid.Row="4" Grid.Column="1" Text="0" Foreground="#A8AFBD" HorizontalAlignment="Right" FontFamily="Bahnschrift, Segoe UI" FontSize="22" VerticalAlignment="Center" />
+              <TextBlock x:Name="PlayfieldTiming" Grid.Row="5" Grid.ColumnSpan="2" Text="FAST 0   LATE 0" Foreground="#91A5BE" FontSize="11" VerticalAlignment="Center" />
+              <TextBlock x:Name="NoteProgressText" Grid.Row="6" Grid.ColumnSpan="2" Text="0 / 0 NOTES" Foreground="#C3D4E8" FontFamily="Bahnschrift, Segoe UI" FontSize="17" VerticalAlignment="Bottom" />
+            </Grid>
           </Grid>
+          <StackPanel Grid.Row="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" MaxWidth="280" Margin="190,0,18,18" Spacing="5">
+            <TextBlock x:Name="PlayfieldSongTitle" Text="尚未加载乐曲" Foreground="White" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+              <TextBlock x:Name="PlayfieldDifficulty" Foreground="#C3D4E8" FontSize="12" VerticalAlignment="Center" />
+              <Button x:Name="FullscreenButton" Content="全屏" Foreground="#C3D4E8" Background="#20324C" Click="Fullscreen_Click" Padding="8,3" MinHeight="26" FontSize="11" ToolTip.Tip="全屏 / 退出全屏（F11）" />
+            </StackPanel>
+          </StackPanel>
         </Grid>
       </Border>
     </Grid>
 
     <StackPanel Grid.Row="2" Margin="20,14,20,14" Spacing="9">
+      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <TextBlock Text="播放速度" VerticalAlignment="Center" Classes="caption" />
+        <ComboBox x:Name="PlaybackRatePicker" Width="92" MinHeight="30" SelectedIndex="3" SelectionChanged="PlaybackRate_Changed" ToolTip.Tip="音乐与谱面同步变速，音高随速度变化">
+          <ComboBoxItem Content="0.25×" Tag="0.25" />
+          <ComboBoxItem Content="0.5×" Tag="0.5" />
+          <ComboBoxItem Content="0.75×" Tag="0.75" />
+          <ComboBoxItem Content="1×" Tag="1" />
+          <ComboBoxItem Content="1.25×" Tag="1.25" />
+          <ComboBoxItem Content="1.5×" Tag="1.5" />
+          <ComboBoxItem Content="2×" Tag="2" />
+        </ComboBox>
+        <Button x:Name="PreviousFrameButton" Content="上一帧" Padding="10,5" IsEnabled="False" Click="PreviousFrame_Click" ToolTip.Tip="暂停并后退 1/60 秒（← / 逗号键）" />
+        <Button x:Name="NextFrameButton" Content="下一帧" Padding="10,5" IsEnabled="False" Click="NextFrame_Click" ToolTip.Tip="暂停并前进 1/60 秒（→ / 句号键）" />
+        <TextBlock Text="← / → 逐帧 · 长按加速 · ↑ / ↓ 变速" VerticalAlignment="Center" Classes="caption" />
+      </StackPanel>
       <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
         <Button x:Name="PlayButton" Content="播放" Width="104" Classes="primary" Click="Play_Click" IsEnabled="False" />
         <Button x:Name="RestartButton" Grid.Column="1" Content="重新开始" Click="Restart_Click" IsEnabled="False" />
@@ -163,8 +180,8 @@
                   <CheckBox x:Name="SensorToggle" Content="显示按钮与触摸区域边界、编号" IsChecked="True" IsCheckedChanged="Sensors_Changed" />
                   <CheckBox x:Name="ContactHighlightToggle" Content="点亮当前触发区域" IsChecked="True" IsCheckedChanged="HandDisplay_Changed" />
                   <CheckBox x:Name="HandMarkerToggle" Content="显示左右手位" IsChecked="True" IsCheckedChanged="HandDisplay_Changed" />
-                  <CheckBox x:Name="HandTrailToggle" Content="显示短拖尾" IsCheckedChanged="HandDisplay_Changed" />
-                  <TextBlock Text="○ 蓝色左手 · ◇ 橙色右手。区域底色表示实际触发，无手部归属的输入为绿色。" Classes="caption" TextWrapping="Wrap" />
+                  <CheckBox x:Name="HandTrailToggle" Content="显示运动拖尾" IsCheckedChanged="HandDisplay_Changed" />
+                  <TextBlock Text="● 蓝色左手 · ● 红色右手。按下时变亮并显示白边；区域底色表示实际触发，无手部归属的输入为绿色。" Classes="caption" TextWrapping="Wrap" />
                   <TextBlock Text="手位需要带手部轨迹的输入日志。外键范围为近似值；这些显示选项不改变判定。" Classes="caption" TextWrapping="Wrap" />
                 </StackPanel>
               </ScrollViewer>

@@ -10,7 +10,7 @@ public sealed class PlaybackSeekTests
     public void RepeatedForwardAndBackwardSeeksMatchFreshPlayback(PlayMode mode)
     {
         var chart = SimaiParser.ParseChart("(120){4}7h[#2]/Ch[#1.5],2,3,2,8-4[4:1],,,1,E", first: 1);
-        var plan = NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart);
         var actual = new PlaybackSession(chart, mode, plan.Replay.Events);
         foreach (var time in new[] { 2.2, 5.5, 1.1, -.5, 3.7, 1.6, 6 })
         {

@@ -6,10 +6,10 @@ public sealed class SplitHoldSweepTests
 {
     [Theory]
     [MemberData(nameof(Cases))]
-    public void SplitsFromOneHeadAndKeepsOneHandOnTheHold(bool human, string source)
+    public void SplitsFromOneHeadAndKeepsOneHandOnTheHold(string source)
     {
         var chart = SimaiParser.ParseChart(source, first: 1);
-        var plan = human ? HumanPlanner.Plan(chart) : NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);
         Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
@@ -32,20 +32,19 @@ public sealed class SplitHoldSweepTests
 
     public static IEnumerable<object[]> Cases()
     {
-        foreach (var human in new[] { false, true })
-            foreach (var direction in new[] { -1, 1 })
-                for (var first = 1; first <= 8; first++)
-                    foreach (var reverseChord in new[] { false, true })
-                    {
-                        int Key(int offset) => (first - 1 + offset * direction + 16) % 8 + 1;
-                        string Pair(string left, string right) => reverseChord ? $"{right}/{left}" : $"{left}/{right}";
-                        var firstPair = Pair(Key(-1).ToString(), Key(1).ToString());
-                        var secondPair = Pair(Key(2).ToString(), Key(-2).ToString());
-                        var lastPair = Pair($"{Key(3)}h[#3.40625]", Key(-3).ToString());
-                        var shape = direction == 1 ? "<" : ">";
-                        var back = direction == 1 ? ">" : "<";
-                        yield return [human, $"(120){{64}}{first}b,{firstPair},{secondPair},{lastPair}," +
-                            $"{Key(4)}${shape}{Key(2)}[0.5##3.375]{back}{Key(4)}[#2.5],E"];
-                    }
+        foreach (var direction in new[] { -1, 1 })
+            for (var first = 1; first <= 8; first++)
+                foreach (var reverseChord in new[] { false, true })
+                {
+                    int Key(int offset) => (first - 1 + offset * direction + 16) % 8 + 1;
+                    string Pair(string left, string right) => reverseChord ? $"{right}/{left}" : $"{left}/{right}";
+                    var firstPair = Pair(Key(-1).ToString(), Key(1).ToString());
+                    var secondPair = Pair(Key(2).ToString(), Key(-2).ToString());
+                    var lastPair = Pair($"{Key(3)}h[#3.40625]", Key(-3).ToString());
+                    var shape = direction == 1 ? "<" : ">";
+                    var back = direction == 1 ? ">" : "<";
+                    yield return [$"(120){{64}}{first}b,{firstPair},{secondPair},{lastPair}," +
+                        $"{Key(4)}${shape}{Key(2)}[0.5##3.375]{back}{Key(4)}[#2.5],E"];
+                }
     }
 }

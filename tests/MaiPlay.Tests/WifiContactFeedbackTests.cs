@@ -5,17 +5,17 @@ namespace MaiPlay.Tests;
 public sealed class WifiContactFeedbackTests
 {
     public static IEnumerable<object[]> Cases => Enumerable.Range(1, 8)
-        .SelectMany(start => new[] { false, true }.SelectMany(human => new[] { 1.829166666667, 1.85 }
-            .Select(time => new object[] { start, human, time })));
+        .SelectMany(start => new[] { 1.829166666667, 1.85 }
+            .Select(time => new object[] { start, time }));
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void WifiPrefersPalmTimingWhenItCanAvoidEarlyTailContact(int start, bool human, double time)
+    public void WifiPrefersPalmTimingWhenItCanAvoidEarlyTailContact(int start, double time)
     {
         var end = (start + 3) % 8 + 1;
         var button = (start + 2) % 8 + 1;
         var basis = SimaiParser.ParseChart($"(120){{#2}}{start}w{end}[0.5##0.3],C,E", first: 1);
-        var original = NormalHandPlanner.Plan(basis);
+        var original = HumanPlanner.Plan(basis);
         Assert.True(original.AllCriticalPerfect);
         var wifi = basis.Notes.Single(n => n.Kind == NoteKind.Slide);
         var defaultPair = original.Strokes.Where(s => s.NoteId == wifi.Id).ToArray();
@@ -34,7 +34,7 @@ public sealed class WifiContactFeedbackTests
         Assert.NotEqual(AchievementGrade.Perfect, early.Grade);
         Assert.True(early.DifferenceSeconds < 0);
 
-        var plan = human ? HumanPlanner.Plan(chart) : NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}/{e.Reason}")));
         Assert.Empty(plan.Gaps);
         var pair = plan.Strokes.Where(s => s.NoteId == wifi.Id).ToArray();

@@ -266,11 +266,6 @@ public sealed class HandCollisionTests
     public void OpposingSlidesCannotBeDeclaredSolvedByJudgementAlone()
     {
         var chart = SimaiParser.ParseChart("(120)1-5[0.5##1]/5-1[0.5##1],E", first: 1);
-        var baseline = NormalHandPlanner.Plan(chart);
-        var baselineMotion = new HumanMotionModel().Analyze(baseline.Tracks, baseline.Strokes);
-        Assert.True(baseline.AllCriticalPerfect);
-        Assert.Single(baselineMotion.Collisions.Intervals);
-        Assert.False(baselineMotion.SatisfiesMotionConstraints);
         var plan = HumanPlanner.Plan(chart);
 
         Assert.Equal(0, plan.Diagnostics!.Movement.Collisions.Count);

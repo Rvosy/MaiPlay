@@ -5,15 +5,13 @@ namespace MaiPlay.Tests;
 public sealed class SweepTimingPlannerTests
 {
     [Theory]
-    [InlineData(false, "1b/8b,2b/7b,3b/6b,4b/5b")]
-    [InlineData(true, "1b/8b,2b/7b,3b/6b,4b/5b")]
-    [InlineData(false, "4b/5b,3b/6b,2b/7b,1b/8b")]
-    [InlineData(true, "4b/5b,3b/6b,2b/7b,1b/8b")]
-    public void FastDoubleSweepUsesTheJudgementWindowWithoutExceedingSpeedLimit(bool human, string notes)
+    [InlineData("1b/8b, 2b/7b, 3b/6b, 4b/5b")]
+    [InlineData("4b/5b, 3b/6b, 2b/7b, 1b/8b")]
+    public void FastDoubleSweepUsesTheJudgementWindowWithoutExceedingSpeedLimit(string notes)
     {
         var chart = SimaiParser.ParseChart("(200){#0.01875}" + notes + ",E", first: 1);
         var model = new HumanMotionModel();
-        var plan = human ? HumanPlanner.Plan(chart, new HumanPlannerOptions { MotionModel = model }) : NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart, new HumanPlannerOptions { MotionModel = model });
 
         Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);

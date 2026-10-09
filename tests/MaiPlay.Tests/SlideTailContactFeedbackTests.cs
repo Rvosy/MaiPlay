@@ -6,11 +6,11 @@ public sealed class SlideTailContactFeedbackTests
 {
     public static IEnumerable<object[]> Cases => Enumerable.Range(0, 8)
         .SelectMany(rotation => new[] { 0d, 1d / 480 }.SelectMany(phase => new[] { false, true }
-            .SelectMany(hold => new[] { false, true }.Select(human => new object[] { rotation, phase, hold, human }))));
+            .Select(hold => new object[] { rotation, phase, hold })));
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void SlideAfterChordClearsItsTailBeforeTheFollowingHeadWindow(int rotation, double phase, bool hold, bool human)
+    public void SlideAfterChordClearsItsTailBeforeTheFollowingHeadWindow(int rotation, double phase, bool hold)
     {
         int Position(int button) => (button + rotation - 1) % 8 + 1;
         var following = hold ? $"{Position(4)}h[#0.15]" : Position(4).ToString();
@@ -19,7 +19,7 @@ public sealed class SlideTailContactFeedbackTests
             $"{{#0.075}}{Position(6)},{following},{Position(6)},{Position(3)},{Position(6)},{Position(2)},{Position(6)},E",
             first: 1.2 + phase);
 
-        var plan = human ? HumanPlanner.Plan(chart) : NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart);
 
         Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e =>
             $"{e.Note.Time:F6} {e.Note.Source}: {e.Grade}/{e.DifferenceSeconds}")));

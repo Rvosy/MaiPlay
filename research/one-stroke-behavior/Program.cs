@@ -123,10 +123,10 @@ var rangeStart = args.Length > 2 ? double.Parse(args[2], System.Globalization.Cu
 var rangeEnd = args.Length > 3 ? double.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : Directory.Exists(input) ? 138.1 : chart.Duration;
 var slides = chart.Notes.Where(n => n.Kind == NoteKind.Slide && n.Time >= rangeStart && n.Time <= rangeEnd).OrderBy(n => n.SlideStartTime).ToArray();
 var reports = new List<object>();
-foreach (var name in new[] { "normal", "human" })
+foreach (var name in new[] { "human" })
 {
     var started = System.Diagnostics.Stopwatch.StartNew();
-    var plan = name == "normal" ? NormalHandPlanner.Plan(chart) : HumanPlanner.Plan(chart);
+    var plan = HumanPlanner.Plan(chart);
     var strokes = slides.Select(n => plan.Strokes.SingleOrDefault(s => s.NoteId == n.Id)).ToArray();
     var seams = Enumerable.Range(1, Math.Max(0, slides.Length - 1)).Select(i =>
     {

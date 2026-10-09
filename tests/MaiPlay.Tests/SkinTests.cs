@@ -284,6 +284,65 @@ public sealed class SkinTests
     }
 
     [Fact]
+    public void PlaybackOverlayTracksJudgementsAndKeyboardControls()
+    {
+        _ = AvaloniaReady.Value;
+        var window = new MainWindow();
+        try
+        {
+            var chart = SimaiParser.ParseChart("(120){4}1,2,E", first: 1);
+            var session = new PlaybackSession(chart, PlayMode.AutoPlay);
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(MainWindow).GetField("_session", flags)!.SetValue(window, session);
+            var update = typeof(MainWindow).GetMethod("UpdateFrame", flags)!;
+            session.Seek(session.FinishTime + .1);
+            update.Invoke(window, [session.FinishTime + .1]);
+            Assert.Equal("2", window.FindControl<TextBlock>("CriticalPerfectText")!.Text);
+            Assert.Equal("2 / 2 NOTES", window.FindControl<TextBlock>("NoteProgressText")!.Text);
+            foreach (var name in new[] { "PerfectText", "GreatText", "GoodText", "MissText" })
+                Assert.Equal("0", window.FindControl<TextBlock>(name)!.Text);
+            var missed = new PlaybackSession(chart, PlayMode.Algorithm);
+            missed.Seek(missed.FinishTime + .1);
+            typeof(MainWindow).GetField("_session", flags)!.SetValue(window, missed);
+            update.Invoke(window, [missed.FinishTime + .1]);
+            Assert.Equal("2", window.FindControl<TextBlock>("MissText")!.Text);
+            Assert.Equal("2 / 2 NOTES", window.FindControl<TextBlock>("NoteProgressText")!.Text);
+            typeof(MainWindow).GetField("_session", flags)!.SetValue(window, session);
+            session.Seek(0);
+            update.Invoke(window, [0d]);
+            Assert.Equal("0", window.FindControl<TextBlock>("CriticalPerfectText")!.Text);
+            Assert.Equal("0 / 2 NOTES", window.FindControl<TextBlock>("NoteProgressText")!.Text);
+
+            void Press(Key key, object? source = null) => typeof(MainWindow).GetMethod("OnKeyDown", flags | System.Reflection.BindingFlags.DeclaredOnly)!.Invoke(window,
+                [window, new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = source ?? window }]);
+            var rate = window.FindControl<ComboBox>("PlaybackRatePicker")!;
+            Press(Key.Up);
+            Assert.Equal(4, rate.SelectedIndex);
+            Press(Key.Down);
+            Assert.Equal(3, rate.SelectedIndex);
+            Press(Key.Up, new TextBox());
+            Assert.Equal(3, rate.SelectedIndex);
+            rate.SelectedIndex = rate.ItemCount - 1;
+            Press(Key.Up);
+            Assert.Equal(rate.ItemCount - 1, rate.SelectedIndex);
+            rate.SelectedIndex = 0;
+            Press(Key.Down);
+            Assert.Equal(0, rate.SelectedIndex);
+
+            window.WindowState = WindowState.Maximized;
+            window.FindControl<Button>("FullscreenButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(WindowState.FullScreen, window.WindowState);
+            Press(Key.Escape);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+            Press(Key.F11);
+            Assert.Equal(WindowState.FullScreen, window.WindowState);
+            Press(Key.F11);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
     public void MinimumSizeMainPageAndSettingsPagesRemainUsable()
     {
         _ = AvaloniaReady.Value;
@@ -345,6 +404,14 @@ public sealed class SkinTests
             }
             Draw("main-960x720.png");
             AssertVisible(play);
+            AssertVisible(window.FindControl<ComboBox>("PlaybackRatePicker")!);
+            AssertVisible(window.FindControl<Button>("PreviousFrameButton")!);
+            AssertVisible(window.FindControl<Button>("NextFrameButton")!);
+            foreach (var name in new[] { "CriticalPerfectText", "PerfectText", "GreatText", "GoodText", "MissText", "NoteProgressText", "PlayfieldSongTitle" })
+                AssertVisible(window.FindControl<TextBlock>(name)!);
+            AssertVisible(window.FindControl<Button>("FullscreenButton")!);
+            field.Chart = SimaiParser.ParseChart("(120){4}1,2,E", first: 1);
+            Draw("playback-overlay-960x720.png");
             AssertVisible(open);
             AssertVisible(window.FindControl<Button>("OpenFolderButton")!);
             AssertVisible(window.FindControl<ComboBox>("ModePicker")!);

@@ -63,13 +63,11 @@ public sealed class HandReplayTests
         Assert.All(Enum.GetValues<SensorArea>(), a => Assert.False(session.Inputs.IsSensorOn(a)));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void PlannersKeepReleasedHandsInPlaceUntilTheNextAssignedApproach(bool humanPlanner)
+    [Fact]
+    public void PlannersKeepReleasedHandsInPlaceUntilTheNextAssignedApproach()
     {
         var chart = SimaiParser.ParseChart("(120){#1}1/8,,,2/7,E", first: 1);
-        var plan = humanPlanner ? HumanPlanner.Plan(chart) : NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.AllCriticalPerfect);
         foreach (var hand in plan.Replay.Hands)
         {

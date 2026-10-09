@@ -4,14 +4,12 @@ namespace MaiPlay.Tests;
 
 public sealed class MaskedTouchHoldFeedbackTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SlidePalmDoesNotMaskTheHeadsOfLaterTouchHolds(bool human)
+    [Fact]
+    public void SlidePalmDoesNotMaskTheHeadsOfLaterTouchHolds()
     {
         var chart = SimaiParser.ParseChart(
             "(100){#0.6}1p8[0.6##7.8]/8,{#2.4}Ch[#0.6],Ch[#0.6],Ch[#0.6],Ch[#0.6],E", first: 1);
-        var plan = human ? HumanPlanner.Plan(chart) : NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}/{e.Reason}")));
         Assert.Empty(plan.Gaps);
         var slide = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Kind == NoteKind.Slide);

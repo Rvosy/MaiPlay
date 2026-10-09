@@ -8,7 +8,7 @@ public sealed record TechniqueCandidate(string Name, IReadOnlyList<HandSide?> Ha
 public static class TechniqueCandidates
 {
     public static IReadOnlyList<TechniqueCandidate> For(PatternSegment segment,
-        double preferredStrikeInterval = NormalHandPlanner.FastRepeatInterval, bool refineSweepTiming = false)
+        double preferredStrikeInterval = HumanMotionModel.DefaultPreferredStrikeIntervalSeconds, bool refineSweepTiming = false)
     {
         var count = segment.Demands.Count;
         var candidates = new List<TechniqueCandidate>();
@@ -53,7 +53,7 @@ public static class TechniqueCandidates
                             var direction = initialLane == 0 ? segment.Direction : segment.SecondDirection;
                             if (Math.Sign(step) != direction || Math.Abs(step) is not (1 or 2) ||
                                 segment.Demands[1].Start - segment.Demands[0].Start >
-                                NormalHandPlanner.FastSweepInterval * Math.Abs(step) + 1e-8) continue;
+                                HumanMotionModel.FastSweepIntervalSeconds * Math.Abs(step) + 1e-8) continue;
                         }
                         int Lane(int index) => index < prefix ? initialLane : (index - prefix) % 2;
                         candidates.Add(new(first == HandSide.Left ? "paired-sweep-left" : "paired-sweep-right",
@@ -100,7 +100,7 @@ public static class TechniqueCandidates
             case PatternKind.Rotation:
                 var fastSweep = segment.Demands.Zip(segment.Demands.Skip(1), (a, b) =>
                     (b.Start - a.Start) / Math.Abs(PatternAnalyzer.ButtonStep(a.Note.StartPosition, b.Note.StartPosition)))
-                    .All(interval => interval <= NormalHandPlanner.FastSweepInterval + 1e-8);
+                    .All(interval => interval <= HumanMotionModel.FastSweepIntervalSeconds + 1e-8);
                 Alternating(.1);
                 SameHand("strike", .2);
                 SameHand("sweep", fastSweep ? 0 : .15, segment.Direction);

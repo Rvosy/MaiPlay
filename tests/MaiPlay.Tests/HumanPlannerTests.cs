@@ -134,10 +134,9 @@ public sealed class HumanPlannerTests
     }
 
     [Fact]
-    public void SlideThatExceedsTheMotionLimitRemainsAGapEvenWhenBaselineCanJudgeIt()
+    public void SlideThatExceedsTheMotionLimitRemainsAGap()
     {
         var chart = SimaiParser.ParseChart("(120)1s5[0.5##0.02],E", first: 1);
-        Assert.True(NormalHandPlanner.Plan(chart).AllCriticalPerfect);
         var model = new HumanMotionModel(maxSpeedMillimetersPerSecond: 1000, preferredSpeedMillimetersPerSecond: 800);
         var plan = HumanPlanner.Plan(chart, new HumanPlannerOptions { MotionModel = model });
         var slide = Assert.Single(chart.Notes, n => n.Kind == NoteKind.Slide);
@@ -222,18 +221,10 @@ public sealed class HumanPlannerTests
     public void ShortParallelSlidesCanSlowDownWithinTheirActualJudgementWindows()
     {
         var chart = SimaiParser.ParseChart("(135)1>4[0.5##0.111111]/8<5[0.5##0.111111],E", first: 1);
-        var baseline = NormalHandPlanner.Plan(chart);
         var model = new HumanMotionModel(maxSpeedMillimetersPerSecond: 4500);
-        Assert.True(baseline.AllCriticalPerfect);
-        Assert.True(model.Analyze(baseline.Tracks, baseline.Strokes).PeakSpeedMillimetersPerSecond > model.MaxSpeedMillimetersPerSecond);
         var plan = HumanPlanner.Plan(chart, new HumanPlannerOptions { MotionModel = model });
         Assert.True(plan.AllCriticalPerfect, Explain(plan));
         Assert.Empty(plan.Gaps);
-        foreach (var slide in plan.Strokes.Where(s => s.Technique == HandTechnique.Slide))
-        {
-            var before = Assert.Single(baseline.Strokes, s => s.NoteId == slide.NoteId);
-            Assert.True(slide.End - slide.Start > before.End - before.Start);
-        }
         var movement = model.Analyze(plan.Tracks, plan.Strokes);
         Assert.Equal(0, movement.SpeedLimitViolations);
         Assert.True(movement.PeakSpeedMillimetersPerSecond <= model.MaxSpeedMillimetersPerSecond);

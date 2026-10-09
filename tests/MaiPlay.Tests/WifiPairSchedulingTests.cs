@@ -14,7 +14,7 @@ public sealed class WifiPairSchedulingTests
         var end = (start + 3) % 8 + 1;
         var hold = (start + 5) % 8 + 1;
         var chart = SimaiParser.ParseChart($"(120){hold}h[#0.55]/{start}w{end}[0.5##0.5],E", first: 1);
-        var plan = NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart);
         var wifi = chart.Notes.Single(n => n.Kind == NoteKind.Slide);
         var pair = plan.Strokes.Where(s => s.NoteId == wifi.Id).ToArray();
         Assert.Equal(2, pair.Length);
@@ -34,7 +34,7 @@ public sealed class WifiPairSchedulingTests
         var end = (start + 3) % 8 + 1;
         var hold = (start + 5) % 8 + 1;
         var chart = SimaiParser.ParseChart($"(120){hold}h[#4]/{start}w{end}[0.5##0.5],E", first: 1);
-        var plan = NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart);
         var wifi = chart.Notes.Single(n => n.Kind == NoteKind.Slide);
         Assert.DoesNotContain(plan.Strokes, s => s.NoteId == wifi.Id);
         Assert.Contains(plan.Gaps, g => g.NoteId == wifi.Id);

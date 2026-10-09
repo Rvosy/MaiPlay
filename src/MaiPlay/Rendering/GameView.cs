@@ -21,17 +21,22 @@ public sealed class GameView : Control
     public bool ShowSensors { get; set; }
     public bool HighlightContacts { get; set; } = true;
     public bool ShowHandMarkers { get; set; } = true;
-    public bool ShowHandTrails { get; set; }
+    public bool ShowHandTrails { get; set; } = true;
     public HandReplay? HandReplay { get; set; }
     private double _unit;
     private Point _center;
     private static readonly IBrush BackgroundBrush = Brush.Parse("#0C1830");
     private static readonly IBrush MutedBrush = Brush.Parse("#7490B4");
     private static readonly Pen RingPen = new(Brush.Parse("#314663"), .025);
-    private static readonly IBrush LeftHandBrush = Brush.Parse("#70BFFF");
-    private static readonly IBrush RightHandBrush = Brush.Parse("#F4B06A");
-    private static readonly IBrush LeftContactBrush = Brush.Parse("#3870BFFF");
-    private static readonly IBrush RightContactBrush = Brush.Parse("#38F4B06A");
+    private const double HandMarkerRadius = .42;
+    private static readonly IBrush LeftHandBrush = Brush.Parse("#318CE7");
+    private static readonly IBrush RightHandBrush = Brush.Parse("#E74C5B");
+    private static readonly IBrush LeftPressedBrush = Brush.Parse("#91D5FF");
+    private static readonly IBrush RightPressedBrush = Brush.Parse("#FF9CA7");
+    private static readonly Pen HandIdlePen = new(Brush.Parse("#17263E"), .055);
+    private static readonly Pen HandPressedPen = new(Brushes.White, .065);
+    private static readonly IBrush LeftContactBrush = Brush.Parse("#38318CE7");
+    private static readonly IBrush RightContactBrush = Brush.Parse("#38E74C5B");
     private static readonly IBrush UnknownContactBrush = Brush.Parse("#3851E6AC");
     private HandReplay? ActiveHandReplay => Session?.Mode == PlayMode.Algorithm ? HandReplay : null;
 
@@ -148,43 +153,63 @@ public sealed class GameView : Control
             if (replay.PoseAt(hand, Time) is not { } pose) continue;
             var p = World(pose.Position);
             var brush = hand == HandSide.Left ? LeftHandBrush : RightHandBrush;
-            foreach (var contact in pose.Contacts.Where(c => c.Channel == InputChannel.Touch))
-            {
-                var centre = World(new(pose.Position.X + contact.Offset.X, pose.Position.Y + contact.Offset.Y));
-                context.DrawEllipse(hand == HandSide.Left ? LeftContactBrush : RightContactBrush,
-                    new Pen(brush, .025), centre, contact.Radius * 4.8, contact.Radius * 4.8);
-            }
             var pressed = Session is { } session &&
                 (Enumerable.Range(1, 8).Any(i => session.Inputs.ButtonSources(i).Any(s => replay.HandForSource(s) == hand)) ||
                  Enum.GetValues<SensorArea>().Any(a => session.Inputs.SensorSources(a).Any(s => replay.HandForSource(s) == hand)));
             // 标记随谱面缩放，仅表示手位，不代表接触面积。
-            var scale = pressed ? .9 : 1;
-            var r = .42 * scale;
-            var pen = new Pen(brush, .085 * scale);
-            var fill = pressed ? brush : null;
-            if (hand == HandSide.Left) context.DrawEllipse(fill, pen, p, r, r);
-            else context.DrawGeometry(fill, pen, Polygon(new(p.X, p.Y - r), new(p.X + r, p.Y), new(p.X, p.Y + r), new(p.X - r, p.Y)));
+            var fill = pressed ? hand == HandSide.Left ? LeftPressedBrush : RightPressedBrush : brush;
+            context.DrawEllipse(fill, pressed ? HandPressedPen : HandIdlePen, p, HandMarkerRadius, HandMarkerRadius);
         }
     }
 
     private void DrawHandTrails(DrawingContext context)
     {
         if (ActiveHandReplay is not { } replay) return;
-        const double duration = .18;
-        const int steps = 18;
+        const double duration = .30;
+        const int steps = 36;
         foreach (var hand in replay.Hands)
         {
+            var color = ((ISolidColorBrush)(hand == HandSide.Left ? LeftHandBrush : RightHandBrush)).Color;
+            var points = new Point?[steps + 1];
+            var offsets = new Vector[steps + 1];
+            for (var i = 0; i <= steps; i++)
+                if (replay.PoseAt(hand, Time - duration + duration * i / steps) is { } pose)
+                    points[i] = World(pose.Position);
+            for (var i = 0; i <= steps; i++)
+            {
+                if (points[i] is not { } point) continue;
+                var previous = i - 1;
+                var next = i + 1;
+                while (previous >= 0 && points[previous] == point) previous--;
+                while (next <= steps && points[next] == point) next++;
+                Vector incoming = previous >= 0 && points[previous] is { } a ? point - a : default;
+                Vector outgoing = next <= steps && points[next] is { } b ? b - point : default;
+                if (incoming.Length > 0) incoming /= incoming.Length;
+                if (outgoing.Length > 0) outgoing /= outgoing.Length;
+                var direction = incoming + outgoing;
+                if (direction.Length < .001) direction = outgoing.Length > 0 ? outgoing : incoming;
+                if (direction.Length == 0) continue;
+                var radius = HandMarkerRadius * .85 * Math.Sqrt(i / (double)steps);
+                offsets[i] = new Vector(-direction.Y, direction.X) * (radius / direction.Length);
+            }
             for (var i = 0; i < steps; i++)
             {
-                var time = Time - duration + duration * i / steps;
-                var before = replay.PoseAt(hand, time);
-                var after = replay.PoseAt(hand, time + duration / steps);
-                if (before is null || after is null || before.Position == after.Position) continue;
-                var touching = before.Contacts.Count != 0 && after.Contacts.Count != 0;
-                if (!touching && i % 4 >= 2) continue;
-                using var opacity = context.PushOpacity(.14 + .52 * i / steps);
-                context.DrawLine(new Pen(hand == HandSide.Left ? LeftHandBrush : RightHandBrush, .06),
-                    World(before.Position), World(after.Position));
+                if (points[i] is not { } before || points[i + 1] is not { } after || before == after) continue;
+                // 相邻片段共用边界，避免半透明圆头重叠形成圆珠纹理。
+                var geometry = Polygon(before + offsets[i], after + offsets[i + 1],
+                    after - offsets[i + 1], before - offsets[i]);
+                var bounds = geometry.Bounds;
+                var brush = new LinearGradientBrush
+                {
+                    StartPoint = new RelativePoint((before.X - bounds.X) / bounds.Width, (before.Y - bounds.Y) / bounds.Height, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint((after.X - bounds.X) / bounds.Width, (after.Y - bounds.Y) / bounds.Height, RelativeUnit.Relative),
+                    GradientStops = new GradientStops
+                    {
+                        new(Avalonia.Media.Color.FromArgb((byte)(140 * Math.Pow(i / (double)steps, 2)), color.R, color.G, color.B), 0),
+                        new(Avalonia.Media.Color.FromArgb((byte)(140 * Math.Pow((i + 1d) / steps, 2)), color.R, color.G, color.B), 1)
+                    }
+                };
+                context.DrawGeometry(brush, null, geometry);
             }
         }
     }

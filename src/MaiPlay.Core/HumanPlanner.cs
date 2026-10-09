@@ -231,7 +231,7 @@ public static class HumanPlanner
             if (!candidate.IsSolved && candidate.Gaps.Any(g => chart.Notes[g.NoteId].Kind is NoteKind.Tap or NoteKind.Hold &&
                     candidate.Strokes.Any(s => s.Technique == HandTechnique.Rotation &&
                         (diagnosticRecovery || g.Time > s.Start) &&
-                        Math.Abs(g.Time - s.Start) <= 2 * NormalHandPlanner.FastSweepInterval)))
+                        Math.Abs(g.Time - s.Start) <= 2 * HumanMotionModel.FastSweepIntervalSeconds)))
             {
                 // 密集扫键的可行时序可能落在原候选之间，保留原方案后再核验更细的采样。
                 var adjusted = PlanPass(chart, options, prepared, shifts, cancellationToken, strikeOnly,
@@ -650,7 +650,7 @@ public static class HumanPlanner
         if (before.Note.Kind != NoteKind.Tap || demand.Note.Kind is not (NoteKind.Tap or NoteKind.Hold)) return false;
         var steps = ((demand.Note.StartPosition - before.Note.StartPosition) * direction + 8) % 8;
         return steps is 1 or 2 && start > before.Start &&
-            start - before.Start <= NormalHandPlanner.FastSweepInterval * steps + Epsilon;
+            start - before.Start <= HumanMotionModel.FastSweepIntervalSeconds * steps + Epsilon;
     }
 
     private static List<State> Prune(List<State> states, int width, Func<State, double>? lookahead = null)

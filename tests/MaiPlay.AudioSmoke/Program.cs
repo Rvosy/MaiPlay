@@ -89,6 +89,49 @@ try
     Thread.Sleep(750);
     Check(!player.IsPlaying && Math.Abs(player.Position - .2) < .002, "lead-in ends at original music end time");
 
+    foreach (var rate in new[] { .25, .5, .75, 1, 1.25, 1.5, 2 })
+    {
+        player.Load(temporary, minimumDuration: 3, leadIn: .3);
+        player.PlaybackRate = rate;
+        player.Play();
+        Thread.Sleep(400);
+        player.Pause();
+        var advanced = player.Position - player.StartPosition;
+        Check(Math.Abs(advanced - .4 * rate) < .12 * rate + .02,
+            $"{rate}x device clock advances in chart seconds through lead-in and silence tail ({advanced:F4}s)");
+        var ratePause = player.Position;
+        player.PlaybackRate = rate == 1 ? 2 : 1;
+        Check(player.Position == ratePause && !player.IsPlaying, "changing rate while paused preserves the exact chart position");
+        for (var frame = 1; frame <= 6; frame++)
+        {
+            player.Seek(ratePause + frame / 60d);
+            Check(!player.IsPlaying && Math.Abs(player.Position - ratePause - frame / 60d) < 1e-9,
+                "frame seek stays paused and is independent of playback rate");
+        }
+        player.Seek(ratePause);
+        Check(player.Position == ratePause, "backward frame seek returns to the original chart position");
+    }
+    player.Load(temporary, minimumDuration: 3);
+    player.PlaybackRate = .5;
+    player.Play();
+    Thread.Sleep(160);
+    var beforeRateChange = player.Position;
+    player.PlaybackRate = 2;
+    var afterRateChange = player.Position;
+    Check(player.IsPlaying && afterRateChange >= beforeRateChange && afterRateChange < beforeRateChange + .12,
+        "live rate change preserves position and resumes playback");
+    Thread.Sleep(300);
+    Check(player.Position > afterRateChange + .35 && player.Position < afterRateChange + .85,
+        "live rate change uses the new device-to-chart clock ratio");
+    player.Pause();
+    player.Load(temporary, minimumDuration: .7, leadIn: .3);
+    player.Play();
+    Thread.Sleep(180);
+    Check(player.IsPlaying && player.Position < player.Duration, "2x resampling does not end prematurely");
+    Thread.Sleep(500);
+    Check(!player.IsPlaying && player.Position == .7, "2x playback ends at the original chart endpoint");
+    player.PlaybackRate = 1;
+
     using var sounds = new SoundEffects { Volume = 0 };
     sounds.PlaybackFailed += e => deviceError = e;
     sounds.Play();
@@ -126,6 +169,16 @@ try
         {
             var missing = sounds.LoadDirectory(args[++i]);
             Console.WriteLine($"SFX imported; missing ({missing.Count}): {string.Join(", ", missing)}");
+            sounds.Play();
+            for (var hit = 0; hit < 48; hit++)
+            {
+                sounds.Handle([new(PlaybackEventKind.Perfect,
+                    new ChartNote { Id = hit, Kind = NoteKind.Tap, IsBreak = hit % 8 == 0 }, hit * .06)]);
+                Thread.Sleep(60);
+            }
+            sounds.Pause();
+            sounds.Reset();
+            Check(deviceError == null, "imported dense effects play and stop without asynchronous device errors");
         }
         else
         {

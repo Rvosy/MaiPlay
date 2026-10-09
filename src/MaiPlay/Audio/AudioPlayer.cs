@@ -16,6 +16,8 @@ public sealed class AudioPlayer : IDisposable
     private double _outputOrigin;
     private volatile bool _ended;
     private bool _playing;
+    private double _playbackRate = 1;
+    private double _outputRate = 1;
 
     public event Action<Exception>? PlaybackFailed;
     public double StartPosition { get; private set; }
@@ -24,6 +26,21 @@ public sealed class AudioPlayer : IDisposable
     // The native device can stop before its completion callback reaches the UI thread.
     // Keep its final byte position available during that interval instead of jumping to the last pause.
     public double Position => _ended ? Duration : _playing ? DevicePosition() : _pausedPosition;
+    public double PlaybackRate
+    {
+        get => _playbackRate;
+        set
+        {
+            if (!double.IsFinite(value) || value is < .25 or > 2)
+                throw new ArgumentOutOfRangeException(nameof(value));
+            if (_playbackRate == value) return;
+            var resume = IsPlaying;
+            Pause();
+            var position = Position;
+            _playbackRate = value;
+            if (_reader != null) Seek(position, resume);
+        }
+    }
     public float MusicVolume
     {
         get => _volume;
@@ -85,7 +102,12 @@ public sealed class AudioPlayer : IDisposable
         _ended = false;
         var prefixed = new SilencePrefixProvider(_reader!.ToSampleProvider(), Math.Max(0, -origin));
         var source = new SilenceTailProvider(prefixed, Duration - origin);
-        _volumeProvider = new VolumeSampleProvider(source) { Volume = _volume };
+        ISampleProvider playback = source;
+        var rate = (int)Math.Round(source.WaveFormat.SampleRate * _playbackRate);
+        _outputRate = rate / (double)source.WaveFormat.SampleRate;
+        if (rate != source.WaveFormat.SampleRate)
+            playback = new WdlResamplingSampleProvider(new PlaybackRateProvider(source, rate), source.WaveFormat.SampleRate);
+        _volumeProvider = new VolumeSampleProvider(playback) { Volume = _volume };
         var pcm = new SampleToWaveProvider16(_volumeProvider);
         _bytesPerSecond = pcm.WaveFormat.AverageBytesPerSecond;
         var output = new WaveOutput(pcm, 50);
@@ -104,7 +126,7 @@ public sealed class AudioPlayer : IDisposable
         };
     }
 
-    private double DevicePosition() => Math.Clamp(_outputOrigin + (_output?.GetPosition() ?? 0) / (double)_bytesPerSecond,
+    private double DevicePosition() => Math.Clamp(_outputOrigin + (_output?.GetPosition() ?? 0) / (double)_bytesPerSecond * _outputRate,
         StartPosition, Duration);
 
     private void DisposeOutput()
@@ -127,6 +149,13 @@ public sealed class AudioPlayer : IDisposable
     }
 
     public void Dispose() => DisposePlayback();
+}
+
+/// <summary>Reinterpret the source sample rate; resampling changes tempo and pitch together.</summary>
+internal sealed class PlaybackRateProvider(ISampleProvider source, int sampleRate) : ISampleProvider
+{
+    public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, source.WaveFormat.Channels);
+    public int Read(float[] buffer, int offset, int count) => source.Read(buffer, offset, count);
 }
 
 internal static class AudioDecoder

@@ -2,15 +2,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using MaiPlay.Core;
 
-if (args.Length >= 5 && args[0] == "--compare-planners")
-    return PlannerComparison.Run(args[3], args[4], int.Parse(args[1]), args[2],
-        chart => NormalHandPlanner.Plan(chart), chart => HumanPlanner.Plan(chart),
-        nameof(NormalHandPlanner), nameof(HumanPlanner));
-
 if (args.Length >= 3 && args[0] == "--batch-expert")
     return ExpertBatch.Run(args[1], args[2], args.Length > 3 ? args[3] : null);
 if (args.Length >= 4 && args[0] == "--batch-human")
-    return ExpertBatch.Run(args[2], args[3], args.Length > 4 ? args[4] : null, int.Parse(args[1]), true);
+    return ExpertBatch.Run(args[2], args[3], args.Length > 4 ? args[4] : null, int.Parse(args[1]));
 if (args.Length >= 4 && args[0] == "--batch")
     return ExpertBatch.Run(args[2], args[3], args.Length > 4 ? args[4] : null, int.Parse(args[1]));
 
@@ -25,7 +20,7 @@ if (args.Length >= 3 && args[0] is "--plan" or "--plan-human")
     {
         var chart = SimaiParser.LoadSong(args[1]).Charts.Single(c => c.Difficulty == (args.Length > 3 ? int.Parse(args[3]) : 4));
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var plan = args[0] == "--plan-human" ? HumanPlanner.Plan(chart) : NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart);
         var inspected = PlannerComparison.WithMotionDiagnostics(plan);
         var options = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             Converters = { new JsonStringEnumConverter() } };
@@ -62,7 +57,6 @@ if (args.Length < 1)
 {
     Console.WriteLine("用法：dotnet run --project tests/MaiPlay.GameplayHarness -- 谱面路径 [输入日志.json] [结果.json]");
     Console.WriteLine("单谱：--plan-human 谱面路径 输出目录 [难度编号]");
-    Console.WriteLine("对比：--compare-planners 难度编号 显示等级或all 曲库目录 输出目录");
     return 1;
 }
 try

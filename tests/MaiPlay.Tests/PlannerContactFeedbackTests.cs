@@ -13,7 +13,7 @@ public sealed class PlannerContactFeedbackTests
     [Theory]
     [MemberData(nameof(Cases))]
     public void NormalRepairsTheContactThatTriggeredOrMaskedAnotherNote(string source) =>
-        Verify(NormalHandPlanner.Plan(SimaiParser.ParseChart(source, first: 1)));
+        Verify(HumanPlanner.Plan(SimaiParser.ParseChart(source, first: 1)));
 
     [Theory]
     [MemberData(nameof(Cases))]

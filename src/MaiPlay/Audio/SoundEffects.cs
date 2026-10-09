@@ -16,6 +16,7 @@ public sealed class SoundEffects : IDisposable
     private static readonly WaveFormat Format = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
     private readonly MixingSampleProvider _mixer = new(Format) { ReadFully = true };
     private readonly VolumeSampleProvider _volumeProvider;
+    private readonly StereoPeakLimiter _outputSamples;
     private Dictionary<string, SoundClip> _clips = BuiltInSounds.Create();
     private readonly HashSet<int> _touchHolds = [];
     private WaveOutput? _output;
@@ -36,7 +37,13 @@ public sealed class SoundEffects : IDisposable
         set { _enabled = value; UpdateVolume(); SyncRiser(); }
     }
 
-    public SoundEffects() => _volumeProvider = new VolumeSampleProvider(_mixer) { Volume = _volume };
+    public SoundEffects()
+    {
+        _volumeProvider = new VolumeSampleProvider(_mixer) { Volume = _volume };
+        _outputSamples = new StereoPeakLimiter(_volumeProvider);
+    }
+
+    internal ISampleProvider OutputSamples => _outputSamples;
 
     /// <returns>Missing filenames that use the original MaiPlay synthesized fallback.</returns>
     public IReadOnlyList<string> LoadDirectory(string directory)
@@ -144,6 +151,7 @@ public sealed class SoundEffects : IDisposable
         _output = null;
         old?.Dispose();
         _mixer.RemoveAllMixerInputs();
+        _outputSamples.Reset();
         _touchHolds.Clear();
         _riser = null;
         _paused = true;
@@ -195,7 +203,7 @@ public sealed class SoundEffects : IDisposable
     private void EnsureOutput()
     {
         if (_output != null) return;
-        var output = new WaveOutput(new SampleToWaveProvider16(_volumeProvider), 30);
+        var output = new WaveOutput(new SampleToWaveProvider16(_outputSamples), 60);
         output.PlaybackStopped += e =>
         {
             if (e.Exception != null) PlaybackFailed?.Invoke(e.Exception);

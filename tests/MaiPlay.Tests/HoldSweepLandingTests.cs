@@ -6,10 +6,10 @@ public sealed class HoldSweepLandingTests
 {
     [Theory]
     [MemberData(nameof(Cases))]
-    public void SettlesOnTheHeldButtonAndLeavesTheEntryNeighbourPlayable(bool human, string source)
+    public void SettlesOnTheHeldButtonAndLeavesTheEntryNeighbourPlayable(string source)
     {
         var chart = SimaiParser.ParseChart(source, first: 1);
-        var plan = human ? HumanPlanner.Plan(chart) : NormalHandPlanner.Plan(chart);
+        var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);
         Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
@@ -33,12 +33,11 @@ public sealed class HoldSweepLandingTests
 
     public static IEnumerable<object[]> Cases()
     {
-        foreach (var human in new[] { false, true })
-            foreach (var direction in new[] { -1, 1 })
-                for (var first = 1; first <= 8; first++)
-                {
-                    int Key(int offset) => (first - 1 + offset * direction + 16) % 8 + 1;
-                    yield return [human, $"(110){{64}}{first}/{Key(-1)},{Key(1)},{Key(2)}h[#0.5],,,{Key(1)},,,{Key(1)},E"];
-                }
+        foreach (var direction in new[] { -1, 1 })
+            for (var first = 1; first <= 8; first++)
+            {
+                int Key(int offset) => (first - 1 + offset * direction + 16) % 8 + 1;
+                yield return [$"(110){{64}}{first}/{Key(-1)},{Key(1)},{Key(2)}h[#0.5],,,{Key(1)},,,{Key(1)},E"];
+            }
     }
 }

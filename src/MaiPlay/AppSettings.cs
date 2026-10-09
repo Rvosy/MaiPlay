@@ -20,7 +20,7 @@ public sealed class AppSettings
     public bool ShowSensors { get; set; } = true;
     public bool HighlightContacts { get; set; } = true;
     public bool ShowHandMarkers { get; set; } = true;
-    public bool ShowHandTrails { get; set; }
+    public bool ShowHandTrails { get; set; } = true;
     public string? InputLogPath { get; set; }
 
     public static AppSettings Load()
