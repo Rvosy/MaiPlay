@@ -95,8 +95,14 @@ internal static class FanSweep
         HandFrame[] sweep, HumanMotionModel model)
     {
         if (track is null) return null;
-        var first = old.Select(s => s.Start).Append(sweep[0].Time).Min();
-        var last = old.Select(s => s.End).Append(sweep[^1].Time).Max();
+        // 允许把动作移交给另一只手，仅重连本手的前后落点。
+        var first = old.Select(s => s.Start).DefaultIfEmpty(double.PositiveInfinity).Min();
+        var last = old.Select(s => s.End).DefaultIfEmpty(double.NegativeInfinity).Max();
+        if (sweep.Length > 0)
+        {
+            first = Math.Min(first, sweep[0].Time);
+            last = Math.Max(last, sweep[^1].Time);
+        }
         if (keep.Any(s => s.Start < last && s.End > first)) return null;
         var before = keep.Where(s => s.End <= first).MaxBy(s => s.End);
         var after = keep.Where(s => s.Start >= last).MinBy(s => s.Start);
@@ -105,19 +111,26 @@ internal static class FanSweep
         var frames = track.Frames.TakeWhile(f => f.Time <= before?.End).ToList();
         if (before != null)
         {
-            if (frames.Count == 0 || frames[^1].Time != before.End || frames[^1].Contacts.Count != 0 ||
-                sweep[0].Time - before.End < PlaybackSession.LogicStep) return null;
-            WaitUntilDeparture(sweep[0]);
+            if (frames.Count == 0 || frames[^1].Time != before.End || frames[^1].Contacts.Count != 0) return null;
+            if (sweep.Length > 0)
+            {
+                if (sweep[0].Time - before.End < PlaybackSession.LogicStep) return null;
+                WaitUntilDeparture(sweep[0]);
+            }
         }
         frames.AddRange(sweep);
         if (after != null)
         {
             var next = track.Frames.FirstOrDefault(f => f.Time == after.Start);
-            if (next == null || next.Time - sweep[^1].Time < PlaybackSession.LogicStep) return null;
-            WaitUntilDeparture(next);
+            if (next == null) return null;
+            if (frames.Count > 0)
+            {
+                if (next.Time - frames[^1].Time < PlaybackSession.LogicStep) return null;
+                WaitUntilDeparture(next);
+            }
             frames.AddRange(track.Frames.SkipWhile(f => f.Time < after.Start));
         }
-        return new(track.Hand, frames);
+        return frames.Count < 2 ? null : new(track.Hand, frames);
 
         void WaitUntilDeparture(HandFrame arrival)
         {

@@ -104,7 +104,9 @@ public static partial class HumanPlanner
         plan = PairedSlides.Improve(plan, options.MotionModel, cancellationToken);
         plan = SlideExchange.Improve(plan, options.MotionModel, cancellationToken);
         plan = SlidePickup.Improve(plan, options.MotionModel, cancellationToken);
-        return SlideFinish.Improve(plan, options.MotionModel, cancellationToken);
+        plan = SlideFinish.Improve(plan, options.MotionModel, cancellationToken);
+        plan = SlowSlide.Improve(plan, options.MotionModel, cancellationToken);
+        return HandPreparation.Improve(plan, options.MotionModel, cancellationToken);
     }
 
     private static HandPlan Search(Chart chart, HumanPlannerOptions options, CancellationToken cancellationToken)

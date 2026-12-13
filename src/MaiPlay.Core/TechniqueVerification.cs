@@ -5,7 +5,8 @@ internal static class TechniqueVerification
 {
     // 本地验证只能说明动作可行。替换后整谱重放，目标须全 CP，其他音符只允许保持原判或提升为 CP。
     internal static HandPlan? Replace(HandPlan plan, HandTrack[] tracks, IReadOnlyList<PlannedStroke> added,
-        HumanMotionModel model, CancellationToken token, IReadOnlySet<int>? affected = null)
+        HumanMotionModel model, CancellationToken token, IReadOnlySet<int>? affected = null,
+        Func<IReadOnlyList<SlideTrace>, bool>? acceptTrace = null)
     {
         var ids = added.Select(s => s.NoteId).ToHashSet();
         var strokes = plan.Strokes.Where(s => !ids.Contains(s.NoteId)).Concat(added).OrderBy(s => s.Start).ToArray();
@@ -13,7 +14,8 @@ internal static class TechniqueVerification
         if (!movement.SatisfiesMotionConstraints) return null;
 
         var replay = new HandReplay(tracks);
-        var (results, achievement, dx) = PlanVerification.Replay(plan.Chart, replay, token);
+        var (results, achievement, dx) = PlanVerification.Replay(plan.Chart, replay, token, out var trace);
+        if (acceptTrace != null && !acceptTrace(trace)) return null;
         var old = plan.Results.ToDictionary(e => e.Note.Id, e => e.Grade);
         if (results.Length != old.Count || achievement < plan.Achievement || dx < plan.DXScore) return null;
         var failed = new HashSet<int>();
