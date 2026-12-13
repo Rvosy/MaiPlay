@@ -1,0 +1,14 @@
+--- a/src/MaiPlay.Core/HumanPlanner.cs
++++ b/src/MaiPlay.Core/HumanPlanner.cs
+@@ -563,4 +563,11 @@
+             before.Note.StartPosition == demand.Note.StartPosition
+             ? model.RepetitionCost(Math.Min(start - before.Start, demand.Note.Time - before.Note.Time)) : 0;
++        // 交互内部按同手两次独立落下的节奏计负荷，换键不豁免。保留原有纵连策略。
++        if (prepared.Patterns[pattern].Kind == PatternKind.Trill && before?.Pattern == pattern)
++        {
++            var interval = Math.Min(start - before.Start, demand.Note.Time - before.Note.Time);
++            var excess = Math.Max(0, model.PreferredStrikeIntervalSeconds / interval - 1);
++            repeatCost = 3 * excess * excess;
++        }
+         // 接力是初次搜索中的正常候选。有限代价允许后续接键的收益抵消交接操作。
+         var seamCost = predecessor is null ? 0 : continuesSlide ? 0 : predecessor.Hand != hand ? .65 : 1.3;

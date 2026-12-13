@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Rendering>../../../src/MaiPlay/Rendering</Rendering>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/MaiPlay.Core/MaiPlay.Core.csproj" Condition="'$(CoreAssembly)' == ''" />
+    <Reference Include="MaiPlay.Core" Condition="'$(CoreAssembly)' != ''">
+      <HintPath>$(CoreAssembly)</HintPath>
+    </Reference>
+    <PackageReference Include="Avalonia" Version="11.3.22" />
+    <Compile Include="$(Rendering)/PlayerMotion.cs;$(Rendering)/PlayerModel.cs;$(Rendering)/SceneCamera.cs;$(Rendering)/CabinetModel.cs" />
+  </ItemGroup>
+</Project>

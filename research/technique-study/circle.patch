@@ -1,0 +1,42 @@
+--- a/src/MaiPlay.Core/HumanPlanner.cs
++++ b/src/MaiPlay.Core/HumanPlanner.cs
+@@ -67,4 +67,12 @@
+         HashSet<double> DoubleTimes)
+     {
++        // 仅研究连续八键以上的快速单列外圈。按谱面时间识别，不因搜索时移而改变段落。
++        public Dictionary<int, GameplayDemand> CirclePredecessors { get; } = Patterns
++            .Where(p => p.Kind is PatternKind.Stair or PatternKind.Rotation && p.Demands.Count >= 8)
++            .Select(p => p.Demands.Zip(p.Demands.Skip(1)).ToArray())
++            .Where(pairs => pairs.All(pair =>
++                Math.Abs(PatternAnalyzer.ButtonStep(pair.First.Note.StartPosition, pair.Second.Note.StartPosition)) == 1 &&
++                pair.Second.Start - pair.First.Start <= HumanMotionModel.FastSweepIntervalSeconds + Epsilon))
++            .SelectMany(pairs => pairs).ToDictionary(pair => pair.Second.Id, pair => pair.First);
+         public Dictionary<(int Id, int Direction), Motion> SweepMotions { get; } = new();
+         public Dictionary<(int Id, int Direction), HandFrame[]> LiftedSweepEntries { get; } = new();
+@@ -476,6 +484,8 @@
+         var continuesSlide = predecessor == before && before is { FullSlide: true } &&
+             Math.Abs(start - before.End) < Epsilon && before.Last.DistanceTo(motion.Frames[0].Position) < Epsilon;
++        var circleStep = prepared.CirclePredecessors.TryGetValue(demand.Id, out var previousKey);
+         var continues = !liftSweep && direction != 0 && before is not null && before.Direction == direction &&
+-            (before.Pattern == pattern || CanContinueSweep(before, demand, direction, start));
++            (circleStep ? before.DemandId == previousKey!.Id :
++                before.Pattern == pattern || CanContinueSweep(before, demand, direction, start));
+         if (requiresSweepContinuation && direction != 0 && !continues) return null;
+         var contactFrames = !continues && motion.EntryFrames is { } entryFrames ? entryFrames : motion.Frames;
+@@ -526,7 +536,9 @@
+         if (!continuesSlide && (start <= departure || distance > (start - departure) * model.MaxSpeedMillimetersPerSecond + Epsilon)) return null;
+         var otherPosition = other is null ? Rest(Other(hand)) : other.PositionAt(start);
++        var idleDuringSweep = circleStep && continues && (other is null || other.End <= start);
+         var transition = continuesSlide
+             ? new HumanMotionTransition(true, 0, 0, 0, hand == HandSide.Left ? first.X > otherPosition.X : first.X < otherPosition.X)
+-            : model.EvaluateTransition(hand, from, departure, first, start, otherPosition, distance, inChain ? .1 : 1);
++            : model.EvaluateTransition(hand, from, departure, first, start, idleDuringSweep ? null : otherPosition,
++                distance, inChain ? .1 : 1);
+         if (!transition.Feasible) return null;
+         // 同刻普通双押保留双手；被持续占用时，Touch 可以在窗口内依次击打。
+@@ -565,2 +577,5 @@
++        // 把断扫后重新落手作为一次额外击打。沿用原连打偏好作试验权重，接力仍可选。
++        if (circleStep && !continues)
++            repeatCost += model.RepetitionCost(demand.Start - previousKey!.Start);
+         // 接力是初次搜索中的正常候选。有限代价允许后续接键的收益抵消交接操作。
+         var seamCost = predecessor is null ? 0 : continuesSlide ? 0 : predecessor.Hand != hand ? .65 : 1.3;
