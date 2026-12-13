@@ -1,6 +1,6 @@
 # 手顺与双臂实验
 
-[实验版验收顺序和已知问题](../../reports/technique-study/trial/README.md) · [逐谱成绩和 3D 对照](../../reports/technique-study/trial/report.md)
+[双押连打与起滑引导的 17 谱复测](../../reports/technique-study/continuity.md) · [实验版验收顺序和已知问题](../../reports/technique-study/trial/README.md) · [逐谱成绩和 3D 对照](../../reports/technique-study/trial/report.md)
 
 ## 实验版复测
 
