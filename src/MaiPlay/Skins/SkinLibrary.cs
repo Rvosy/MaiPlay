@@ -79,9 +79,9 @@ public static class SkinLibrary
         {
             if (Directory.Exists(path)) LoadDirectory(path, assets);
             else if (Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase)) LoadZip(path, assets);
-            else throw new InvalidDataException("请选择 MajdataPlay 皮肤 ZIP 或包含 TapSkins 的解压目录。");
+            else throw new DirectoryNotFoundException($"皮肤目录不存在：{path}");
             if (!assets.ContainsKey("TapSkins/tap.png"))
-                throw new InvalidDataException("皮肤中缺少 TapSkins/tap.png。请选择皮肤根目录，或原始皮肤 ZIP。");
+                throw new InvalidDataException("皮肤中缺少 TapSkins/tap.png。");
             return new SkinPack(path, assets);
         }
         catch

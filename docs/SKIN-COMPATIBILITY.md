@@ -1,6 +1,6 @@
 # MajdataPlay 皮肤兼容说明
 
-本版直接读取原 ZIP 或解压根目录。文件夹须直接含 `TapSkins/tap.png`，ZIP 内容不落盘，不要求格式转换。导入的是路径引用；移动或删除原文件后需要重新导入。应用设置保存已导入路径及上次选择。音效独立于皮肤。
+启动时从[默认资源目录](../README.md#默认资源)读取 Light2-星鹿。文件夹须直接包含 `TapSkins/tap.png`。界面不提供皮肤导入和切换。ZIP 读取仅用于兼容性验证。
 
 核对基准（2026-10-07）：
 
@@ -21,13 +21,13 @@
 | 判定 | 普通及 Break 分数、Break shine；SlideOK 根据末段形状与方向选择曲线/直线/扇形的左右或上下素材，布局坐标来自对应 prefab。 |
 | Guide / Outline | 原文件名、原比例；同时线、音符 Guide 和 Hold 尾标记各自保留层级。GeometryCrystal 的外围交叉白线就是原始 outline 设计。 |
 
-所有普通 Sprite 使用 100 PPU、中心 pivot，保留源图片宽高比。Gamble 的 180px Tap 不会被强制压成其他皮肤的 122px。`SubBackgourd.png` 保留上游拼写；它与 `now_loading.png` 可在素材预览中查看，MVP 不设置上游副屏及加载动画场景。
+所有普通 Sprite 使用 100 PPU、中心 pivot，保留源图片宽高比。Gamble 的 180px Tap 不会被强制压成其他皮肤的 122px。`SubBackgourd.png` 保留上游拼写；三维机台的副屏独立显示达成率和待机状态。
 
-缺省行为只有 `hold_on → hold`、`hold_each_on → hold_each`、`hold_break_on → hold_break` 三条上游回退。外部皮肤的其他缺图保持空白并在必要资源检查中报告，绝不混入另一套皮肤。未选择外部皮肤时，应用使用自己的内置几何图形。
+缺省行为只有 `hold_on → hold`、`hold_each_on → hold_each`、`hold_break_on → hold_break` 三条上游回退。外部皮肤的其他缺图保持空白并在必要资源检查中报告，绝不混入另一套皮肤。默认资源不可读时报告错误，此时仅用几何图形维持谱面显示。
 
-素材预览列出包中全部 PNG。输入回放可实际产生 Perfect 子档、Great、Good、Fast/Late 与 Miss，并选择相应素材；TooFast 仍只用于查看，不启用 Mine 等扩展规则。
+输入回放可实际产生 Perfect 子档、Great、Good、Fast/Late 与 Miss，并选择相应素材；TooFast 仍只用于查看，不启用 Mine 等扩展规则。
 
-运动使用 `NoteMotion` 按音频时钟直接求值。Tap/Hold/星头先在半径 1.225 处缩放，再移向 4.8 判定圈；Hold 头到圈停留、尾展开后向外收束。Touch/TouchHold 在目标传感区先用 20% 出现时间淡入扇片，再用 80% 时间按上游指数函数收拢；中心点不随扇片淡入，到达后才出现判定边框。Slide 轨道与引导星有独立淡入时机，普通轨道先到半透明再全亮，Wifi 直接渐至全亮；真实星头角速度根据上游轨迹段数量与谱面时长计算。Tap 流速与 Touch 流速各自默认 7.5，并分别影响对应家族。内置星形为五角星；导入皮肤的星形按原素材显示。
+运动使用 `NoteMotion` 按音频时钟直接求值。Tap/Hold/星头先在半径 1.225 处缩放，再移向 4.8 判定圈；Hold 头到圈停留、尾展开后向外收束。Touch/TouchHold 在目标传感区先用 20% 出现时间淡入扇片，再用 80% 时间按上游指数函数收拢；中心点不随扇片淡入，到达后才出现判定边框。Slide 轨道与引导星有独立淡入时机，普通轨道先到半透明再全亮，Wifi 直接渐至全亮；真实星头角速度根据上游轨迹段数量与谱面时长计算。Tap 流速与 Touch 流速各自默认 7.5，并分别影响对应家族。星形按皮肤原素材显示。
 
 ## 验证方式
 

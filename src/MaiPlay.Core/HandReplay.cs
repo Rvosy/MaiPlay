@@ -42,6 +42,8 @@ public sealed class HandReplay
 
     public HandSide? HandForSource(string source) => _sourceHands.TryGetValue(source, out var hand) ? hand : null;
 
+    public HandTrack? TrackFor(HandSide hand) => _tracks.GetValueOrDefault(hand);
+
     public HandPose? PoseAt(HandSide hand, double time)
     {
         if (!_tracks.TryGetValue(hand, out var track)) return null;

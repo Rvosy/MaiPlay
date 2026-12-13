@@ -7,6 +7,34 @@ namespace MaiPlay.Tests;
 public sealed class SoundMixingTests
 {
     [Fact]
+    public void MissingSamplesNeverGenerateSubstituteSounds()
+    {
+        WithBank(sounds =>
+        {
+            sounds.Handle([
+                new(PlaybackEventKind.Started, new ChartNote { Kind = NoteKind.TouchHold }, 0) { TimingKind = "hold-head" },
+                new(PlaybackEventKind.Perfect, new ChartNote { Kind = NoteKind.Touch }, 0)
+            ]);
+            var buffer = new float[4410];
+            sounds.OutputSamples.Read(buffer, 0, buffer.Length);
+            Assert.True(buffer.All(sample => sample == 0));
+        });
+    }
+
+    [Fact]
+    public void LocalMajdataBankDecodesAndProducesTapAudio()
+    {
+        var path = AppSettings.AssetDirectory("SFX");
+        if (!Directory.Exists(path)) return;
+        using var sounds = new SoundEffects();
+        Assert.Empty(sounds.LoadDirectory(path));
+        sounds.Handle([Tap(0)]);
+        var buffer = new float[4410];
+        sounds.OutputSamples.Read(buffer, 0, buffer.Length);
+        Assert.Contains(buffer, sample => Math.Abs(sample) > .01f);
+    }
+
+    [Fact]
     public void OverlappingImportedEffectsStayWithinPcmRangeAndPreserveStereoBalance()
     {
         WithBank(sounds =>

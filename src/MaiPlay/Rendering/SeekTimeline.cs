@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using MaiPlay.Core;
 
 namespace MaiPlay.Rendering;
 
@@ -10,6 +11,19 @@ namespace MaiPlay.Rendering;
 public sealed class SeekTimeline : Control
 {
     private double _start, _end = 1, _viewStart, _viewEnd = 1, _time, _dragTime;
+    private static readonly IBrush Track = Brush.Parse("#33363E");
+    private static readonly Pen Left = new(Brush.Parse("#71B9FD"), 12), Right = new(Brush.Parse("#FF879E"), 12);
+    private static readonly Pen Issue = new(Brush.Parse("#FF4F55"), 2);
+    private static readonly Pen CursorLine = new(Brushes.White, 1.5);
+    private IReadOnlyList<PlannedStroke> _strokes = [];
+    private StreamGeometry? _leftLane, _rightLane;
+    private double _laneWidth;
+    public void SetStrokes(IReadOnlyList<PlannedStroke>? strokes)
+    {
+        _strokes = strokes ?? [];
+        _laneWidth = 0;
+        InvalidateVisual();
+    }
     private bool _scrubbing, _panning;
     private double _panX, _panStart;
     private IReadOnlyList<double> _issues = [];
@@ -26,7 +40,6 @@ public sealed class SeekTimeline : Control
     {
         Focusable = true;
         ClipToBounds = true;
-        ToolTip.SetTip(this, "拖动定位 · 滚轮缩放 · 右键拖动平移 · 红线为未解或误判位置");
     }
 
     public void SetRange(double start, double end)
@@ -38,7 +51,7 @@ public sealed class SeekTimeline : Control
 
     public void SetTime(double time) { _time = time; InvalidateVisual(); }
     public void SetIssues(IReadOnlyList<double> issues) { _issues = issues; InvalidateVisual(); }
-    public void Fit() { _viewStart = _start; _viewEnd = _end; InvalidateVisual(); }
+    public void Fit() => SetView(_start, _end - _start);
     public void Zoom(double factor) => ZoomAt(factor, Math.Clamp(_time, _viewStart, _viewEnd));
 
     private void ZoomAt(double factor, double anchor)
@@ -50,33 +63,65 @@ public sealed class SeekTimeline : Control
 
     private void SetView(double start, double span)
     {
-        _viewStart = Math.Clamp(start, _start, _end - span);
+        _viewStart = Math.Clamp(start, _start, Math.Max(_start, _end - span));
         _viewEnd = _viewStart + span;
+        _laneWidth = 0;
         InvalidateVisual();
+    }
+
+    // 播放时只有游标移动。缩放、平移、窗口尺寸或手顺变化时再生成两条轨道。
+    private void BuildLanes(double width)
+    {
+        _leftLane = new();
+        _rightLane = new();
+        using var left = _leftLane.Open();
+        using var right = _rightLane.Open();
+        foreach (var stroke in _strokes)
+        {
+            if (stroke.End < _viewStart || stroke.Start > _viewEnd) continue;
+            var x = X(Math.Max(stroke.Start, _viewStart));
+            var endX = X(Math.Min(stroke.End, _viewEnd));
+            var (lane, y) = stroke.Hand == HandSide.Left ? (left, 12) : (right, 31);
+            lane.BeginFigure(new(x, y), false);
+            lane.LineTo(new(Math.Max(x + 1.6, endX), y));
+            lane.EndFigure(false);
+        }
+        _laneWidth = width;
     }
 
     public override void Render(DrawingContext context)
     {
         base.Render(context);
         context.DrawRectangle(Brushes.Transparent, null, Bounds.WithX(0).WithY(0));
-        context.DrawLine(new Pen(Brush.Parse("#C4D3DF"), 4), new(8, 18), new(Bounds.Width - 8, 18));
+        var width = TrackWidth;
+        context.DrawRectangle(Track, null, new(8, 5, width, 14), 3, 3);
+        context.DrawRectangle(Track, null, new(8, 24, width, 14), 3, 3);
+        if (_strokes.Count > 0)
+        {
+            if (_laneWidth != width) BuildLanes(width);
+            context.DrawGeometry(null, Left, _leftLane!);
+            context.DrawGeometry(null, Right, _rightLane!);
+        }
         foreach (var issue in _issues.Where(t => t >= _viewStart && t <= _viewEnd))
-            context.DrawLine(new Pen(Brush.Parse("#C34747"), 2), new(X(issue), 8), new(X(issue), 26));
+        {
+            context.DrawLine(Issue, new(X(issue), 1), new(X(issue), 41));
+            context.DrawEllipse(Issue.Brush, null, new(X(issue), 4), 3.5, 3.5);
+        }
         var time = _scrubbing ? _dragTime : _time;
         if (time >= _viewStart && time <= _viewEnd)
         {
             var x = X(time);
-            context.DrawLine(new Pen(Brush.Parse("#087D91"), 3), new(x, 4), new(x, 28));
-            context.DrawEllipse(Brush.Parse("#087D91"), null, new(x, 18), 6, 6);
+            context.DrawLine(CursorLine, new(x, 0), new(x, 42));
+            context.DrawRectangle(Brushes.White, null, new(x - 4, 0, 8, 6), 2, 2);
         }
-        Label(context, $"{_viewStart:F1}s", 8, 30);
+        Label(context, $"{(_viewStart == 0 ? 0 : _viewStart):F1}s", 8, 42);
         var end = Text($"{_viewEnd:F1}s");
-        context.DrawText(end, new(Math.Max(8, Bounds.Width - end.Width - 8), 30));
-        if (_scrubbing) Label(context, $"{time:F3}s", Math.Clamp(X(time) - 28, 8, Math.Max(8, Bounds.Width - 70)), 30);
+        context.DrawText(end, new(Math.Max(8, Bounds.Width - end.Width - 8), 42));
+        if (_scrubbing) Label(context, $"{time:F3}s", Math.Clamp(X(time) - 28, 8, Math.Max(8, Bounds.Width - 70)), 42);
     }
 
     private static FormattedText Text(string text) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-        new Typeface("Segoe UI"), 10, Brush.Parse("#426078"));
+        new Typeface("Segoe UI"), 11, Brush.Parse("#A8AFBB"));
     private static void Label(DrawingContext context, string text, double x, double y) => context.DrawText(Text(text), new(x, y));
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

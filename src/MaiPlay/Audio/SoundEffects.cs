@@ -17,9 +17,10 @@ public sealed class SoundEffects : IDisposable
     private readonly MixingSampleProvider _mixer = new(Format) { ReadFully = true };
     private readonly VolumeSampleProvider _volumeProvider;
     private readonly StereoPeakLimiter _outputSamples;
-    private Dictionary<string, SoundClip> _clips = BuiltInSounds.Create();
+    private Dictionary<string, SoundClip> _clips = [];
     private readonly HashSet<int> _touchHolds = [];
     private WaveOutput? _output;
+    private WaveOutput? _preview;
     private ClipVoice? _riser;
     private bool _paused = true;
     private bool _enabled = true;
@@ -44,12 +45,30 @@ public sealed class SoundEffects : IDisposable
     }
 
     internal ISampleProvider OutputSamples => _outputSamples;
+    internal bool CanPreview => _clips.ContainsKey("tap_perfect.wav");
 
-    /// <returns>Missing filenames that use the original MaiPlay synthesized fallback.</returns>
+    // 试听单独使用一个短音源，不能唤醒已暂停的混音器或持续声。
+    internal void PreviewTap()
+    {
+        StopPreview();
+        if (!CanPreview || !_enabled || _volume == 0) return;
+        var tap = new VolumeSampleProvider(new ClipVoice(_clips["tap_perfect.wav"])) { Volume = _volume };
+        _preview = new WaveOutput(tap.ToWaveProvider16(), 60);
+        _preview.PlaybackStopped += e => { if (e.Exception != null) PlaybackFailed?.Invoke(e.Exception); };
+        _preview.Play();
+    }
+
+    internal void StopPreview()
+    {
+        _preview?.Dispose();
+        _preview = null;
+    }
+
+    /// <returns>Missing filenames. Unavailable effects remain silent.</returns>
     public IReadOnlyList<string> LoadDirectory(string directory)
     {
         if (!Directory.Exists(directory)) throw new DirectoryNotFoundException($"音效目录不存在：{directory}");
-        var next = BuiltInSounds.Create();
+        var next = new Dictionary<string, SoundClip>(StringComparer.OrdinalIgnoreCase);
         var missing = new List<string>();
         int imported = 0;
         foreach (var name in FileNames)
@@ -62,11 +81,6 @@ public sealed class SoundEffects : IDisposable
         if (imported == 0) throw new InvalidDataException("此目录未包含 Majdata 音效文件（例如 tap_perfect.wav）。");
         ReplaceBank(next);
         return missing;
-    }
-
-    public void UseBuiltIn()
-    {
-        ReplaceBank(BuiltInSounds.Create());
     }
 
     public void Handle(IEnumerable<PlaybackEvent> events)
@@ -85,7 +99,8 @@ public sealed class SoundEffects : IDisposable
                 requests.UnionWith(GetOneShotClips(e));
             }
             if (_enabled)
-                foreach (var name in requests) _mixer.AddMixerInput(new ClipVoice(_clips[name]));
+                foreach (var name in requests)
+                    if (_clips.TryGetValue(name, out var clip)) _mixer.AddMixerInput(new ClipVoice(clip));
         }
         SyncRiser();
     }
@@ -188,9 +203,9 @@ public sealed class SoundEffects : IDisposable
     private void SyncRiser()
     {
         bool active = _enabled && _touchHolds.Count > 0;
-        if (active && _riser == null)
+        if (active && _riser == null && _clips.TryGetValue("touch_Hold_riser.wav", out var clip))
         {
-            _riser = new ClipVoice(_clips["touch_Hold_riser.wav"]);
+            _riser = new ClipVoice(clip);
             _mixer.AddMixerInput(_riser);
         }
         else if (!active && _riser != null)
@@ -234,11 +249,12 @@ public sealed class SoundEffects : IDisposable
 
     public void Dispose()
     {
+        StopPreview();
         _paused = true;
         Reset();
     }
 
-    internal sealed record SoundClip(float[] Samples, bool Loop = false);
+    private sealed record SoundClip(float[] Samples);
 
     private sealed class ClipVoice(SoundClip clip) : ISampleProvider
     {
@@ -247,50 +263,10 @@ public sealed class SoundEffects : IDisposable
 
         public int Read(float[] buffer, int offset, int count)
         {
-            int total = 0;
-            while (total < count)
-            {
-                int n = Math.Min(count - total, clip.Samples.Length - _position);
-                Array.Copy(clip.Samples, _position, buffer, offset + total, n);
-                _position += n;
-                total += n;
-                if (_position == clip.Samples.Length)
-                {
-                    if (!clip.Loop) break;
-                    _position = 0;
-                }
-            }
-            return total;
+            var n = Math.Min(count, clip.Samples.Length - _position);
+            Array.Copy(clip.Samples, _position, buffer, offset, n);
+            _position += n;
+            return n;
         }
-    }
-}
-
-/// <summary>Original procedural tones; no upstream audio files are redistributed.</summary>
-internal static class BuiltInSounds
-{
-    internal static Dictionary<string, SoundEffects.SoundClip> Create()
-    {
-        var clips = new Dictionary<string, SoundEffects.SoundClip>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < SoundEffects.FileNames.Length; i++)
-        {
-            string name = SoundEffects.FileNames[i];
-            bool riser = name == "touch_Hold_riser.wav";
-            bool sweep = name.StartsWith("slide") || name == "touch_hanabi.wav";
-            double duration = riser ? 2 : sweep ? 0.25 : name == "break.wav" ? 0.3 : 0.08;
-            double frequency = riser ? 220 : name == "tap_miss.wav" ? 110 : 600 + i * 71;
-            int frames = (int)(duration * 44100);
-            var data = new float[frames * 2];
-            double phase = 0;
-            for (int j = 0; j < frames; j++)
-            {
-                double t = j / 44100d;
-                double envelope = riser ? 0.1 : Math.Min(1, t / 0.003) * Math.Exp(-t * 6 / duration) * 0.3;
-                phase += 2 * Math.PI * frequency * (sweep ? 1 + t / duration : 1) / 44100;
-                float value = (float)((Math.Sin(phase) + 0.2 * Math.Sin(phase * 2)) * envelope);
-                data[j * 2] = data[j * 2 + 1] = value;
-            }
-            clips[name] = new SoundEffects.SoundClip(data, riser);
-        }
-        return clips;
     }
 }

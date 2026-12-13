@@ -133,12 +133,14 @@ try
     player.PlaybackRate = 1;
 
     using var sounds = new SoundEffects { Volume = 0 };
+    var defaultSfx = MaiPlay.AppSettings.AssetDirectory("SFX");
+    if (Directory.Exists(defaultSfx)) sounds.LoadDirectory(defaultSfx);
     sounds.PlaybackFailed += e => deviceError = e;
     sounds.Play();
     var hold = new ChartNote { Id = 1, Kind = NoteKind.TouchHold };
     sounds.Handle([new(PlaybackEventKind.Started, hold, 0)]);
     sounds.Pause();
-    sounds.UseBuiltIn(); // Replacing the bank while paused preserves the active hold.
+    if (Directory.Exists(defaultSfx)) sounds.LoadDirectory(defaultSfx);
     sounds.Play();
     sounds.Handle([new(PlaybackEventKind.Perfect, hold, 1)]);
     sounds.Reset();

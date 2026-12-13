@@ -12,7 +12,7 @@ dotnet run --project src/MaiPlay
 
 首次运行会自动还原 NuGet 依赖。源码已包含生成后的判定表、路径和传感多边形，构建不需要 Unity 或 `.reference/` 中的上游仓库。
 
-本地已有的 0.2.0 发布目录为 `artifacts/MaiPlay-0.2.0`，运行其中的 `MaiPlay.exe`，并保留整个目录。该目录不随 Git 仓库上传。手顺求解算法属于当前开发版，尚未发布，需从源码运行；既有发布目录保持冻结。
+本机便携版入口为 `artifacts/MaiPlay-latest/MaiPlay.exe`。该目录不随 Git 仓库上传。
 
 将当前源码打包为 Windows x64 便携版：
 
@@ -34,19 +34,24 @@ dotnet run --project src/MaiPlay -- "C:\Songs\song.zip"
 dotnet run --project src/MaiPlay -- samples/Gameplay/maidata.txt --input samples/Gameplay/inputs.json
 ```
 
-点击播放即可观察结果。样例谱面、音乐和默认音效均由本项目生成，没有捆绑商业歌曲或上游皮肤素材。[输入回放指南](docs/INPUT-REPLAY.md) 列出样例操作、JSON 格式、逻辑采样和离线验证命令。
+点击播放即可观察结果。样例谱面和配乐由本项目生成。[输入回放指南](docs/INPUT-REPLAY.md) 列出样例操作、JSON 格式、逻辑采样和离线验证命令。
+
+## 默认资源
+
+启动时自动读取本机的两套资源。新设备上将 [Light2-星鹿](https://github.com/TeamMajdata/MajdataPlay-Skins) 解压到 `%LOCALAPPDATA%\MaiPlay\Assets\Light2-星鹿`，使该目录直接包含 `TapSkins`。将 [MajdataPlay 的 SFX](https://github.com/TeamMajdata/MajdataPlay/tree/dc19722d602f099131d93b37091624ad30150ad1/Assets/StreamingAssets/SFX) 中的 WAV 放入 `%LOCALAPPDATA%\MaiPlay\Assets\SFX`。程序也会优先读取 MaiPlay.dll 旁 `Assets` 下的同名目录。资源不随源码和发布包分发。
 
 ## 使用
 
-- 主界面选择歌曲、难度和模式，显示达成率、DX 分数、判定分布和 Combo；谱面提供数值定数时，同时显示当前 Rating 与上限。切换歌曲、难度或模式会重新开始。
-- 空格播放或暂停，R 重开。播放栏可选 0.25×～2× 倍速，音高随速度变化；「上一帧 / 下一帧」或逗号、句号键每次移动 1/60 秒，并保持暂停。时间轴左键拖动定位、滚轮缩放、右键拖动平移；也可用「−」「+」「全曲」。跳转后保持暂停。
-- 「设置」集中显示 Tap/Touch 流速、皮肤导入与预览、音乐/音效音量及输入诊断。打开时暂停，关闭后仍暂停，由播放按钮继续。
-- 选择歌曲和难度后，点击「求解手顺」，再播放查看双手。未解音符保留缺口，已生成的部分仍可播放；位置列表和时间轴红线可定位问题。也可点击「求解示例」。
-- 算法游玩使用已生成手顺或已加载日志；无输入时自然 Miss。日志加载或清空会重开。Auto Play 的理想完成不能证明实际输入或双手可执行。
+- 拖入歌曲目录、`maidata.txt` 或 ZIP，也可通过「打开谱面」选择。首次启动加载手顺示例，以后打开上次的歌曲。选择难度后自动求解双手动作，完成后点「播放」。
+- 空格播放或暂停，R 重开。播放栏可选 0.25×～2× 倍速，音高随速度变化。左右键单击移动 1/60 秒。时间轴左键拖动定位、滚轮缩放、右键拖动平移，点「全曲」恢复范围。定位后保持暂停。
+- 「设置」集中显示 Tap/Touch 流速、音乐和音效音量及输入诊断。打开时暂停，关闭后仍暂停，由播放按钮继续。
+- 时间轴上蓝色和粉色分别表示左右手动作。红线标出未解或误判音符，右侧列表可跳到问题前一秒。右侧实时判定与整曲求解结果分开显示，部分解也能回放。
+- 有手位的回放默认使用 3D 肩后视角。左键拖动可环绕角色，转到正面时机柜淡出。滚轮调节远近，双击回到肩后。切换到 2D 可直接核对音符和手位，进度和成绩保持不变。
+- 「设置 → 判定与诊断」可加载输入日志或切换 Auto Play。算法游玩优先回放已加载的日志，清空日志后重新求解。Auto Play 仅展示理想判定。
 - 含 Break 的谱面达成率从 101% 开始，其余从 100% 开始，实际判定失分后扣减。[计分契约](docs/specs/achievement.md) 说明权重及子档。
-- 皮肤支持 MajdataPlay 原 ZIP 和解压目录，音效从独立 SFX 目录加载。Tap/Touch 流速只改变入场显示，不改变判定或 Slide 沿轨时长。
+- 「设置 → 声音 → 试听打击音」可单独检查音效。加载失败时悬停在播放栏的警告图标上可查看原因。Tap/Touch 流速只改变入场显示。
 
-设置保存在 `%LOCALAPPDATA%\MaiPlay\settings.json`；歌曲 ZIP 缓存在该目录的 `ImportedSongs`。皮肤、音效和输入日志保留原路径引用。第一颗音符提前入场时，应用添加音频预卷，音乐时间可为负。
+设置保存在 `%LOCALAPPDATA%\MaiPlay\settings.json`；歌曲 ZIP 缓存在该目录的 `ImportedSongs`。输入日志保留原路径引用。第一颗音符提前入场时，应用添加音频预卷，音乐时间可为负。
 
 ## 验证与兼容
 

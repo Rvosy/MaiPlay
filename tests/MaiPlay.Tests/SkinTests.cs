@@ -367,9 +367,8 @@ public sealed class SkinTests
                     window.FindControl<CheckBox>("SensorToggle")!, window.FindControl<CheckBox>("ContactHighlightToggle")!,
                     window.FindControl<CheckBox>("HandMarkerToggle")!,
                     window.FindControl<CheckBox>("HandTrailToggle")!],
-                [window.FindControl<ComboBox>("SkinPicker")!, window.FindControl<Button>("PreviewButton")!],
                 [window.FindControl<Slider>("MusicSlider")!, window.FindControl<Slider>("SoundSlider")!, window.FindControl<CheckBox>("SoundToggle")!],
-                [window.FindControl<TextBlock>("InputLogHint")!,
+                [window.FindControl<ComboBox>("ModePicker")!, window.FindControl<TextBlock>("InputLogHint")!,
                     window.FindControl<TextBlock>("InputHistoryText")!, window.FindControl<TextBlock>("ResultDetails")!,
                     window.FindControl<TextBlock>("SlideProgressText")!]
             };
@@ -407,23 +406,36 @@ public sealed class SkinTests
             AssertVisible(window.FindControl<ComboBox>("PlaybackRatePicker")!);
             AssertVisible(window.FindControl<Button>("PreviousFrameButton")!);
             AssertVisible(window.FindControl<Button>("NextFrameButton")!);
-            foreach (var name in new[] { "CriticalPerfectText", "PerfectText", "GreatText", "GoodText", "MissText", "NoteProgressText", "PlayfieldSongTitle" })
+            foreach (var name in new[] { "CriticalPerfectText", "PerfectText", "GreatText", "GoodText", "MissText", "NoteProgressText", "SongTitle" })
                 AssertVisible(window.FindControl<TextBlock>(name)!);
             AssertVisible(window.FindControl<Button>("FullscreenButton")!);
             field.Chart = SimaiParser.ParseChart("(120){4}1,2,E", first: 1);
             Draw("playback-overlay-960x720.png");
+            var flat = window.FindControl<Button>("FlatButton")!;
+            var thirdPerson = window.FindControl<Button>("ThirdPersonButton")!;
+            Assert.False(thirdPerson.IsEffectivelyVisible);
+            var replay = InputLog.Load(Path.Combine(FindWorkspace(), "samples", "HandReplay", "hands.json")).HandReplay!;
+            field.HandReplay = replay;
+            field.Session = new PlaybackSession(field.Chart, PlayMode.Algorithm, replay.Events);
+            thirdPerson.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Draw("third-person-960x720.png");
+            AssertVisible(flat);
+            AssertVisible(thirdPerson);
+            Assert.True(field.ThirdPerson);
+            Assert.Null(window.FindControl<Button>("OverviewButton"));
+            flat.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.False(field.ThirdPerson);
             AssertVisible(open);
-            AssertVisible(window.FindControl<Button>("OpenFolderButton")!);
-            AssertVisible(window.FindControl<ComboBox>("ModePicker")!);
-            AssertVisible(window.FindControl<Button>("GeneratePlanButton")!);
+            AssertVisible(window.FindControl<SplitButton>("OpenChartButton")!);
+            AssertVisible(window.FindControl<ComboBox>("DifficultyPicker")!);
             Assert.InRange(field.Bounds.Width, 300, 960);
             Assert.InRange(field.Bounds.Height, 300, 720);
             open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.True(settings.IsVisible);
             Assert.False(main.IsEnabled);
             var tabs = settings.GetVisualDescendants().OfType<TabControl>().Single();
-            Assert.Equal(["显示", "皮肤", "声音", "判定与诊断"], tabs.Items.Cast<TabItem>().Select(t => t.Header));
-            for (var i = 0; i < 4; i++)
+            Assert.Equal(["显示", "声音", "判定与诊断"], tabs.Items.Cast<TabItem>().Select(t => t.Header));
+            for (var i = 0; i < pageControls.Length; i++)
             {
                 tabs.SelectedIndex = i;
                 Draw($"settings-{i}-960x720.png");
@@ -434,7 +446,7 @@ public sealed class SkinTests
             close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.False(settings.IsVisible);
             Assert.True(main.IsEnabled);
-            Assert.Equal("播放", play.Content);
+            Assert.Equal("播放", Avalonia.Automation.AutomationProperties.GetName(play));
         }
         finally
         {
@@ -480,6 +492,316 @@ public sealed class SkinTests
         using var bitmap = new RenderTargetBitmap(new PixelSize(900, 900));
         bitmap.Render(view);
         bitmap.Save(path);
+    }
+
+    [Fact]
+    public void AlgorithmWorkspaceStartsWithSolvedHandsAndDefaultAssets()
+    {
+        _ = AvaloniaReady.Value;
+        var old = Environment.GetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY");
+        var profile = Directory.CreateTempSubdirectory("maiplay-workspace-").FullName;
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new Avalonia.Threading.AvaloniaSynchronizationContext());
+        Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", profile);
+        var window = new MainWindow();
+        var host = new Window { Width = 1220, Height = 820, Background = window.Background, SystemDecorations = SystemDecorations.None };
+        try
+        {
+            var page = (Control)window.Content!;
+            window.Content = null;
+            host.Content = page;
+            host.Show();
+            var chart = Environment.GetEnvironmentVariable("MAIPLAY_TEST_CHART");
+            var init = window.InitializeAsync(chart is null ? [] : [chart]);
+            while (!init.IsCompleted)
+            {
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(5);
+            }
+            Assert.True(init.IsCompletedSuccessfully, init.Exception?.ToString());
+            var field = window.FindControl<GameView>("Playfield")!;
+            Assert.Equal(PlayMode.Algorithm, field.Session?.Mode);
+            Assert.True(field.HasPlayer);
+            Assert.True(field.ThirdPerson);
+            if (chart is null) Assert.Equal(14, field.Chart?.Notes.Count);
+            else Assert.True(field.Chart?.Notes.Count > 0);
+            if (Directory.Exists(AppSettings.AssetDirectory("Light2-星鹿")))
+                Assert.Equal("Light2-星鹿", field.Skin?.Name);
+            if (Directory.Exists(AppSettings.AssetDirectory("SFX")))
+                Assert.True(window.FindControl<Button>("PreviewSoundButton")!.IsEnabled);
+            Assert.Null(window.FindControl<TextBlock>("AssetsStatus"));
+            Assert.False(window.FindControl<Button>("GeneratePlanButton")!.IsVisible);
+            var path = Path.Combine(FindWorkspace(), "artifacts", "third-person");
+            Directory.CreateDirectory(path);
+            void Draw(string name)
+            {
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                host.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(new PixelSize(1220, 820));
+                bitmap.Render(host);
+                bitmap.Save(Path.Combine(path, name + ".png"));
+            }
+            var timeline = window.FindControl<SeekTimeline>("Progress")!;
+            if (timeline.IsEnabled)
+            {
+                var point = timeline.TranslatePoint(new Point(8 + (timeline.Bounds.Width - 16) * .49, 16), host)!.Value;
+                host.MouseDown(point, MouseButton.Left);
+                host.MouseUp(point, MouseButton.Left);
+                Assert.True(field.Time > 5);
+            }
+            var preview = chart is null ? "workspace" : "dense";
+            Draw(preview);
+            var issues = window.FindControl<ComboBox>("PlanIssuePicker")!;
+            if (issues.IsVisible)
+            {
+                var time = field.Time;
+                issues.SelectedIndex = 0;
+                Assert.NotEqual(time, field.Time);
+            }
+            window.FindControl<Button>("FlatButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.False(field.ThirdPerson);
+            Draw(preview + "-flat");
+        }
+        finally
+        {
+            host.Close();
+            window.Close();
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+            Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", old);
+            Directory.Delete(profile, true);
+        }
+    }
+
+    [Fact]
+    public void FixedAssetsOverrideLegacyChoicesWithoutResettingVolume()
+    {
+        _ = AvaloniaReady.Value;
+        var old = Environment.GetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY");
+        var profile = Directory.CreateTempSubdirectory("maiplay-defaults-").FullName;
+        try
+        {
+            Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", profile);
+            File.WriteAllText(Path.Combine(profile, "settings.json"),
+                """{"SelectedSkin":"old.zip","SoundDirectory":"old","SoundVolume":0.33,"TapSpeed":8.5}""");
+            var settings = AppSettings.Load();
+            Assert.Equal(.33, settings.SoundVolume);
+            Assert.Equal(8.5, settings.TapSpeed);
+            settings.Save();
+            var json = File.ReadAllText(Path.Combine(profile, "settings.json"));
+            Assert.DoesNotContain("SelectedSkin", json);
+            Assert.DoesNotContain("SoundDirectory", json);
+            Assert.EndsWith("Light2-星鹿", AppSettings.AssetDirectory("Light2-星鹿"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", old);
+            Directory.Delete(profile, true);
+        }
+    }
+
+    [Fact]
+    public void WristPosesOnLowerKeysAndAcrossPanel()
+    {
+        _ = AvaloniaReady.Value;
+        var session = new PlaybackSession(SimaiParser.ParseChart("(120){4}1,2,E", first: 1), PlayMode.Algorithm);
+        var size = new Size(570, 430);
+        using var image = new RenderTargetBitmap(new PixelSize(1140, 860));
+        using var mesh = new CharacterMesh();
+        using (var dc = image.CreateDrawingContext())
+        {
+            dc.FillRectangle(Avalonia.Media.Brushes.DimGray, new Rect(0, 0, 1140, 860));
+            for (int i = 0; i < 4; i++)
+            {
+                var contact = new HandContact("palm", InputChannel.Touch, default, .1);
+                HandTrack Track(HandSide side, ChartPoint point) => new(side, [
+                    new(1, point, [contact]), new(1.1, point, []), new(1.4, point, [contact]), new(1.5, point, [])]);
+                var replay = new HandReplay([
+                    Track(HandSide.Left, i >= 2 ? new(.4, -.88) : new(-1.05, -.38)),
+                    Track(HandSide.Right, i >= 2 ? new(-.7, .22) : new(-.42, 1.05))]);
+                var pose = new PlayerMotion(replay).At(i == 0 ? 0 : 1.05);
+                using var offset = dc.PushTransform(Matrix.CreateTranslation((i % 2) * size.Width, (i / 2) * size.Height));
+                using var clip = dc.PushClip(new Rect(size));
+                var camera = new SceneCamera(size, i == 3 ? -.94f : 1.12f, .49f, new(0, -.1f, .95f), 138);
+                CabinetModel.Draw(dc, camera, session);
+                mesh.Begin(size, camera);
+                PlayerModel.Draw(mesh, pose);
+                mesh.Draw(dc);
+            }
+        }
+        var output = Directory.CreateDirectory(Path.Combine(FindWorkspace(), "artifacts", "third-person"));
+        image.Save(Path.Combine(output.FullName, "wrists.png"));
+    }
+
+    [Fact]
+    public void BentElbowHasAConvexOuterContour()
+    {
+        _ = AvaloniaReady.Value;
+        // 右手打到右上方外键时，从肩后看手肘外沿不应出现两个凸起。
+        var right = new ArmPose(new(1.395f, -.359f, 2.14f), new(1.826f, -.468f, .876f),
+            new(.931f, .303f, .242f), new(1.035f, .448f, .047f));
+        var left = new ArmPose(new(-.685f, -.359f, 2.14f), new(-.968f, -1.18f, 1.119f),
+            new(.194f, -1.014f, .473f), new(.388f, -.969f, .3f));
+        var pose = new PlayerPose(new(.355f, -.359f, 2.51f), new(.149f, -2.73f, 2.63f), left, right);
+        var size = new Size(300, 280);
+        using var mesh = new CharacterMesh();
+        mesh.Begin(size, new SceneCamera(size, .92f, .16f, right.Elbow, 220));
+        PlayerModel.Draw(mesh, pose);
+        using var image = new RenderTargetBitmap(new PixelSize(300, 280));
+        using (var dc = image.CreateDrawingContext()) mesh.Draw(dc);
+
+        var pixels = new byte[300 * 280 * 4];
+        var pin = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try { image.CopyPixels(new PixelRect(0, 0, 300, 280), pin.AddrOfPinnedObject(), pixels.Length, 300 * 4); }
+        finally { pin.Free(); }
+        int Edge(int y)
+        {
+            for (int x = 299; x >= 0; x--)
+                if (pixels[(y * 300 + x) * 4 + 3] >= 128) return x;
+            throw new InvalidOperationException($"手臂未覆盖第 {y} 行");
+        }
+        // 弧段中点应在弦外，容许 1 像素的抗锯齿误差。
+        for (int y = 125; y <= 165; y += 5)
+            Assert.True(Edge(y) + 1 >= (Edge(y - 20) + Edge(y + 20)) * .5, $"手肘在第 {y} 行内凹");
+    }
+
+    [Fact]
+    public void PlayerModelRendersFromFrontSideAndBack()
+    {
+        _ = AvaloniaReady.Value;
+        const float unit = PlayerModel.Unit;
+        System.Numerics.Vector3 PointOnModel(float x, float down, float front = 0) =>
+            new(x * unit, (468 - down) * unit - 5.06f, 2.13f - front * unit);
+        ArmPose Rest(int side) => new(PointOnModel(80 * side, 134), PointOnModel(122 * side, 215, 12),
+            PointOnModel(121 * side, 282, 41), PointOnModel(118 * side, 302, 44));
+        var pose = new PlayerPose(PointOnModel(0, 134), PointOnModel(0, 307), Rest(-1), Rest(1));
+        using var image = new RenderTargetBitmap(new PixelSize(1200, 660));
+        using var mesh = new CharacterMesh();
+        var size = new Size(400, 660);
+        using (var dc = image.CreateDrawingContext())
+        {
+            dc.FillRectangle(Avalonia.Media.Brushes.White, new Rect(0, 0, 1200, 660));
+            for (int i = 0; i < 3; i++)
+            {
+                using var offset = dc.PushTransform(Matrix.CreateTranslation(i * size.Width, 0));
+                var camera = new SceneCamera(size, (2 - i) * MathF.PI / 2, 0, PointOnModel(0, 234), 1.25f / unit);
+                var shadow = new Avalonia.Media.RadialGradientBrush
+                {
+                    GradientStops = new Avalonia.Media.GradientStops
+                    {
+                        new(Avalonia.Media.Color.Parse("#2E362C19"), 0),
+                        new(Avalonia.Media.Color.Parse("#00362C19"), 1)
+                    }
+                };
+                dc.DrawEllipse(shadow, null, new(200, 620), 184, 18);
+                mesh.Begin(size, camera);
+                PlayerModel.Draw(mesh, pose);
+                mesh.Draw(dc);
+            }
+        }
+        var output = Directory.CreateDirectory(Path.Combine(FindWorkspace(), "artifacts", "third-person"));
+        image.Save(Path.Combine(output.FullName, "character.png"));
+        var pixel = new byte[4];
+        int BlueAt(int x, int y)
+        {
+            var pin = System.Runtime.InteropServices.GCHandle.Alloc(pixel, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try { image.CopyPixels(new PixelRect(x, y, 1, 1), pin.AddrOfPinnedObject(), 4, 4); }
+            finally { pin.Free(); }
+            return pixel[image.Format == Avalonia.Platform.PixelFormat.Bgra8888 ? 0 : 2];
+        }
+        Assert.InRange(BlueAt(200, 300), 150, 245); // 奶白腹部
+        Assert.InRange(BlueAt(1000, 300), 0, 110); // 背部不能透出腹斑
+        Assert.InRange(BlueAt(600, 300), 0, 110); // 侧面手臂
+        Assert.InRange(BlueAt(165, 78), 0, 50); // 瞳孔
+    }
+
+    [Theory]
+    [InlineData(.78f, .19f, .7f)]
+    [InlineData(-.9f, .65f, 1.1f)]
+    [InlineData(.3f, .3f, .25f)]
+    public void CabinetScreenClipsMissedNotesToTheProjectedCircle(float yaw, float pitch, float zoom)
+    {
+        _ = AvaloniaReady.Value;
+        var camera = new SceneCamera(new Size(800, 480), yaw, pitch, zoom);
+        byte[] Frame(double? coordinate)
+        {
+            using var bitmap = new RenderTargetBitmap(new PixelSize(800, 480));
+            using (var context = bitmap.CreateDrawingContext())
+                ThirdPersonScene.DrawScreen(context, camera, dc =>
+                {
+                    if (coordinate is { } d)
+                        dc.DrawEllipse(Avalonia.Media.Brushes.White, null, new(d, d), .4, .4);
+                });
+            using var memory = new MemoryStream();
+            bitmap.Save(memory);
+            return memory.ToArray();
+        }
+
+        var blank = Frame(null);
+        // 对角线方向仍在屏幕外接矩形内，只有圆形裁剪才会完全遮住越界音符。
+        Assert.False(blank.SequenceEqual(Frame(3.4)));
+        Assert.True(blank.SequenceEqual(Frame(3.9)));
+    }
+
+    [Fact]
+    public void ThirdPersonCameraChangesOnlyTheImageDuringPlayback()
+    {
+        _ = AvaloniaReady.Value;
+        var root = FindWorkspace();
+        var directory = Path.Combine(root, "samples", "HandReplay");
+        var chart = SimaiParser.LoadSong(directory).Charts.Single();
+        var log = InputLog.Load(Path.Combine(directory, "hands.json"));
+        var session = new PlaybackSession(chart, PlayMode.Algorithm, log.Events);
+        session.Advance(3.02);
+        var before = (session.Time, session.Completed, session.Missed, session.DXScore, session.InputHistory.Count);
+        var path = AppSettings.AssetDirectory("Light2-星鹿");
+        using var skin = Directory.Exists(path) ? SkinLibrary.Load(path) : null;
+        if (skin != null) Assert.Empty(skin.Warnings);
+        var field = new GameView { Chart = chart, Session = session, HandReplay = log.HandReplay, Time = session.Time, Skin = skin };
+        var host = new Window { Content = field, Width = 868, Height = 500, SystemDecorations = SystemDecorations.None };
+        host.Show();
+        try
+        {
+            var output = Path.Combine(root, "artifacts", "third-person");
+            Directory.CreateDirectory(output);
+            byte[] Draw(string name)
+            {
+                field.InvalidateVisual();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                host.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(new PixelSize(868, 500));
+                bitmap.Render(host);
+                var path = Path.Combine(output, name + ".png");
+                bitmap.Save(path);
+                return File.ReadAllBytes(path);
+            }
+            var flat = Draw("flat");
+            field.ThirdPerson = true;
+            var overShoulder = Draw("third-person");
+            Assert.False(flat.SequenceEqual(overShoulder));
+            host.MouseDown(new Point(400, 200), MouseButton.Left);
+            host.MouseMove(new Point(620, 244));
+            host.MouseUp(new Point(620, 244), MouseButton.Left);
+            var rotated = Draw("rotated");
+            Assert.False(overShoulder.SequenceEqual(rotated));
+            host.MouseWheel(new Point(430, 210), new Vector(0, -9));
+            Assert.False(rotated.SequenceEqual(Draw("full-body")));
+            host.MouseDown(new Point(560, 240), MouseButton.Left);
+            host.MouseMove(new Point(175, 290));
+            host.MouseUp(new Point(175, 290), MouseButton.Left);
+            host.MouseWheel(new Point(430, 210), new Vector(0, 6));
+            var front = Draw("front-play");
+            Assert.False(front.SequenceEqual(overShoulder));
+            field.ThirdPerson = false;
+            Assert.True(flat.SequenceEqual(Draw("returned")));
+            Assert.Equal(before, (session.Time, session.Completed, session.Missed, session.DXScore, session.InputHistory.Count));
+            field.ThirdPerson = true;
+            field.Session = new PlaybackSession(chart, PlayMode.AutoPlay);
+            Assert.False(field.HasPlayer);
+            field.Session = session;
+            field.HandReplay = null;
+            Assert.False(field.HasPlayer);
+        }
+        finally { host.Close(); }
     }
 
     [Fact]

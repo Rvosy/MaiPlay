@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using MaiPlay.Core;
@@ -22,10 +23,23 @@ public sealed class GameView : Control
     public bool HighlightContacts { get; set; } = true;
     public bool ShowHandMarkers { get; set; } = true;
     public bool ShowHandTrails { get; set; } = true;
-    public HandReplay? HandReplay { get; set; }
-    private double _unit;
-    private Point _center;
-    private static readonly IBrush BackgroundBrush = Brush.Parse("#0C1830");
+    public HandReplay? HandReplay
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            _motion = value is { Hands.Count: > 0 } ? new(value) : null;
+        }
+    }
+    public bool ThirdPerson { get; set; }
+    public bool HasPlayer => ActiveHandReplay is not null && _motion is not null;
+    private bool ShowPlayer => ThirdPerson && HasPlayer;
+    private PlayerMotion? _motion;
+    private readonly ThirdPersonScene _scene = new();
+    private Point? _drag;
+    private static readonly IBrush BackgroundBrush = Brush.Parse("#101216");
     private static readonly IBrush MutedBrush = Brush.Parse("#7490B4");
     private static readonly Pen RingPen = new(Brush.Parse("#314663"), .025);
     private const double HandMarkerRadius = .42;
@@ -40,25 +54,82 @@ public sealed class GameView : Control
     private static readonly IBrush UnknownContactBrush = Brush.Parse("#3851E6AC");
     private HandReplay? ActiveHandReplay => Session?.Mode == PlayMode.Algorithm ? HandReplay : null;
 
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!ShowPlayer || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (e.ClickCount == 2)
+        {
+            _scene.Reset();
+            InvalidateVisual();
+        }
+        else
+        {
+            _drag = e.GetPosition(this);
+            e.Pointer.Capture(this);
+        }
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (!ShowPlayer || _drag is not { } previous) return;
+        var current = e.GetPosition(this);
+        _scene.Rotate(current - previous);
+        _drag = current;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_drag is not null) e.Pointer.Capture(null);
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        _drag = null;
+        base.OnPointerCaptureLost(e);
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (!ShowPlayer) return;
+        _scene.Zoom(e.Delta.Y);
+        InvalidateVisual();
+        e.Handled = true;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _scene.Dispose();
+        base.OnDetachedFromVisualTree(e);
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
         context.FillRectangle(BackgroundBrush, new Rect(Bounds.Size));
-        _unit = Math.Min(Bounds.Width, Bounds.Height) / 11.8;
-        _center = new Point(Bounds.Width / 2, Bounds.Height / 2);
-        if (_unit <= 0) return;
+        var unit = Math.Min(Bounds.Width, Bounds.Height) / 11.8;
+        if (unit <= 0) return;
         using var clip = context.PushClip(new Rect(Bounds.Size));
-        using var transform = context.PushTransform(Matrix.CreateScale(_unit, _unit) * Matrix.CreateTranslation(_center.X, _center.Y));
+        if (ShowPlayer)
+        {
+            _scene.Draw(context, Bounds.Size, _motion!, Session!, Time, DrawChart);
+            return;
+        }
+        using var transform = context.PushTransform(Matrix.CreateScale(unit, unit) * Matrix.CreateTranslation(Bounds.Width / 2, Bounds.Height / 2));
+        DrawChart(context);
+    }
 
+    private void DrawChart(DrawingContext context)
+    {
         DrawArena(context);
         if (ShowSensors || HighlightContacts) DrawSensors(context);
         if (ShowHandTrails) DrawHandTrails(context);
-        if (Chart is null)
-        {
-            Text(context, "MAIPLAY", new Point(0, -.25), .55, Brushes.White);
-            Text(context, "打开歌曲目录，或载入演示", new Point(0, .42), .23, MutedBrush);
-            return;
-        }
+        if (Chart is null) return;
 
         // Tracks and guide rings sit behind note bodies; judgements sit above them.
         Text(context, "达成率", new Point(0, -.32), .20, MutedBrush);

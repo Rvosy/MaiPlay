@@ -5,13 +5,21 @@ namespace MaiPlay;
 public sealed class AppSettings
 {
     // 隔离实例和窗口验收可使用独立目录，普通启动沿用本机设置。
+    private static string UserDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MaiPlay");
     public static string DataDirectory => Environment.GetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY") is { Length: > 0 } directory
-        ? Path.GetFullPath(directory) : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MaiPlay");
+        ? Path.GetFullPath(directory) : UserDirectory;
+    public static string AssetDirectory(string name)
+    {
+        foreach (var root in new[] { AppContext.BaseDirectory, DataDirectory, UserDirectory })
+        {
+            var path = Path.Combine(root, "Assets", name);
+            if (File.Exists(Path.Combine(path, name == "SFX" ? "tap_perfect.wav" : "TapSkins/tap.png"))) return path;
+        }
+        return Path.Combine(DataDirectory, "Assets", name);
+    }
+
     private static string FilePath => Path.Combine(DataDirectory, "settings.json");
     public string? LastSong { get; set; }
-    public List<string> Skins { get; set; } = [];
-    public string? SelectedSkin { get; set; }
-    public string? SoundDirectory { get; set; }
     public double MusicVolume { get; set; } = .7;
     public double SoundVolume { get; set; } = .55;
     public bool SoundEnabled { get; set; } = true;
@@ -21,15 +29,14 @@ public sealed class AppSettings
     public bool HighlightContacts { get; set; } = true;
     public bool ShowHandMarkers { get; set; } = true;
     public bool ShowHandTrails { get; set; } = true;
+    public bool ThirdPerson { get; set; } = true;
     public string? InputLogPath { get; set; }
 
     public static AppSettings Load()
     {
         try
         {
-            var settings = File.Exists(FilePath) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new() : new();
-            settings.Skins ??= [];
-            return settings;
+            return File.Exists(FilePath) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new() : new();
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
     }
