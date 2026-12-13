@@ -64,6 +64,14 @@ public static class TechniqueCandidates
                             Enumerable.Range(0, count).Select(i => (HandSide?)(Lane(i) == 0 ? first : Other(first))).ToArray(),
                             SweepDirections: Enumerable.Range(0, count).Select(i => Lane(i) == 0 ? segment.Direction : segment.SecondDirection).ToArray()));
                     }
+                // 前一颗单键也可以独立点按，随后两列扫动仍然各自连贯。
+                if (prefix != 0)
+                    foreach (var first in new[] { HandSide.Left, HandSide.Right })
+                        candidates.Add(new("strike-then-paired-sweep",
+                            Enumerable.Range(0, count).Select(i => i == 0 ? (HandSide?)null :
+                                i % 2 == 1 ? first : Other(first)).ToArray(),
+                            SweepDirections: Enumerable.Range(0, count).Select(i => i == 0 ? 0 :
+                                i % 2 == 1 ? segment.Direction : segment.SecondDirection).ToArray()));
                 break;
             case PatternKind.Chord when count == 2:
                 Alternating();

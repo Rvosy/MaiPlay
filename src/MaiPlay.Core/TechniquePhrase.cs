@@ -9,7 +9,7 @@ internal sealed class TechniquePhrase
 
     public ButtonStep[] Steps { get; }
 
-    public TechniquePhrase(PatternSegment segment, HumanMotionModel model)
+    public TechniquePhrase(PatternSegment segment, HumanMotionModel model, IReadOnlyDictionary<int, HandContinuity> links)
     {
         var fast = IsFastSweep(segment);
         var demands = segment.Demands;
@@ -21,7 +21,8 @@ internal sealed class TechniquePhrase
         {
             var opensPair = segment.Kind == PatternKind.ChordStream && i + 1 < demands.Count &&
                 Math.Abs(demands[i + 1].Start - demands[i].Start) < Epsilon;
-            Steps[i] = new(segment.Kind == PatternKind.Trill, circle && i > 0 ? demands[i - 1] : null, opensPair);
+            Steps[i] = new(segment.Kind == PatternKind.Trill, circle && i > 0 ? demands[i - 1] : null, opensPair,
+                links.GetValueOrDefault(demands[i].Id));
         }
 
         _normal = TechniqueCandidates.Create(segment, model.PreferredStrikeIntervalSeconds, fast, false);
@@ -39,7 +40,7 @@ internal sealed class TechniquePhrase
         PatternAnalyzer.ButtonStep(from.Note.StartPosition, to.Note.StartPosition);
 }
 
-internal readonly record struct ButtonStep(bool Trill, GameplayDemand? SweepFrom, bool OpensPair)
+internal readonly record struct ButtonStep(bool Trill, GameplayDemand? SweepFrom, bool OpensPair, HandContinuity Beat)
 {
     public double StrikeCost(HumanMotionModel model, GameplayDemand demand, double start,
         ChartNote? previous, double previousStart, bool sameSegment, bool continues)
@@ -49,6 +50,9 @@ internal readonly record struct ButtonStep(bool Trill, GameplayDemand? SweepFrom
         var nominal = demand.Start - previous.Time;
         if (nominal <= 1e-8) return cost;
         var interval = Math.Min(start - previousStart, nominal);
+        // 相邻两拍都需要双手各落一次，交换键位无法让任何一只手多休息。
+        // 共同的击打负荷不影响分手排序，实际横移、时移和姿态仍逐手计价。
+        if (Beat.PreviousPairedTime == previous.Time) return cost;
         if (Trill && sameSegment)
         {
             // 交互按这一只手两次独立击打之间的间隔计负荷，换到相邻键也要抬手。
