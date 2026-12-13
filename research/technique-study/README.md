@@ -1,5 +1,7 @@
 # 手顺与双臂实验
 
+[真人手元、双滑分手与 15 张高难谱复测](../../reports/technique-study/player-methods.md) · [双手与单手回放对照](dual_slides.py)
+
 [外键落指、离屏换位和高速引导的复测与复现](../../reports/technique-study/passages.md) · [高速短谱生成与手顺核对](passages.py)
 
 [双押连打与起滑引导的 17 谱复测](../../reports/technique-study/continuity.md) · [实验版验收顺序和已知问题](../../reports/technique-study/trial/README.md) · [逐谱成绩和 3D 对照](../../reports/technique-study/trial/report.md)

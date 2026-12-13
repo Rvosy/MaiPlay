@@ -1,0 +1,79 @@
+{
+  "cases": [
+    {
+      "key": "000143-5",
+      "path": "01_maimaiPLUS/000143_Fragrance/maidata.txt",
+      "chartHash": "F97650D56CC7A377626616AA99791789918FAD933A7C2952E8667F310520477A"
+    },
+    {
+      "key": "000239-6",
+      "path": "02_GreeN/000239_System “Z”/maidata.txt",
+      "chartHash": "85E6662A6F7E73C498D70E998A0831377AECFEDE0F22FEE5FFCB6277C4B044EE"
+    },
+    {
+      "key": "000363-5",
+      "path": "05_ORANGEPLUS/000363_Oshama Scramble!/maidata.txt",
+      "chartHash": "BBDD56199E5171A963A6C1D116C3BCEE9D204C88E17C8E1CDA9DCCE6BFEF6949"
+    },
+    {
+      "key": "000381-5",
+      "path": "04_ORANGE/000381_B.B.K.K.B.K.K/maidata.txt",
+      "chartHash": "514B8183F3BFF7C844BD17838319A39E5AC2091550D093AF6BC67DBF0DAF265A"
+    },
+    {
+      "key": "000456-5",
+      "path": "06_PiNK/000456_Glorious Crown/maidata.txt",
+      "chartHash": "58EC9157DEBB2C5AE195D99383A5B0CDE76A965FD0D47DBBD46B2D6DA12605B9"
+    },
+    {
+      "key": "000462-5",
+      "path": "06_PiNK/000462_7thSense/maidata.txt",
+      "chartHash": "CF264444641A46FDE725BCD7728824E7D1B1A83C074DCFC066451E39C3146746"
+    },
+    {
+      "key": "000496-5",
+      "path": "07_PiNKPLUS/000496_AMAZING MIGHTYYYY!!!!/maidata.txt",
+      "chartHash": "D30A23587168E0AFFFF1026267981CE2FE59C9C36A3A8B2368120C2A0DBF2B1E"
+    },
+    {
+      "key": "000571-5",
+      "path": "08_MURASAKi/000571_Our Wrenally/maidata.txt",
+      "chartHash": "9D6A68549F44A057BC3598AD3D541AC276F77800582B6DE8571D340CF4E442CC"
+    },
+    {
+      "key": "000689-5",
+      "path": "10_MiLK/000689_Credits/maidata.txt",
+      "chartHash": "70594D32D8E9BB93303C644D2B2CE18B4C3B274BE69B9417D5150421CAD6B41B"
+    },
+    {
+      "key": "000746-5",
+      "path": "11_MiLKPLUS/000746_larva/maidata.txt",
+      "chartHash": "CC663C8110586DF72092A2FDB4A0C22FCE2EF6864F32193B9E965398F41E184D"
+    },
+    {
+      "key": "000799-5",
+      "path": "12_FiNALE/000799_QZKago Requiem/maidata.txt",
+      "chartHash": "BC93470BF069F7B02D292B411E0B26153C4827E8B145A62B4673335E5EA9EEC6"
+    },
+    {
+      "key": "000834-5",
+      "path": "12_FiNALE/000834_PANDORA PARADOXXX/maidata.txt",
+      "chartHash": "4FF9884959DF176C3DCF74F1A6BCEBBFD7FF7BAE882F542577097853D2A882EB"
+    },
+    {
+      "key": "011106-5",
+      "path": "14_maimaDXPLUS/011106_Valsqotch/maidata.txt",
+      "chartHash": "AC4D7B4AA97DFC3CFABFAA1D17984006A4AF1496BD708A48D761752C847F7280"
+    },
+    {
+      "key": "011167-5",
+      "path": "15_Splash/011167_BIRTH/maidata.txt",
+      "chartHash": "C769243969C07A464429EA175C319DF4332D0ADA0D736462470FF8B19108582D"
+    },
+    {
+      "key": "011379-5",
+      "path": "18_UNiVERSEPLUS/011379_sølips/maidata.txt",
+      "chartHash": "49EDC3DC7B78971EC757E741AEB84C6A449BE463E9B02E312FD65B85C7D58B2A"
+    }
+  ]
+}
