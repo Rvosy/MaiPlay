@@ -8,20 +8,13 @@ public sealed class AppSettings
     private static string UserDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MaiPlay");
     public static string DataDirectory => Environment.GetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY") is { Length: > 0 } directory
         ? Path.GetFullPath(directory) : UserDirectory;
-    public static string AssetDirectory(string name)
-    {
-        foreach (var root in new[] { AppContext.BaseDirectory, DataDirectory, UserDirectory })
-        {
-            var path = Path.Combine(root, "Assets", name);
-            if (File.Exists(Path.Combine(path, name == "SFX" ? "tap_perfect.wav" : "TapSkins/tap.png"))) return path;
-        }
-        return Path.Combine(DataDirectory, "Assets", name);
-    }
+    public static string AssetDirectory(string name) => Path.Combine(AppContext.BaseDirectory, "Assets", name);
 
     private static string FilePath => Path.Combine(DataDirectory, "settings.json");
     public string? LastSong { get; set; }
     public double MusicVolume { get; set; } = .7;
     public double SoundVolume { get; set; } = .55;
+    public decimal VisualOffsetMs { get; set; }
     public bool SoundEnabled { get; set; } = true;
     public double TapSpeed { get; set; } = 7.5;
     public double TouchSpeed { get; set; } = 7.5;

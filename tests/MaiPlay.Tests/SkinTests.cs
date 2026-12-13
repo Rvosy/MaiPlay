@@ -367,7 +367,8 @@ public sealed class SkinTests
                     window.FindControl<CheckBox>("SensorToggle")!, window.FindControl<CheckBox>("ContactHighlightToggle")!,
                     window.FindControl<CheckBox>("HandMarkerToggle")!,
                     window.FindControl<CheckBox>("HandTrailToggle")!],
-                [window.FindControl<Slider>("MusicSlider")!, window.FindControl<Slider>("SoundSlider")!, window.FindControl<CheckBox>("SoundToggle")!],
+                [window.FindControl<Slider>("MusicSlider")!, window.FindControl<Slider>("SoundSlider")!, window.FindControl<CheckBox>("SoundToggle")!,
+                    window.FindControl<NumericUpDown>("VisualOffsetInput")!],
                 [window.FindControl<ComboBox>("ModePicker")!, window.FindControl<TextBlock>("InputLogHint")!,
                     window.FindControl<TextBlock>("InputHistoryText")!, window.FindControl<TextBlock>("ResultDetails")!,
                     window.FindControl<TextBlock>("SlideProgressText")!]
@@ -525,10 +526,8 @@ public sealed class SkinTests
             Assert.True(field.ThirdPerson);
             if (chart is null) Assert.Equal(14, field.Chart?.Notes.Count);
             else Assert.True(field.Chart?.Notes.Count > 0);
-            if (Directory.Exists(AppSettings.AssetDirectory("Light2-星鹿")))
-                Assert.Equal("Light2-星鹿", field.Skin?.Name);
-            if (Directory.Exists(AppSettings.AssetDirectory("SFX")))
-                Assert.True(window.FindControl<Button>("PreviewSoundButton")!.IsEnabled);
+            Assert.Equal("Light2-星鹿", field.Skin?.Name);
+            Assert.True(window.FindControl<Button>("PreviewSoundButton")!.IsEnabled);
             Assert.Null(window.FindControl<TextBlock>("AssetsStatus"));
             Assert.False(window.FindControl<Button>("GeneratePlanButton")!.IsVisible);
             var path = Path.Combine(FindWorkspace(), "artifacts", "third-person");
@@ -586,7 +585,10 @@ public sealed class SkinTests
             var settings = AppSettings.Load();
             Assert.Equal(.33, settings.SoundVolume);
             Assert.Equal(8.5, settings.TapSpeed);
+            Assert.Equal(0m, settings.VisualOffsetMs);
+            settings.VisualOffsetMs = -22.5m;
             settings.Save();
+            Assert.Equal(-22.5m, AppSettings.Load().VisualOffsetMs);
             var json = File.ReadAllText(Path.Combine(profile, "settings.json"));
             Assert.DoesNotContain("SelectedSkin", json);
             Assert.DoesNotContain("SoundDirectory", json);
@@ -743,6 +745,33 @@ public sealed class SkinTests
     }
 
     [Fact]
+    public void AllPerfectRequiresEveryNoteToFinishWithoutGreatGoodOrMiss()
+    {
+        var chart = SimaiParser.LoadSong(Path.Combine(FindWorkspace(), "samples", "HandReplay")).Charts.Single();
+        var session = new PlaybackSession(chart, PlayMode.AutoPlay);
+        Assert.False(AllPerfect.Achieved(session));
+        session.Advance(session.FinishTime);
+        Assert.True(AllPerfect.Achieved(session));
+        var missed = new PlaybackSession(chart, PlayMode.Algorithm);
+        missed.Advance(missed.FinishTime);
+        Assert.False(AllPerfect.Achieved(missed));
+    }
+
+    [Fact]
+    public void AllPerfectFollowsLastNoteEndOnceEvenWithLongOutro()
+    {
+        var chart = SimaiParser.LoadSong(Path.Combine(FindWorkspace(), "samples", "HandReplay")).Charts.Single();
+        var slide = chart.Notes.First(n => n.Kind == NoteKind.Slide) with { Id = 0 };
+        var tap = new ChartNote { Id = 1, Kind = NoteKind.Tap, Time = slide.EndTime - .1 };
+        var session = new PlaybackSession(chart with { Notes = [slide, tap], Duration = slide.EndTime + 45 }, PlayMode.AutoPlay);
+        Assert.Null(AllPerfect.Schedule(session, session.Advance(tap.Time)));
+        Assert.Equal(slide.EndTime + .3, AllPerfect.Schedule(session, session.Advance(slide.EndTime)));
+        Assert.Null(AllPerfect.Schedule(session, session.Advance(session.FinishTime)));
+        session.Seek(slide.EndTime + 1);
+        Assert.Null(AllPerfect.Schedule(session, session.Advance(session.FinishTime)));
+    }
+
+    [Fact]
     public void ThirdPersonCameraChangesOnlyTheImageDuringPlayback()
     {
         _ = AvaloniaReady.Value;
@@ -778,6 +807,32 @@ public sealed class SkinTests
             field.ThirdPerson = true;
             var overShoulder = Draw("third-person");
             Assert.False(flat.SequenceEqual(overShoulder));
+            var cover = Directory.CreateTempSubdirectory("maiplay-cover-");
+            try
+            {
+                File.Copy(Path.Combine(AppSettings.AssetDirectory("Light2-星鹿"), "TapSkins", "tap.png"), Path.Combine(cover.FullName, "bg.png"));
+                field.LoadCover(cover.FullName);
+                Assert.False(overShoulder.SequenceEqual(Draw("cover")));
+                field.LoadCover(directory);
+                Assert.True(overShoulder.SequenceEqual(Draw("no-cover")));
+            }
+            finally { cover.Delete(true); }
+            field.Time = session.FinishTime;
+            field.Ending = .5;
+            Assert.False(overShoulder.SequenceEqual(Draw("all-perfect")));
+            field.Ending = AllPerfect.TitleDuration + .4;
+            var turning = Draw("turning");
+            field.Ending = AllPerfect.LaughStart - .9;
+            var facing = Draw("facing");
+            Assert.False(turning.SequenceEqual(facing));
+            field.Ending = AllPerfect.LaughStart - .01;
+            Assert.True(facing.SequenceEqual(Draw("waiting")));
+            field.Ending = AllPerfect.LaughStart + .18;
+            Assert.False(facing.SequenceEqual(Draw("laugh-start")));
+            field.Ending = AllPerfect.LaughStart + 6.5;
+            Assert.False(facing.SequenceEqual(Draw("laughing")));
+            field.Ending = -1;
+            field.Time = session.Time;
             host.MouseDown(new Point(400, 200), MouseButton.Left);
             host.MouseMove(new Point(620, 244));
             host.MouseUp(new Point(620, 244), MouseButton.Left);

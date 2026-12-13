@@ -15,9 +15,12 @@ namespace MaiPlay;
 public sealed partial class MainWindow : Window
 {
     private readonly AppSettings _settings = AppSettings.Load();
-    private readonly AudioPlayer _audio = new();
+    private readonly AudioPlayer _audio;
+    private readonly AudioPlayer _laugh = new();
+    private readonly System.Diagnostics.Stopwatch _ending = new();
+    private double? _endingAt;
     private readonly SoundEffects _sounds = new();
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(1000d / 60) };
+    private bool _framePending;
     private PlaybackSession? _session;
     private SkinPack? _skin;
     private string? _musicPath;
@@ -31,6 +34,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        _audio = new AudioPlayer(_sounds);
         InitializeComponent();
         MainPage.AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
@@ -44,11 +48,10 @@ public sealed partial class MainWindow : Window
         });
         Progress.ScrubStarted += Pause;
         Progress.SeekRequested += Seek;
-        _timer.Tick += (_, _) => Tick();
         _audio.PlaybackFailed += e => Dispatcher.UIThread.Post(() => AudioFailure(e));
         _sounds.PlaybackFailed += e => Dispatcher.UIThread.Post(() => ShowError($"音效设备错误：{e.Message}"));
         Opened += async (_, _) => await InitializeAsync(Environment.GetCommandLineArgs().Skip(1).ToArray());
-        Closed += (_, _) => { _closed = true; _planning?.Cancel(); _timer.Stop(); SaveSettings(); _sounds.Dispose(); _audio.Dispose(); _skin?.Dispose(); };
+        Closed += (_, _) => { _closed = true; _planning?.Cancel(); SaveSettings(); _sounds.Dispose(); _laugh.Dispose(); _audio.Dispose(); _skin?.Dispose(); };
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, e) => _heldFrameKeys.Remove(e.Key), RoutingStrategies.Tunnel);
         Deactivated += (_, _) => _heldFrameKeys.Clear();
@@ -58,6 +61,7 @@ public sealed partial class MainWindow : Window
     {
         MusicSlider.Value = Math.Clamp(_settings.MusicVolume, 0, 1) * 100;
         SoundSlider.Value = Math.Clamp(_settings.SoundVolume, 0, 1) * 100;
+        VisualOffsetInput.Value = _settings.VisualOffsetMs;
         SoundToggle.IsChecked = _settings.SoundEnabled;
         TapSpeedInput.Value = (decimal)Math.Clamp(_settings.TapSpeed, .25, 20);
         TouchSpeedInput.Value = (decimal)Math.Clamp(_settings.TouchSpeed, .25, 20);
@@ -91,7 +95,6 @@ public sealed partial class MainWindow : Window
         }
         RefreshInputHint();
         var path = songArgument ?? _settings.LastSong;
-        _timer.Start();
         if (path != null && (File.Exists(path) || Directory.Exists(path))) await LoadSongAsync(path, difficultyArgument);
         else await LoadSongAsync(Path.Combine(AppContext.BaseDirectory, "samples", "HandReplay", "maidata.txt"));
         if (startupWarnings.Count > 0) ShowError(string.Join("\n", startupWarnings));
@@ -120,6 +123,7 @@ public sealed partial class MainWindow : Window
                 : choices.LastOrDefault(x => x.Chart.Difficulty <= 5) ?? choices.LastOrDefault();
             if (_closed) return;
             _musicPath = song.AudioPath;
+            Playfield.LoadCover(song.Directory);
             SongTitle.Text = song.Title;
             SongSubtitle.Text = song.Artist;
             ToolTip.SetTip(SongTitle, song.ChartPath);
@@ -140,7 +144,6 @@ public sealed partial class MainWindow : Window
         CancelPlanning();
         if (_generatedPlan?.Chart != choice.Chart) _generatedPlan = null;
         Pause();
-        _sounds.Reset();
         _session = new PlaybackSession(choice.Chart, ModePicker.SelectedIndex == 1 ? PlayMode.Algorithm : PlayMode.AutoPlay,
             _generatedPlan?.Replay.Events ?? _inputLog?.Events);
         Playfield.Chart = choice.Chart;
@@ -155,6 +158,11 @@ public sealed partial class MainWindow : Window
         {
             try
             {
+                if (!NeedsPlan)
+                {
+                    _sounds.Schedule(_session.Advance(_session.FinishTime));
+                    _session.Reset();
+                }
                 _audio.Load(_musicPath, _session.FinishTime + .8, LeadIn());
                 _audioReady = true;
             }
@@ -178,19 +186,69 @@ public sealed partial class MainWindow : Window
         UpdateTransport();
     }
 
+    private void QueueFrame()
+    {
+        if (_framePending || _closed) return;
+        _framePending = true;
+        RequestAnimationFrame(_ =>
+        {
+            _framePending = false;
+            if (_closed) return;
+            Tick();
+            if (_wasPlaying || _ending.IsRunning) QueueFrame();
+        });
+    }
+
+    internal static double DisplayTime(double position, double rate, decimal offsetMs, double start, double end)
+        => Math.Clamp(position + (double)offsetMs * rate / 1000, start, end);
+
     private void Tick()
     {
         if (_session == null || !_audioReady) return;
         var playing = _audio.IsPlaying;
         if (playing || _wasPlaying)
         {
-            var time = _audio.Position;
+            var time = playing
+                ? DisplayTime(_audio.Position, _audio.PlaybackRate, _settings.VisualOffsetMs, _audio.StartPosition, _audio.Duration)
+                : _audio.Position;
             var events = _session.Advance(time);
-            if (playing) _sounds.Handle(events);
+            _endingAt ??= AllPerfect.Schedule(_session, events);
+            if (time >= _endingAt)
+            {
+                _endingAt = null;
+                _ending.Restart();
+            }
             UpdateFrame(time);
-            if (!playing) { _sounds.Reset(); UpdateTransport(); }
+            if (!playing) UpdateTransport();
         }
         _wasPlaying = playing;
+        if (!_ending.IsRunning) return;
+        var elapsed = _ending.Elapsed.TotalSeconds;
+        var animate = Playfield.ThirdPerson && Playfield.HasPlayer;
+        if (animate && Playfield.Ending < AllPerfect.SoundStart && elapsed >= AllPerfect.SoundStart && _sounds.Enabled)
+        {
+            try
+            {
+                _laugh.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "Laugh.ogg"));
+                _laugh.MusicVolume = _sounds.Volume;
+                _laugh.Play();
+            }
+            catch (Exception ex) { ShowError($"无法播放笑声：{ex.Message}"); }
+        }
+        Playfield.Ending = elapsed;
+        Playfield.InvalidateVisual();
+        if (elapsed >= (animate ? AllPerfect.LaughStart + PlayerModel.LaughDuration : AllPerfect.TitleDuration))
+            StopEnding();
+    }
+
+    private void StopEnding()
+    {
+        _endingAt = null;
+        if (!_ending.IsRunning) return;
+        _ending.Reset();
+        _laugh.Dispose();
+        Playfield.Ending = -1;
+        Playfield.InvalidateVisual();
     }
 
     private void UpdateFrame(double time)
@@ -229,9 +287,11 @@ public sealed partial class MainWindow : Window
             else
             {
                 if (_audio.Position >= _audio.Duration) Restart(false);
-                _sounds.Play();
+                var display = DisplayTime(_audio.Position, _audio.PlaybackRate, _settings.VisualOffsetMs, _audio.StartPosition, _audio.Duration);
+                if (display < _session.Time) _session.Seek(display);
                 _audio.Play();
                 _wasPlaying = true;
+                QueueFrame();
             }
             UpdateTransport();
         }
@@ -240,14 +300,15 @@ public sealed partial class MainWindow : Window
 
     private void Pause()
     {
+        StopEnding();
         var wasPlaying = _audio.IsPlaying;
         _audio.Pause();
         if (wasPlaying && _session != null && _audioReady)
         {
-            _sounds.Handle(_session.Advance(_audio.Position));
+            if (_session.Time > _audio.Position) _session.Seek(_audio.Position);
+            else _session.Advance(_audio.Position);
             UpdateFrame(_audio.Position);
         }
-        _sounds.Pause();
         _wasPlaying = false;
         UpdateTransport();
     }
@@ -267,9 +328,6 @@ public sealed partial class MainWindow : Window
             Pause();
             _audio.Seek(time);
             _session.Seek(_audio.Position);
-            _sounds.Reset();
-            _sounds.Handle(_session.Chart.Notes.Where(n => n.Kind == NoteKind.TouchHold && _session.IsHolding(n))
-                .Select(n => new PlaybackEvent(PlaybackEventKind.Held, n, _audio.Position)));
             UpdateFrame(_audio.Position);
             UpdateTransport();
         }
@@ -314,8 +372,8 @@ public sealed partial class MainWindow : Window
 
     private void Restart(bool play)
     {
+        StopEnding();
         if (!_audioReady) return;
-        _sounds.Reset();
         _session?.Reset();
         var leadIn = LeadIn();
         if (Math.Abs(_audio.StartPosition + leadIn) > .0001)
@@ -325,8 +383,8 @@ public sealed partial class MainWindow : Window
             if (play) _audio.Play();
         }
         else _audio.Restart(play);
-        if (play) _sounds.Play();
         _wasPlaying = play;
+        if (play) QueueFrame();
         UpdateFrame(_audio.StartPosition);
         UpdateTransport();
     }
@@ -471,6 +529,7 @@ public sealed partial class MainWindow : Window
 
     private void SetView(bool thirdPerson)
     {
+        StopEnding();
         _settings.ThirdPerson = thirdPerson;
         RefreshView();
         SaveSettings();
@@ -653,6 +712,11 @@ public sealed partial class MainWindow : Window
 
     private void Volume_Changed(object? sender, RangeBaseValueChangedEventArgs e) { if (_ready) ApplyVolumes(); }
     private void SoundEnabled_Changed(object? sender, RoutedEventArgs e) { if (_ready) ApplyVolumes(); }
+
+    private void VisualOffset_Changed(object? sender, NumericUpDownValueChangedEventArgs e)
+    {
+        if (_ready) _settings.VisualOffsetMs = VisualOffsetInput.Value ?? 0;
+    }
 
     private void Speed_Changed(object? sender, NumericUpDownValueChangedEventArgs e)
     {

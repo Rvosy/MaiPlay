@@ -4,27 +4,29 @@ using NAudio.Wave.SampleProviders;
 
 namespace MaiPlay.Audio;
 
-/// <summary>Music time is the number of PCM bytes consumed by the output device, never decoder read-ahead.</summary>
-public sealed class AudioPlayer : IDisposable
+/// <summary>Music time is the number of PCM frames consumed by the output device, never decoder read-ahead.</summary>
+public sealed class AudioPlayer(SoundEffects? effects = null) : IDisposable
 {
     private WaveStream? _reader;
     private WaveOutput? _output;
     private VolumeSampleProvider? _volumeProvider;
-    private int _bytesPerSecond;
+    private MusicBuffer? _buffer;
     private float _volume = 0.75f;
     private double _pausedPosition;
     private double _outputOrigin;
     private volatile bool _ended;
-    private bool _playing;
+    private volatile bool _playing;
+    private (float Music, float? Effects, bool? Enabled) _pausedMix;
+    private (float, float?, bool?) CurrentMix => (_volume, effects?.Volume, effects?.Enabled);
     private double _playbackRate = 1;
     private double _outputRate = 1;
 
     public event Action<Exception>? PlaybackFailed;
     public double StartPosition { get; private set; }
     public double Duration { get; private set; }
-    public bool IsPlaying => _playing && !_ended && _output?.PlaybackState == PlaybackState.Playing;
+    public bool IsPlaying => _playing && !_ended && _output?.IsPlaying == true;
     // The native device can stop before its completion callback reaches the UI thread.
-    // Keep its final byte position available during that interval instead of jumping to the last pause.
+    // Keep its final frame position available during that interval instead of jumping to the last pause.
     public double Position => _ended ? Duration : _playing ? DevicePosition() : _pausedPosition;
     public double PlaybackRate
     {
@@ -69,8 +71,10 @@ public sealed class AudioPlayer : IDisposable
     {
         if (_output == null) throw new InvalidOperationException("请先加载歌曲音乐。");
         if (_ended) Restart();
-        _output!.Play();
+        // Settings can change while the endpoint still holds samples mixed at the old levels.
+        if (!_playing && _pausedMix != CurrentMix) Seek(_pausedPosition);
         _playing = true;
+        _output!.Play();
     }
 
     public void Pause()
@@ -78,6 +82,7 @@ public sealed class AudioPlayer : IDisposable
         if (!IsPlaying) return;
         _output!.Pause();
         _pausedPosition = DevicePosition();
+        _pausedMix = CurrentMix;
         _playing = false;
     }
 
@@ -98,19 +103,26 @@ public sealed class AudioPlayer : IDisposable
 
     private void CreateOutput(double origin)
     {
+        _pausedMix = CurrentMix;
         _pausedPosition = _outputOrigin = origin;
         _ended = false;
         var prefixed = new SilencePrefixProvider(_reader!.ToSampleProvider(), Math.Max(0, -origin));
         var source = new SilenceTailProvider(prefixed, Duration - origin);
-        ISampleProvider playback = source;
+        ISampleProvider playback = source.WaveFormat.Channels switch
+        {
+            1 => new MonoToStereoSampleProvider(source),
+            2 => source,
+            _ => throw new InvalidDataException("音乐需为单声道或双声道。")
+        };
         var rate = (int)Math.Round(source.WaveFormat.SampleRate * _playbackRate);
         _outputRate = rate / (double)source.WaveFormat.SampleRate;
-        if (rate != source.WaveFormat.SampleRate)
-            playback = new WdlResamplingSampleProvider(new PlaybackRateProvider(source, rate), source.WaveFormat.SampleRate);
-        _volumeProvider = new VolumeSampleProvider(playback) { Volume = _volume };
-        var pcm = new SampleToWaveProvider16(_volumeProvider);
-        _bytesPerSecond = pcm.WaveFormat.AverageBytesPerSecond;
-        var output = new WaveOutput(pcm, 50);
+        playback = new PlaybackRateProvider(playback, rate);
+        if (rate != SoundEffects.Format.SampleRate)
+            playback = new WdlResamplingSampleProvider(playback, SoundEffects.Format.SampleRate);
+        _buffer = new MusicBuffer(playback);
+        _volumeProvider = new VolumeSampleProvider(_buffer) { Volume = _volume };
+        var mixed = effects?.Mix(_volumeProvider, origin, _outputRate, origin != StartPosition) ?? _volumeProvider;
+        var output = new WaveOutput(mixed);
         _output = output;
         output.PlaybackStopped += args =>
         {
@@ -126,7 +138,7 @@ public sealed class AudioPlayer : IDisposable
         };
     }
 
-    private double DevicePosition() => Math.Clamp(_outputOrigin + (_output?.GetPosition() ?? 0) / (double)_bytesPerSecond * _outputRate,
+    private double DevicePosition() => Math.Clamp(_outputOrigin + (_output?.PlayedFrames ?? 0) / (double)SoundEffects.Format.SampleRate * _outputRate,
         StartPosition, Duration);
 
     private void DisposeOutput()
@@ -135,6 +147,8 @@ public sealed class AudioPlayer : IDisposable
         _output = null;
         _playing = false;
         old?.Dispose();
+        _buffer?.Dispose();
+        _buffer = null;
     }
 
     private void DisposePlayback()

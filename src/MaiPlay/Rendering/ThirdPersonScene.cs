@@ -16,6 +16,27 @@ internal sealed class ThirdPersonScene : IDisposable
     };
     private float _yaw, _pitch, _zoom;
 
+    private Avalonia.Media.Imaging.Bitmap? _cover;
+
+    public void LoadCover(string directory)
+    {
+        _cover?.Dispose();
+        _cover = null;
+        foreach (var name in new[] { "jacket", "cover", "bg" })
+            foreach (var extension in new[] { ".png", ".jpg", ".jpeg" })
+            {
+                var path = Path.Combine(directory, name + extension);
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    using var file = File.OpenRead(path);
+                    _cover = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(file, 512);
+                    return;
+                }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"无法加载封面 {path}: {ex}"); }
+            }
+    }
+
     public ThirdPersonScene() => Reset();
     public void Reset() => (_yaw, _pitch, _zoom) = (.92f, .16f, SceneCamera.PlayZoom);
     public void Rotate(Vector delta)
@@ -25,9 +46,11 @@ internal sealed class ThirdPersonScene : IDisposable
     }
     public void Zoom(double delta) => _zoom = Math.Clamp(_zoom * MathF.Pow(1.12f, (float)delta), SceneCamera.WideZoom, 1.16f);
 
-    public void Draw(DrawingContext context, Size size, PlayerMotion motion, PlaybackSession session, double time, Action<DrawingContext> drawChart)
+    public void Draw(DrawingContext context, Size size, PlayerMotion motion, PlaybackSession session, double time, Action<DrawingContext> drawChart, double ending)
     {
         var camera = new SceneCamera(size, _yaw, _pitch, _zoom);
+        var turn = (float)Math.Clamp((ending - AllPerfect.TitleDuration) / AllPerfect.TurnDuration, 0, 1);
+        turn = turn * turn * (3 - 2 * turn);
         if (_pitch > 0)
         {
             using var floor = context.PushTransform(camera.Horizontal(-5.06f));
@@ -42,8 +65,8 @@ internal sealed class ThirdPersonScene : IDisposable
         if (opacity > 0)
         {
             using var cabinet = context.PushOpacity(opacity);
-            CabinetModel.Draw(context, camera, session);
-            DrawScreen(context, camera, drawChart);
+            CabinetModel.Draw(context, camera, session, _cover);
+            DrawScreen(context, camera, drawChart, ending);
         }
         if (camera.FromAbove)
         {
@@ -51,19 +74,28 @@ internal sealed class ThirdPersonScene : IDisposable
             for (int side = -1; side <= 1; side += 2)
                 context.DrawEllipse(FootShadow, null, new(side * 1.15, PlayerMotion.StanceDepth - .25), .76, .57);
         }
-        _mesh.Begin(size, camera);
-        PlayerModel.Draw(_mesh, motion.At(time));
+        var angle = _yaw - MathF.CopySign(MathF.PI, _yaw);
+        _mesh.Begin(size, turn == 0 ? camera : new SceneCamera(camera, angle * turn));
+        var pose = motion.At(time);
+        if (ending >= AllPerfect.LaughStart) PlayerModel.DrawLaugh(_mesh, ending - AllPerfect.LaughStart);
+        else PlayerModel.Draw(_mesh, ending < 0 ? pose : PlayerModel.Rest(pose, (float)(ending / .32)));
         _mesh.Draw(context);
     }
 
-    internal static void DrawScreen(DrawingContext context, SceneCamera camera, Action<DrawingContext> drawChart)
+    internal static void DrawScreen(DrawingContext context, SceneCamera camera, Action<DrawingContext> drawChart, double ending = -1)
     {
         // 在机柜面板坐标中裁到内沿，投影变换同时作用于屏幕与谱面。
         using var panel = context.PushTransform(camera.Panel());
         using var clip = context.PushGeometryClip(Screen);
-        using var chart = context.PushTransform(Matrix.CreateScale(1 / 4.8, 1 / 4.8));
-        drawChart(context);
+        using (context.PushTransform(Matrix.CreateScale(1 / 4.8, 1 / 4.8)))
+            drawChart(context);
+        if (ending is >= 0 and < AllPerfect.TitleDuration)
+        {
+            using var perspective = context.PushTransform(camera.ScreenPerspective());
+            using var chart = context.PushTransform(Matrix.CreateScale(1 / 4.8, 1 / 4.8));
+            AllPerfect.Draw(context, ending);
+        }
     }
 
-    public void Dispose() => _mesh.Dispose();
+    public void Dispose() { _cover?.Dispose(); _cover = null; _mesh.Dispose(); }
 }

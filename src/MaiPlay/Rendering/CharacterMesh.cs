@@ -80,7 +80,7 @@ internal sealed class CharacterMesh : IDisposable
     // 由相邻截面求顶点法线，投影后的顶点在相邻三角形之间复用。
     public void Surface(ReadOnlySpan<Ring> controls, int sides, int steps,
         Func<float, Vector2, Vector3, (Vector3 Color, float Mask)>? paint = null,
-        Vector3 overlay = default, int blendRoot = 0)
+        Vector3 overlay = default, int blendRoot = 0, Func<float, Vector2, Vector3, Vector3>? sculpt = null)
     {
         Span<Vertex> strip = stackalloc Vertex[sides * 2];
         var total = (controls.Length - 1) * steps;
@@ -107,7 +107,9 @@ internal sealed class CharacterMesh : IDisposable
                 var normal = Vector3.Normalize(Vector3.Cross(along, tangent));
                 var (color, mask) = paint == null ? (row.Color, 0f) : paint(j / (float)steps, dir, row.Color);
                 var lighting = Lighting(normal);
-                strip[start + i] = new(_camera.Project(row.Point(dir)) * _samples, lighting.Apply(color),
+                var point = row.Point(dir);
+                if (sculpt != null) point = sculpt(j / (float)steps, dir, point);
+                strip[start + i] = new(_camera.Project(point) * _samples, lighting.Apply(color),
                     paint == null ? default : lighting.Apply(overlay), mask);
             }
             if (j > 0)

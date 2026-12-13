@@ -38,7 +38,7 @@ dotnet run --project src/MaiPlay -- samples/Gameplay/maidata.txt --input samples
 
 ## 默认资源
 
-启动时自动读取本机的两套资源。新设备上将 [Light2-星鹿](https://github.com/TeamMajdata/MajdataPlay-Skins) 解压到 `%LOCALAPPDATA%\MaiPlay\Assets\Light2-星鹿`，使该目录直接包含 `TapSkins`。将 [MajdataPlay 的 SFX](https://github.com/TeamMajdata/MajdataPlay/tree/dc19722d602f099131d93b37091624ad30150ad1/Assets/StreamingAssets/SFX) 中的 WAV 放入 `%LOCALAPPDATA%\MaiPlay\Assets\SFX`。程序也会优先读取 MaiPlay.dll 旁 `Assets` 下的同名目录。资源不随源码和发布包分发。
+程序固定从 MaiPlay.dll 旁的 `Assets` 加载 Light2-星鹿音符和 Woodblock 音效。普通 Tap 的 Perfect、Great、Good 使用木块音色。源码构建和便携版发布会复制 `src/MaiPlay/Assets` 下的 `Light2-星鹿`、`SFX` 和 `Laugh.ogg`，移动程序时请保留整个目录。
 
 ## 使用
 
@@ -73,7 +73,7 @@ dotnet run --project tests/MaiPlay.AudioSmoke
 
 ## 源码与许可
 
-判定、区队列、传感多边形及标准 Slide 路径直接复用或适配固定 MajdataPlay 源码/数据。MaiPlay 0.2.0 源码按 [GPL-3.0](LICENSE) 提供，发布时同时保留对应源码包。原作者、固定提交和第三方依赖许可见 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)。皮肤、上游 SFX 与用户歌曲不随发布包分发。
+判定、区队列、传感多边形及标准 Slide 路径直接复用或适配固定 MajdataPlay 源码/数据。MaiPlay 0.2.0 源码按 [GPL-3.0](LICENSE) 提供，发布时同时保留对应源码包。原作者、固定提交和第三方依赖许可见 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)。本机便携版含本地素材，素材不适用代码许可证。
 
 ## 仓库目录
 

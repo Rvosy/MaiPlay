@@ -4,7 +4,7 @@ using NAudio.Wave.SampleProviders;
 
 namespace MaiPlay.Audio;
 
-/// <summary>Independent sound bank and mixer. Skin selection never changes the sounds.</summary>
+/// <summary>Decoded stereo clips and sample-timed replay events.</summary>
 public sealed class SoundEffects : IDisposable
 {
     public static readonly string[] FileNames =
@@ -13,47 +13,25 @@ public sealed class SoundEffects : IDisposable
         "slide.wav", "slide_break_start.wav", "slide_break_slide.wav", "touch.wav", "touch_Hold_riser.wav",
         "touch_hanabi.wav", "answer.wav", "answer_clock.wav", "answer_mine.wav", "tap_miss.wav"
     ];
-    private static readonly WaveFormat Format = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
-    private readonly MixingSampleProvider _mixer = new(Format) { ReadFully = true };
-    private readonly VolumeSampleProvider _volumeProvider;
-    private readonly StereoPeakLimiter _outputSamples;
+    internal static readonly WaveFormat Format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
     private Dictionary<string, SoundClip> _clips = [];
-    private readonly HashSet<int> _touchHolds = [];
-    private WaveOutput? _output;
     private WaveOutput? _preview;
-    private ClipVoice? _riser;
-    private bool _paused = true;
-    private bool _enabled = true;
-    private float _volume = 0.65f;
+    private volatile float _volume = .65f;
+    private Cue[] _cues = [];
 
     public event Action<Exception>? PlaybackFailed;
-    public float Volume
-    {
-        get => _volume;
-        set { _volume = Math.Clamp(value, 0, 1); UpdateVolume(); }
-    }
-    public bool Enabled
-    {
-        get => _enabled;
-        set { _enabled = value; UpdateVolume(); SyncRiser(); }
-    }
+    public float Volume { get => _volume; set => _volume = Math.Clamp(value, 0, 1); }
+    public bool Enabled { get; set; } = true;
 
-    public SoundEffects()
-    {
-        _volumeProvider = new VolumeSampleProvider(_mixer) { Volume = _volume };
-        _outputSamples = new StereoPeakLimiter(_volumeProvider);
-    }
-
-    internal ISampleProvider OutputSamples => _outputSamples;
     internal bool CanPreview => _clips.ContainsKey("tap_perfect.wav");
 
     // 试听单独使用一个短音源，不能唤醒已暂停的混音器或持续声。
     internal void PreviewTap()
     {
         StopPreview();
-        if (!CanPreview || !_enabled || _volume == 0) return;
+        if (!CanPreview || !Enabled || _volume == 0) return;
         var tap = new VolumeSampleProvider(new ClipVoice(_clips["tap_perfect.wav"])) { Volume = _volume };
-        _preview = new WaveOutput(tap.ToWaveProvider16(), 60);
+        _preview = new WaveOutput(tap);
         _preview.PlaybackStopped += e => { if (e.Exception != null) PlaybackFailed?.Invoke(e.Exception); };
         _preview.Play();
     }
@@ -79,30 +57,87 @@ public sealed class SoundEffects : IDisposable
             catch (Exception e) { throw new InvalidDataException($"无法解码音效“{name}”：{e.Message}", e); }
         }
         if (imported == 0) throw new InvalidDataException("此目录未包含 Majdata 音效文件（例如 tap_perfect.wav）。");
-        ReplaceBank(next);
+        _clips = next;
         return missing;
     }
 
-    public void Handle(IEnumerable<PlaybackEvent> events)
+    // Every replay is deterministic. Compile the same judgement events before starting the device.
+    public void Schedule(IEnumerable<PlaybackEvent> events)
     {
-        // Equal logical times coalesce, independently of how many updates the UI skipped.
-        foreach (var group in events.GroupBy(e => e.Time))
+        var cues = new List<Cue>();
+        var held = new HashSet<int>();
+        int riser = -1;
+        foreach (var group in events.GroupBy(e => e.Time).OrderBy(g => g.Key))
         {
             var requests = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in group)
             {
                 if (e.Note.Kind == NoteKind.TouchHold)
                 {
-                    if (e.Kind is PlaybackEventKind.Started or PlaybackEventKind.Held) _touchHolds.Add(e.Note.Id);
-                    else if (e.Kind == PlaybackEventKind.Released || e.IsFinal) _touchHolds.Remove(e.Note.Id);
+                    if (e.Kind is PlaybackEventKind.Started or PlaybackEventKind.Held) held.Add(e.Note.Id);
+                    else if (e.Kind == PlaybackEventKind.Released || e.IsFinal) held.Remove(e.Note.Id);
                 }
                 requests.UnionWith(GetOneShotClips(e));
             }
-            if (_enabled)
-                foreach (var name in requests)
-                    if (_clips.TryGetValue(name, out var clip)) _mixer.AddMixerInput(new ClipVoice(clip));
+            foreach (var name in requests)
+                if (_clips.TryGetValue(name, out var clip)) cues.Add(new(group.Key, clip.Samples));
+            if (held.Count > 0 && riser < 0 && _clips.TryGetValue("touch_Hold_riser.wav", out var sound))
+            {
+                riser = cues.Count;
+                cues.Add(new(group.Key, sound.Samples, double.PositiveInfinity));
+            }
+            else if (held.Count == 0 && riser >= 0)
+            {
+                cues[riser] = cues[riser] with { End = group.Key };
+                riser = -1;
+            }
         }
-        SyncRiser();
+        _cues = cues.ToArray();
+    }
+
+    private readonly record struct Cue(double Time, float[] Samples, double? End = null);
+
+    internal ISampleProvider Mix(ISampleProvider music, double origin, double rate, bool seeking)
+        => new StereoPeakLimiter(new ReplayMix(music, this, _cues, origin, rate, seeking));
+
+    private sealed class ReplayMix(ISampleProvider music, SoundEffects bank, Cue[] cues,
+        double origin, double rate, bool seeking) : ISampleProvider
+    {
+        private readonly List<(float[] Samples, long Start, long End)> _voices = new(16);
+        private long _frame;
+        private int _next;
+        public WaveFormat WaveFormat => Format;
+
+        private long Frame(double time) => (long)Math.Round((time - origin) * Format.SampleRate / rate);
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int read = music.Read(buffer, offset, count);
+            long until = _frame + read / 2;
+            while (_next < cues.Length && Frame(cues[_next].Time) < until)
+            {
+                var cue = cues[_next++];
+                if (cue.End == null && (cue.Time < origin || seeking && cue.Time == origin)) continue;
+                long start = Math.Max(0, Frame(cue.Time));
+                long end = start + cue.Samples.Length / 2;
+                if (cue.End is double stop && double.IsFinite(stop)) end = Math.Min(end, Frame(stop));
+                if (end > start) _voices.Add((cue.Samples, start, end));
+            }
+            float gain = bank.Enabled ? bank.Volume : 0;
+            for (int i = _voices.Count - 1; i >= 0; i--)
+            {
+                var voice = _voices[i];
+                long first = Math.Max(_frame, voice.Start);
+                int src = (int)(first - voice.Start) * 2;
+                int dest = offset + (int)(first - _frame) * 2;
+                int length = (int)(Math.Min(until, voice.End) - first) * 2;
+                if (gain > 0)
+                    for (int j = 0; j < length; j++) buffer[dest + j] += voice.Samples[src + j] * gain;
+                if (voice.End <= until) _voices.RemoveAt(i);
+            }
+            _frame = until;
+            return read;
+        }
     }
 
     // Adapted from MajdataPlay dc19722 NoteAudioManager, HoldDrop.End,
@@ -146,43 +181,6 @@ public sealed class SoundEffects : IDisposable
         return clips;
     }
 
-    public void Play()
-    {
-        EnsureOutput();
-        _paused = false;
-        _output!.Play();
-    }
-
-    public void Pause()
-    {
-        _paused = true;
-        _output?.Pause();
-    }
-
-    public void Reset()
-    {
-        // Drop queued audio as well as mixer voices, so Restart cannot replay a stale hit.
-        var old = _output;
-        _output = null;
-        old?.Dispose();
-        _mixer.RemoveAllMixerInputs();
-        _outputSamples.Reset();
-        _touchHolds.Clear();
-        _riser = null;
-        _paused = true;
-    }
-
-    private void ReplaceBank(Dictionary<string, SoundClip> clips)
-    {
-        var holds = _touchHolds.ToArray();
-        bool playing = !_paused;
-        Reset();
-        _clips = clips;
-        _touchHolds.UnionWith(holds);
-        SyncRiser();
-        if (playing) Play();
-    }
-
     private static void AddTap(List<string> requests, AchievementGrade grade, bool isBreak, bool isEx)
     {
         if (isBreak)
@@ -196,34 +194,6 @@ public sealed class SoundEffects : IDisposable
             PlaybackEventKind.Great => "tap_great.wav",
             _ => "tap_perfect.wav"
         });
-    }
-
-    private void UpdateVolume() => _volumeProvider.Volume = _enabled ? _volume : 0;
-
-    private void SyncRiser()
-    {
-        bool active = _enabled && _touchHolds.Count > 0;
-        if (active && _riser == null && _clips.TryGetValue("touch_Hold_riser.wav", out var clip))
-        {
-            _riser = new ClipVoice(clip);
-            _mixer.AddMixerInput(_riser);
-        }
-        else if (!active && _riser != null)
-        {
-            _mixer.RemoveMixerInput(_riser);
-            _riser = null;
-        }
-    }
-
-    private void EnsureOutput()
-    {
-        if (_output != null) return;
-        var output = new WaveOutput(new SampleToWaveProvider16(_outputSamples), 60);
-        output.PlaybackStopped += e =>
-        {
-            if (e.Exception != null) PlaybackFailed?.Invoke(e.Exception);
-        };
-        _output = output;
     }
 
     private static SoundClip Decode(string path)
@@ -247,12 +217,7 @@ public sealed class SoundEffects : IDisposable
         return new SoundClip(data.ToArray());
     }
 
-    public void Dispose()
-    {
-        StopPreview();
-        _paused = true;
-        Reset();
-    }
+    public void Dispose() => StopPreview();
 
     private sealed record SoundClip(float[] Samples);
 

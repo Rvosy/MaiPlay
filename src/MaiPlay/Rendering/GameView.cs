@@ -15,6 +15,7 @@ public sealed class GameView : Control
     public Chart? Chart { get; set; }
     public PlaybackSession? Session { get; set; }
     public PlaybackSession? Engine { get => Session; set => Session = value; }
+    internal double Ending { get; set; } = -1;
     public double Time { get; set; }
     public SkinPack? Skin { get; set; }
     public double TapSpeed { get; set; } = 7.5;
@@ -33,6 +34,7 @@ public sealed class GameView : Control
             _motion = value is { Hands.Count: > 0 } ? new(value) : null;
         }
     }
+    internal void LoadCover(string directory) => _scene.LoadCover(directory);
     public bool ThirdPerson { get; set; }
     public bool HasPlayer => ActiveHandReplay is not null && _motion is not null;
     private bool ShowPlayer => ThirdPerson && HasPlayer;
@@ -117,16 +119,27 @@ public sealed class GameView : Control
         using var clip = context.PushClip(new Rect(Bounds.Size));
         if (ShowPlayer)
         {
-            _scene.Draw(context, Bounds.Size, _motion!, Session!, Time, DrawChart);
-            return;
+            _scene.Draw(context, Bounds.Size, _motion!, Session!, Time, DrawChart, Ending);
         }
-        using var transform = context.PushTransform(Matrix.CreateScale(unit, unit) * Matrix.CreateTranslation(Bounds.Width / 2, Bounds.Height / 2));
-        DrawChart(context);
+        else
+        {
+            using var transform = context.PushTransform(Matrix.CreateScale(unit, unit) * Matrix.CreateTranslation(Bounds.Width / 2, Bounds.Height / 2));
+            DrawChart(context);
+        }
     }
 
     private void DrawChart(DrawingContext context)
     {
         DrawArena(context);
+        if (Ending >= 0)
+        {
+            if (Ending < AllPerfect.TitleDuration)
+            {
+                if (!ShowPlayer) AllPerfect.Draw(context, Ending);
+            }
+            else Text(context, Session?.Achievement.DisplayText ?? "—", default, .65, Brushes.White);
+            return;
+        }
         if (ShowSensors || HighlightContacts) DrawSensors(context);
         if (ShowHandTrails) DrawHandTrails(context);
         if (Chart is null) return;
@@ -339,17 +352,8 @@ public sealed class GameView : Control
         var scale = pose.Scale;
         var age = Math.Max(0, Time - (note.Time - NoteMotion.TapLeadIn(TapSpeed)));
         var angle = Angle(note.StartPosition) - note.StarRotateSpeed * Math.PI / 180 * age;
-        if (Skin is not null)
-        {
-            Sprite(context, SkinSprites.Tap(note), p, angle, scale);
-            if (note.IsEx) Sprite(context, SkinSprites.Ex(note), p, angle, scale, tint: ExTint(note));
-        }
-        else if (note.IsStar) Star(context, p, .62 * scale, Color(note), angle, note.IsDoubleStar);
-        else
-        {
-            context.DrawEllipse(BackgroundBrush, new Pen(Color(note), .15 * scale), p, .47 * scale, .47 * scale);
-            if (note.IsEx) context.DrawEllipse(null, new Pen(Brushes.White, .04), p, .61 * scale, .61 * scale);
-        }
+        Sprite(context, SkinSprites.Tap(note), p, angle, scale);
+        if (note.IsEx) Sprite(context, SkinSprites.Ex(note), p, angle, scale, tint: ExTint(note));
     }
 
     private void DrawHold(DrawingContext context, ChartNote note)
@@ -365,19 +369,9 @@ public sealed class GameView : Control
         var released = active && !holding;
         using var transform = context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateRotation(Angle(note.StartPosition))
                                                    * Matrix.CreateTranslation(midpoint.X, midpoint.Y));
-        if (Skin is not null)
-        {
-            NineSlice(context, SkinSprites.Hold(note, holding, released), 1.22, length);
-            if (note.IsEx) NineSlice(context, SkinSprites.Ex(note), 1.22, length, ExTint(note));
-            if (pose.EndPointVisible) Sprite(context, SkinSprites.HoldEnd(note), new Point(0, length / 2 - .6825));
-        }
-        else
-        {
-            var rect = new Rect(-.47, -length / 2, .94, length);
-            context.DrawRectangle(BackgroundBrush, new Pen(released ? MutedBrush : Color(note), .14), rect, .46, .46);
-            if (active && !released) context.DrawEllipse(new SolidColorBrush(Avalonia.Media.Color.FromArgb(80, 255, 240, 135)), null,
-                new Point(0, -length / 2 + .7), .57, .57);
-        }
+        NineSlice(context, SkinSprites.Hold(note, holding, released), 1.22, length);
+        if (note.IsEx) NineSlice(context, SkinSprites.Ex(note), 1.22, length, ExTint(note));
+        if (pose.EndPointVisible) Sprite(context, SkinSprites.HoldEnd(note), new Point(0, length / 2 - .6825));
     }
 
     private void DrawTouch(DrawingContext context, ChartNote note)
@@ -386,23 +380,8 @@ public sealed class GameView : Control
         var hold = note.Kind == NoteKind.TouchHold;
         var pose = NoteMotion.Touch(Time, note.Time, TouchSpeed);
         var fanDistance = .226 + pose.FanOffset;
-        if (Skin is null)
-        {
-            context.DrawEllipse(Color(note), null, p, .08, .08);
-            if (!hold && pose.Arrived) context.DrawEllipse(null, new Pen(Color(note), .045), p, .64, .64);
-            if (hold && pose.Arrived)
-            {
-                var progress = Math.Clamp((Time - note.Time) / Math.Max(note.Duration, .001), 0, 1);
-                var points = Enumerable.Range(0, 61).Select(i =>
-                {
-                    var a = progress * Math.Tau * i / 60;
-                    return new Point(p.X + Math.Sin(a) * .72, p.Y - Math.Cos(a) * .72);
-                }).ToArray();
-                context.DrawGeometry(null, new Pen(Session?.IsHolding(note) == true ? Brushes.LightYellow : MutedBrush, .055), Polyline(points));
-            }
-        }
         // TouchHold border has lower sorting order than the four fans.
-        if (hold && Skin is not null && pose.Arrived)
+        if (hold && pose.Arrived)
         {
             var released = Session?.IsHolding(note) != true;
             var border = released ? "TouchHoldSkins/touchhold_off.png"
@@ -415,21 +394,11 @@ public sealed class GameView : Control
         {
             var a = i * Math.PI / 2 + (hold ? Math.PI / 4 : 0);
             var fan = new Point(p.X + Math.Sin(a) * fanDistance, p.Y - Math.Cos(a) * fanDistance);
-            if (Skin is not null)
-                Sprite(context, hold ? $"TouchHoldSkins/touchhold{(note.IsBreak ? "_break" : "")}_{i}.png"
-                    : $"TouchSkins/touch{SkinSprites.Variant(note)}.png", fan, Math.PI + a);
-            else
-            {
-                using var fanTransform = context.PushTransform(Matrix.CreateRotation(a) * Matrix.CreateTranslation(fan.X, fan.Y));
-                var fanColor = hold ? i switch { 0 => Brushes.Tomato, 1 => Brushes.Gold, 2 => Brushes.SpringGreen, _ => Brushes.DeepSkyBlue } : Color(note);
-                context.DrawGeometry(fanColor, null, Polygon(new Point(-.3, -.18), new Point(.3, -.18), new Point(0, .2)));
-            }
+            Sprite(context, hold ? $"TouchHoldSkins/touchhold{(note.IsBreak ? "_break" : "")}_{i}.png"
+                : $"TouchSkins/touch{SkinSprites.Variant(note)}.png", fan, Math.PI + a);
         }
-        if (Skin is not null)
-        {
-            Sprite(context, SkinSprites.TouchPoint(note), p);
-            if (!hold && pose.Arrived) Sprite(context, "TouchSkins/touch_just.png", p);
-        }
+        Sprite(context, SkinSprites.TouchPoint(note), p);
+        if (!hold && pose.Arrived) Sprite(context, "TouchSkins/touch_just.png", p);
     }
 
     private void DrawTouchBorders(DrawingContext context)
@@ -453,7 +422,7 @@ public sealed class GameView : Control
         double Consumed(int branch) => Session?.GetSlideProgress(note, branch) ?? 0;
         using (context.PushOpacity(NoteMotion.SlideAlpha(Time, note.Time, TapSpeed, path.IsWifi)))
         {
-        if (path.IsWifi && Skin is not null)
+        if (path.IsWifi)
         {
             DrawWifi(context, note, Enumerable.Range(0, path.Branches.Count).Min(Consumed));
         }
@@ -473,12 +442,7 @@ public sealed class GameView : Control
                     var before = path.PointAtDistance(Math.Max(0, t - .0001), branch);
                     var after = path.PointAtDistance(Math.Min(1, t + .0001), branch);
                     var a = Math.Atan2(after.Y - before.Y, after.X - before.X) + Math.PI;
-                    if (Skin is not null) Sprite(context, $"SlideSkins/slide{SkinSprites.Variant(note)}.png", p, a);
-                    else
-                    {
-                        using var tr = context.PushTransform(Matrix.CreateRotation(a) * Matrix.CreateTranslation(p.X, p.Y));
-                        context.DrawGeometry(null, new Pen(Color(note), .11), Polyline(new Point(.14, -.27), new Point(-.14, 0), new Point(.14, .27)));
-                    }
+                    Sprite(context, $"SlideSkins/slide{SkinSprites.Variant(note)}.png", p, a);
                 }
             }
         }
@@ -492,8 +456,7 @@ public sealed class GameView : Control
             var tangent = path.TangentAt(progress, branch);
             var angle = path.IsWifi ? Math.PI + (branch == 0 ? 1 : branch == 1 ? 0 : 2) * Math.PI / 8 + (note.StartPosition - 1) * Math.PI / 4
                 : Math.Atan2(tangent.Y, tangent.X) + Math.PI * .9;
-            if (Skin is not null) Sprite(context, $"StarSkins/star{SkinSprites.Variant(note)}.png", p, angle, starPose.Scale);
-            else Star(context, p, .62 * starPose.Scale, Color(note), angle);
+            Sprite(context, $"StarSkins/star{SkinSprites.Variant(note)}.png", p, angle, starPose.Scale);
         }
     }
 
@@ -538,19 +501,7 @@ public sealed class GameView : Control
                     }
             }
             var timing = JudgementDisplay.Timing(result);
-            if (Skin is null)
-            {
-                var color = result.Kind switch
-                {
-                    PlaybackEventKind.Great => Brushes.Orchid,
-                    PlaybackEventKind.Good => Brushes.LightGreen,
-                    PlaybackEventKind.Miss => MutedBrush,
-                    _ => Brushes.LightYellow
-                };
-                Text(context, JudgementDisplay.Label(result.Grade), p, .22, color);
-                if (timing.Length > 0) Text(context, timing, p + new Vector(0, .3), .17, timing == "FAST" ? Brushes.SkyBlue : Brushes.LightPink);
-            }
-            else if (n.Kind == NoteKind.Slide)
+            if (n.Kind == NoteKind.Slide)
             {
                 var layout = SlideJudgementLayout.Get(n.SlidePath!);
                 Sprite(context, JudgementDisplay.SlideSprite(layout.Shape, result.Grade), layout.Position, layout.Angle);
@@ -572,15 +523,14 @@ public sealed class GameView : Control
         }
     }
 
-    private bool Sprite(DrawingContext context, string path, Point position, double angle = 0, double scale = 1, bool mirrorX = false, uint? tint = null)
+    private void Sprite(DrawingContext context, string path, Point position, double angle = 0, double scale = 1, bool mirrorX = false, uint? tint = null)
     {
         var bitmap = tint is uint color ? Skin?.GetTinted(path, color) : Skin?.Get(path);
-        if (bitmap is null) return false;
+        if (bitmap is null) return;
         using var tr = context.PushTransform(Matrix.CreateScale(mirrorX ? -scale : scale, scale) * Matrix.CreateRotation(angle)
                                              * Matrix.CreateTranslation(position.X, position.Y));
         var w = bitmap.PixelSize.Width / 100d; var h = bitmap.PixelSize.Height / 100d;
         context.DrawImage(bitmap, new Rect(0, 0, bitmap.Size.Width, bitmap.Size.Height), new Rect(-w / 2, -h / 2, w, h));
-        return true;
     }
 
     private void NineSlice(DrawingContext context, string path, double width, double height, uint? tint = null)
@@ -622,25 +572,13 @@ public sealed class GameView : Control
             new Typeface("Segoe UI"), size, brush);
         context.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2));
     }
-    private static void Star(DrawingContext context, Point center, double radius, IBrush color, double angle, bool doubled = false)
-    {
-        var points = Enumerable.Range(0, doubled ? 20 : 10).Select(i =>
-        {
-            var a = angle + i * Math.PI / (doubled ? 10 : 5);
-            var r = i % 2 == 0 ? radius : radius * .42;
-            return new Point(center.X + Math.Sin(a) * r, center.Y - Math.Cos(a) * r);
-        }).ToArray();
-        context.DrawGeometry(color, new Pen(Brushes.White, .035), Polygon(points));
-    }
-    private static StreamGeometry Polygon(params Point[] points) => Geometry(points, true);
-    private static StreamGeometry Polyline(params Point[] points) => Geometry(points, false);
-    private static StreamGeometry Geometry(Point[] points, bool closed)
+    private static StreamGeometry Polygon(params Point[] points)
     {
         var geometry = new StreamGeometry();
         using var drawing = geometry.Open();
-        drawing.BeginFigure(points[0], closed);
+        drawing.BeginFigure(points[0], true);
         foreach (var p in points.Skip(1)) drawing.LineTo(p);
-        drawing.EndFigure(closed);
+        drawing.EndFigure(true);
         return geometry;
     }
     private static StreamGeometry Sector(Point p, double radius, double progress)

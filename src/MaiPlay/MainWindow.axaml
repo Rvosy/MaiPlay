@@ -169,6 +169,12 @@
                       <TextBlock x:Name="SoundLevel" Grid.Column="1" Classes="caption" VerticalAlignment="Center" />
                     </Grid>
                     <Slider x:Name="SoundSlider" Minimum="0" Maximum="100" Value="55" ValueChanged="Volume_Changed" />
+                    <Grid ColumnDefinitions="*,150">
+                      <TextBlock Text="画面偏移（毫秒）" VerticalAlignment="Center" />
+                      <NumericUpDown x:Name="VisualOffsetInput" Grid.Column="1" Value="0" Increment="5"
+                                     FormatString="0.##" ValueChanged="VisualOffset_Changed" />
+                    </Grid>
+                    <TextBlock Classes="caption" Text="正值让画面提前，负值让画面延后。" />
                     <Button x:Name="PreviewSoundButton" Click="PreviewSound_Click" Content="试听打击音" />
                   </StackPanel>
               </ScrollViewer>

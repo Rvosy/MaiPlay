@@ -34,7 +34,7 @@ internal static class CabinetModel
         return new(point.Z, -point.Y);
     }
 
-    public static void Draw(DrawingContext dc, SceneCamera camera, PlaybackSession session)
+    public static void Draw(DrawingContext dc, SceneCamera camera, PlaybackSession session, IImage? cover = null)
     {
         if (camera.FromAbove)
         {
@@ -96,8 +96,12 @@ internal static class CabinetModel
                     dc.FillRectangle(Shell, new(Center + side * 4.09 - .13, -2.8 + i * .138, .26, .052));
                 dc.DrawRectangle(Black, null, new(x - 1.35, -2.91, 2.7, 1.11), .09, .09);
                 dc.DrawRectangle(Display, null, new(x - 1.24, -2.81, 2.48, .91), .05, .05);
-                Label(dc, side == 1 ? "02   /   PLAY" : "01   /   READY", x, -2.57, .15, Cyan);
-                Label(dc, side == 1 ? session.Achievement.DisplayText : "MAIPLAY", x, -2.23, .32, Brushes.White);
+                if (side == 1) DrawSong(dc, session, cover);
+                else
+                {
+                    Label(dc, "01   /   READY", x, -2.57, .15, Cyan);
+                    Label(dc, "MAIPLAY", x, -2.23, .32, Brushes.White);
+                }
                 dc.DrawRectangle(Base, null, new(x - .13, 1.52, .26, .29), .06, .06);
                 dc.DrawEllipse(Black, Seam, new(x, 1.65), .064, .064);
                 for (var i = 0; i < 4; i++)
@@ -191,10 +195,48 @@ internal static class CabinetModel
         dc.DrawEllipse(Black, null, center, radius * .34, radius * .34);
     }
 
-    private static void Label(DrawingContext dc, string value, double x, double y, double size, IBrush color)
+    private static readonly IBrush[] DifficultyColors = [Cyan, Cyan, Mint, Brush.Parse("#FFAC35"),
+        Brush.Parse("#EE436A"), Brush.Parse("#9844D7"), Brush.Parse("#CF91FF"), Red];
+
+    internal static void DrawSong(DrawingContext dc, PlaybackSession session, IImage? cover)
+    {
+        using var panel = dc.PushTransform(Matrix.CreateScale(.0025, .0025) * Matrix.CreateTranslation(-1.24, -2.81));
+        var chart = session.Chart;
+        var accent = DifficultyColors[Math.Clamp(chart.Difficulty, 0, DifficultyColors.Length - 1)];
+        dc.DrawRectangle(accent, null, new(0, 0, 992, 364), 18, 18);
+        dc.DrawRectangle(Shell, null, new(10, 10, 344, 344), 12, 12);
+        var jacket = new Rect(19, 19, 326, 326);
+        if (cover != null)
+        {
+            var (w, h) = cover.Size;
+            var edge = Math.Min(w, h);
+            dc.DrawImage(cover, new((w - edge) / 2, (h - edge) / 2, edge, edge), jacket);
+        }
+        else
+        {
+            dc.FillRectangle(Display, jacket);
+            Label(dc, "♪", 182, 182, 210, accent);
+        }
+        dc.DrawRectangle(Display, null, new(364, 10, 618, 86), 12, 12);
+        dc.DrawRectangle(Shell, null, new(758, 10, 224, 86), 12, 12);
+        Label(dc, chart.DifficultyName.ToUpperInvariant(), 561, 53, 65, Brushes.White, 368);
+        Label(dc, "Lv " + chart.Level, 870, 53, 68, Display, 207);
+        dc.DrawRectangle(Display, null, new(364, 105, 618, 89), 12, 12);
+        Label(dc, chart.Title, 673, 149, 61, Brushes.White, 595);
+        dc.DrawRectangle(Display, null, new(364, 203, 389, 151), 12, 12);
+        dc.DrawRectangle(Display, null, new(762, 203, 220, 151), 12, 12);
+        Label(dc, "达成率", 559, 235, 40, Shell);
+        Label(dc, session.Achievement.DisplayText, 559, 304, 86, Yellow, 372);
+        Label(dc, "COMBO", 872, 235, 40, Shell);
+        Label(dc, session.Combo.ToString(), 872, 304, 89, Cyan, 203);
+    }
+
+    private static void Label(DrawingContext dc, string value, double x, double y, double size, IBrush color, double width = double.PositiveInfinity)
     {
         var label = new FormattedText(value, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             new Typeface("Bahnschrift, Segoe UI", weight: FontWeight.Bold), size, color);
-        dc.DrawText(label, new(x - label.Width / 2, y - label.Height / 2));
+        var scale = Math.Min(1, width / label.Width);
+        using var transform = dc.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(x, y));
+        dc.DrawText(label, new(-label.Width / 2, -label.Height / 2));
     }
 }

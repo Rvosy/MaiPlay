@@ -2,7 +2,7 @@ using NAudio.Wave;
 
 namespace MaiPlay.Audio;
 
-/// <summary>Keep summed effects within PCM range, with one gain for both stereo channels.</summary>
+/// <summary>Keep the combined music and effects within PCM range, with one gain for both stereo channels.</summary>
 internal sealed class StereoPeakLimiter(ISampleProvider source) : ISampleProvider
 {
     private const float Ceiling = .98f;
@@ -26,6 +26,4 @@ internal sealed class StereoPeakLimiter(ISampleProvider source) : ISampleProvide
         }
         return read;
     }
-
-    public void Reset() => _gain = 1;
 }

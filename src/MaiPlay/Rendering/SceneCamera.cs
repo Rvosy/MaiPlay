@@ -27,7 +27,7 @@ internal readonly struct SceneCamera
     private static Vector3 Target(float yaw, float zoom)
     {
         var wide = Math.Clamp((PlayZoom - zoom) / (PlayZoom - .32f), 0, 1);
-        var stage = Vector3.Lerp(new(0, .33f, .94f), new(CabinetModel.Center, -.4f, .8f), wide);
+        var stage = Vector3.Lerp(new(0, .54f, .94f), new(CabinetModel.Center, -.4f, .8f), wide);
         var orbit = Math.Clamp((Math.Abs(yaw) - 1.05f) / .7f, 0, 1);
         var height = Math.Max(-1.65f, 2.12f - 1.84f / zoom);
         return Vector3.Lerp(stage, new(0, height, PlayerMotion.StanceDepth - .16f), orbit * orbit * (3 - 2 * orbit));
@@ -43,6 +43,19 @@ internal readonly struct SceneCamera
         Scale = scale;
         _origin = new((float)size.Width / 2 - Vector3.Dot(center, _right) * Scale,
             (float)size.Height * .5f + Vector3.Dot(center, _up) * Scale, 0);
+    }
+
+    // 将绕站位的模型旋转合并到投影基，保持站位、相机和机柜不动。
+    public SceneCamera(SceneCamera camera, float playerYaw)
+    {
+        var inverse = Matrix4x4.CreateRotationY(-playerYaw);
+        _right = Vector3.Transform(camera._right, inverse);
+        _up = Vector3.Transform(camera._up, inverse);
+        _eye = Vector3.Transform(camera._eye, inverse);
+        Scale = camera.Scale;
+        var pivot = Vector3.UnitZ * PlayerMotion.StanceDepth;
+        _origin = camera.Project(pivot) - Scale * new Vector3(
+            Vector3.Dot(pivot, _right), -Vector3.Dot(pivot, _up), Vector3.Dot(pivot, _eye));
     }
 
     public Vector3 Project(Vector3 p) => _origin + Scale * new Vector3(
@@ -70,6 +83,14 @@ internal readonly struct SceneCamera
     {
         var p = Project(new(0, 0, z));
         return new(_right.X * Scale, -_up.X * Scale, 0, _up.Y * Scale, p.X, p.Y);
+    }
+
+    // 圆屏中心为投影原点，局部 X 向右、Y 向下。按视线方向的深度差缩放屏幕上的字形。
+    public Matrix ScreenPerspective()
+    {
+        var eye = PanelSpace.Local(_eye);
+        const double distance = 7;
+        return new(1, 0, -eye.X / distance, 0, 1, eye.Y / distance, 0, 0, 1);
     }
 
     public Matrix Panel(float depth = 0)

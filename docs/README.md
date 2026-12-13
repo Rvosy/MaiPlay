@@ -10,6 +10,7 @@
 
 - [ADR-0001：以固定上游实现建立完整游玩核心](adr/0001-upstream-gameplay.md)。
 - [ADR-0002：分离配置候选与动作搜索，保留基线对照](adr/0002-pattern-human-planner.md)。
+- [ADR-0003：用同一音频输出帧对齐音乐与判定音效](adr/0003-replay-audio.md)。
 
 ## 使用、兼容与证据
 

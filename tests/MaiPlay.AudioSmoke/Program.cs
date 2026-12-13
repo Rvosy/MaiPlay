@@ -2,14 +2,15 @@ using MaiPlay.Audio;
 using MaiPlay.Core;
 using NAudio.Wave;
 
-// Explicit Windows-device check, separate from ordinary unit tests. Both mixers are muted.
+// Explicit Windows-device check, separate from ordinary unit tests. Both channels of the shared mix are muted.
 var temporary = Path.Combine(Path.GetTempPath(), $"maiplay-audio-{Guid.NewGuid():N}.wav");
 try
 {
     using (var wav = new WaveFileWriter(temporary, new WaveFormat(44100, 16, 1)))
         wav.Write(new byte[17640], 0, 17640); // 0.2 seconds of silence.
 
-    using var player = new AudioPlayer { MusicVolume = 0 };
+    using var sounds = new SoundEffects { Volume = 0 };
+    using var player = new AudioPlayer(sounds) { MusicVolume = 0 };
     Exception? deviceError = null;
     player.PlaybackFailed += e => deviceError = e;
     player.Load(temporary, 1.4);
@@ -132,30 +133,33 @@ try
     Check(!player.IsPlaying && player.Position == .7, "2x playback ends at the original chart endpoint");
     player.PlaybackRate = 1;
 
-    using var sounds = new SoundEffects { Volume = 0 };
     var defaultSfx = MaiPlay.AppSettings.AssetDirectory("SFX");
     if (Directory.Exists(defaultSfx)) sounds.LoadDirectory(defaultSfx);
-    sounds.PlaybackFailed += e => deviceError = e;
-    sounds.Play();
     var hold = new ChartNote { Id = 1, Kind = NoteKind.TouchHold };
-    sounds.Handle([new(PlaybackEventKind.Started, hold, 0)]);
-    sounds.Pause();
-    if (Directory.Exists(defaultSfx)) sounds.LoadDirectory(defaultSfx);
-    sounds.Play();
-    sounds.Handle([new(PlaybackEventKind.Perfect, hold, 1)]);
-    sounds.Reset();
-    sounds.Handle([new(PlaybackEventKind.Miss, new ChartNote { Id = 2, Kind = NoteKind.Tap }, 1)]);
-    Console.WriteLine("PASS: independent SFX mixer, touch-hold lifecycle, pause/resume/bank replacement/reset");
+    sounds.Schedule([new(PlaybackEventKind.Started, hold, 0), new(PlaybackEventKind.Perfect, hold, 1)]);
+    player.Load(temporary, 1.4);
+    player.Seek(.3, true);
+    Thread.Sleep(130);
+    player.Pause();
+    player.Play();
+    Thread.Sleep(120);
+    Check(player.Position > .45, "shared music and TouchHold playback after seek and pause");
 
-    // Exercise the native worker teardown race, including immediately queued and paused workers.
-    for (int i = 0; i < 40; i++)
-    {
-        sounds.Play();
-        sounds.Handle([new(PlaybackEventKind.Started, hold, 0)]);
-        if (i % 2 == 0) sounds.Pause();
-        else Thread.Yield();
-        sounds.Reset();
-    }
+    player.Pause();
+    sounds.Enabled = false;
+    var mutedAt = player.Position;
+    player.Play();
+    Thread.Sleep(180);
+    Check(player.Position > mutedAt + .08, "changing the paused mix rebuilds queued audio and resumes");
+    player.Pause();
+    sounds.Enabled = true;
+    player.Restart(true);
+    player.Pause();
+    player.Play();
+    Thread.Sleep(210);
+    Check(player.Position > .1, "pause during initial prefill does not stall resume");
+
+    // Exercise immediately queued and paused workers.
     for (int i = 0; i < 20; i++)
     {
         player.Restart(true);
@@ -171,15 +175,13 @@ try
         {
             var missing = sounds.LoadDirectory(args[++i]);
             Console.WriteLine($"SFX imported; missing ({missing.Count}): {string.Join(", ", missing)}");
-            sounds.Play();
-            for (var hit = 0; hit < 48; hit++)
-            {
-                sounds.Handle([new(PlaybackEventKind.Perfect,
-                    new ChartNote { Id = hit, Kind = NoteKind.Tap, IsBreak = hit % 8 == 0 }, hit * .06)]);
-                Thread.Sleep(60);
-            }
-            sounds.Pause();
-            sounds.Reset();
+            sounds.Schedule(Enumerable.Range(0, 48).Select(hit => new PlaybackEvent(PlaybackEventKind.Perfect,
+                new ChartNote { Id = hit, Kind = NoteKind.Tap, IsBreak = hit % 8 == 0 }, hit * .06)));
+            player.Load(temporary, 3.2);
+            player.Play();
+            Thread.Sleep(3000);
+            player.Pause();
+            Check(player.Position > 2.85, "dense effects follow the device without UI ticks");
             Check(deviceError == null, "imported dense effects play and stop without asynchronous device errors");
         }
         else

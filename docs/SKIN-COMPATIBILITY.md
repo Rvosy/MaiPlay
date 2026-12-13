@@ -23,7 +23,7 @@
 
 所有普通 Sprite 使用 100 PPU、中心 pivot，保留源图片宽高比。Gamble 的 180px Tap 不会被强制压成其他皮肤的 122px。`SubBackgourd.png` 保留上游拼写；三维机台的副屏独立显示达成率和待机状态。
 
-缺省行为只有 `hold_on → hold`、`hold_each_on → hold_each`、`hold_break_on → hold_break` 三条上游回退。外部皮肤的其他缺图保持空白并在必要资源检查中报告，绝不混入另一套皮肤。默认资源不可读时报告错误，此时仅用几何图形维持谱面显示。
+缺省行为只有 `hold_on → hold`、`hold_each_on → hold_each`、`hold_break_on → hold_break` 三条上游回退。外部皮肤的其他缺图保持空白并在必要资源检查中报告，绝不混入另一套皮肤。默认资源不可读时报告错误，缺失的音符不使用自绘图形替代。
 
 输入回放可实际产生 Perfect 子档、Great、Good、Fast/Late 与 Miss，并选择相应素材；TooFast 仍只用于查看，不启用 Mine 等扩展规则。
 

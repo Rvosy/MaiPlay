@@ -4,7 +4,7 @@ using Ring = MaiPlay.Rendering.CharacterMesh.Ring;
 namespace MaiPlay.Rendering;
 
 /// <summary>三视图的头顶为纵向零点，脚底在 468。正面朝向机台（-Z）。</summary>
-internal static class PlayerModel
+internal static partial class PlayerModel
 {
     internal const float Unit = .0137f;
     internal const float ShoulderY = -5.06f + (468 - 134) * Unit;
@@ -38,6 +38,28 @@ internal static class PlayerModel
         new(338, 0, 1, -1, new(229, 142, 44))
     ];
 
+    // 收手后站直，继续用游玩模型的躯干、眼睛、微笑和四肢。
+    internal static PlayerPose Rest(PlayerPose pose, float t)
+    {
+        var amount = Smooth(t);
+        var pivot = Z * PlayerMotion.StanceDepth;
+        Vector3 Blend(Vector3 from, float x, float down, float front) =>
+            Vector3.Lerp(from, pivot + new Vector3(x * Unit, ShoulderY + (134 - down) * Unit, -front * Unit), amount);
+        ArmPose Relax(ArmPose arm, int side) => new(
+            Blend(arm.Shoulder, side * 77, 122, 17), Blend(arm.Elbow, side * 120, 184, 30),
+            Blend(arm.Wrist, side * 118, 237, 61), Blend(arm.Palm, side * 108, 256, 67));
+        return new(Blend(pose.Chest, 0, 134, 0), Blend(pose.Hip, 0, 290, 0),
+            Relax(pose.Left, -1), Relax(pose.Right, 1));
+    }
+
+    private static Ring BodyRing(Section section, Vector3 center, Quaternion rotation, float width = 1)
+    {
+        var right = Vector3.Transform(X, rotation);
+        var forward = Vector3.Transform(-Z, rotation);
+        return new(center + forward * ((section.Front - section.Back) * (.5f * Unit)),
+            right * (section.Width * Unit * width), forward * ((section.Front + section.Back) * .5f * Unit * width), section.Tint);
+    }
+
     public static void Draw(CharacterMesh mesh, PlayerPose pose)
     {
         Span<Ring> body = stackalloc Ring[Profile.Length];
@@ -47,8 +69,7 @@ internal static class PlayerModel
             float weight = Smooth((section.Down - 134) / 166);
             var center = Vector3.Lerp(pose.Chest, pose.Hip, weight);
             center.Y = pose.Chest.Y + (134 - section.Down) * Unit;
-            center.Z += (section.Back - section.Front) * (.5f * Unit);
-            body[i] = new(center, X * (section.Width * Unit), -Z * ((section.Front + section.Back) * .5f * Unit), section.Tint);
+            body[i] = BodyRing(section, center, Quaternion.Identity);
         }
         mesh.Surface(body, 96, 4, PaintBody, new(251, 239, 216));
         DrawFace(mesh, pose.Chest + Y * (134 * Unit));
@@ -89,13 +110,19 @@ internal static class PlayerModel
 
     private static void DrawFace(CharacterMesh mesh, Vector3 crown)
     {
-        Vector3 At(float x, float down, float forward) => crown + Unit * new Vector3(x, -down, -forward);
+        DrawEyes(mesh, crown - 32 * Unit * Y, Quaternion.Identity, 0);
+        DrawSmile(mesh, crown - 57 * Unit * Y, Quaternion.Identity);
+    }
+
+    private static void DrawEyes(CharacterMesh mesh, Vector3 center, Quaternion rotation, float blink)
+    {
+        if (blink >= .99f) return;
         for (int side = -1; side <= 1; side += 2)
         {
-            var eye = At(side * 26.2f, 32, 51);
-            var n = Vector3.Normalize(new Vector3(side * .51f, .21f, -.9f));
-            var u = Vector3.Normalize(Vector3.Cross(n, Y));
-            var v = Vector3.Cross(u, n);
+            var eye = center + Unit * Vector3.Transform(new Vector3(side * 26.2f, 0, -51), rotation);
+            var n = Vector3.Normalize(Vector3.Transform(new Vector3(side * .51f, .21f, -.9f), rotation));
+            var u = Vector3.Normalize(Vector3.Cross(n, Vector3.Transform(Y, rotation)));
+            var v = Vector3.Cross(u, n) * (1 - blink);
             // 眼球嵌入头部，瞳孔稍向前、向下偏。
             Egg(mesh, eye, u * 12.1f, v * 13.1f, n * 7.7f, new(92, 161, 74));
             var pupil = eye + Unit * (n * 5.9f - side * u * 2.2f - v * 2.1f);
@@ -103,13 +130,20 @@ internal static class PlayerModel
             Egg(mesh, pupil + Unit * (n * 3 + v * 2.3f - u * 1.8f),
                 u * .75f, v * .75f, n * .7f, new(116, 145, 100));
         }
+    }
+
+    private static void DrawSmile(CharacterMesh mesh, Vector3 center, Quaternion rotation)
+    {
+        var up = Vector3.Transform(Y, rotation);
+        var forward = Vector3.Transform(-Z, rotation);
+        var right = Vector3.Transform(X, rotation);
         Span<Ring> smile = stackalloc Ring[13];
         for (int i = 0; i < smile.Length; i++)
         {
             float t = (i - 6) / 6f;
             float r = 1 - t * t;
-            smile[i] = new(At(21 * t, 56 + 2.2f * r, 63.6f + 5.25f * r),
-                Y * (Unit * (1.15f * r + .12f)), -Z * (Unit * 1.15f), new(98, 61, 20));
+            smile[i] = new(center + Unit * (right * (21 * t) + up * (1 - 2.2f * r) + forward * (63.6f + 5.25f * r)),
+                up * (Unit * (1.15f * r + .12f)), forward * (Unit * 1.15f), new(98, 61, 20));
         }
         mesh.Surface(smile, 12, 2);
     }
@@ -156,7 +190,7 @@ internal static class PlayerModel
         mesh.Surface(rings, sides, steps, blendRoot: blendRoot);
     }
 
-    private static void DrawArm(CharacterMesh mesh, ArmPose arm, int side)
+    private static void DrawArm(CharacterMesh mesh, ArmPose arm, int side, Vector3? outward = null)
     {
         var (shoulder, elbow, wrist, palm) = arm;
         var upper = elbow - shoulder;
@@ -176,9 +210,9 @@ internal static class PlayerModel
             return (s * s * entry + weight * elbow + t * t * exit) / (s * s + weight + t * t);
         }
 
-        var fingers = arm.FingerDirection;
-        var across = Vector3.Normalize(Vector3.Cross(fingers, PanelSpace.Normal)) * side;
-        var normal = Vector3.Cross(across * side, fingers);
+        var fingers = outward.HasValue ? Vector3.Normalize(palm - wrist) : arm.FingerDirection;
+        var across = Vector3.Normalize(Vector3.Cross(fingers, outward ?? PanelSpace.Normal)) * (outward.HasValue ? -side : side);
+        var normal = outward ?? Vector3.Cross(across * side, fingers);
         var heel = Vector3.Lerp(wrist, palm, .46f);
         var cuff = wrist - outgoing * .13f;
         var wristCurve = .25f * (cuff + 2 * wrist + heel);
@@ -217,7 +251,7 @@ internal static class PlayerModel
                 new(tip + fingers * .019f - normal * .012f, 0, Dark)
             ], across, 16, 3, 1);
         }
-        var inward = fingers.Y < 0 ? across : -across;
+        var inward = outward.HasValue || fingers.Y < 0 ? across : -across;
         var thumb = palm + .166f * inward;
         Limb(mesh, [
             new(heel + .04f * inward, 4, Cocoa),
@@ -227,11 +261,11 @@ internal static class PlayerModel
         ], normal, 16, 3, 1);
     }
 
-    private static void DrawLeg(CharacterMesh mesh, Vector3 hip, int side)
+    private static void DrawLeg(CharacterMesh mesh, Vector3 hip, int side, float kneeBend = 0)
     {
         var thigh = hip + side * X * (51 * Unit);
-        var ankle = new Vector3(side * 65 * Unit, -5.06f + 30 * Unit, hip.Z + side * .04f);
-        var knee = Vector3.Lerp(thigh, ankle, .5f) - Z * (.085f + Math.Max(0, -2.66f - hip.Y) * .26f);
+        var ankle = new Vector3((side * 65 - kneeBend * 17) * Unit, -5.06f + 30 * Unit, hip.Z + side * .04f);
+        var knee = X * (kneeBend * Unit * 35) + Vector3.Lerp(thigh, ankle, .5f) - Z * (.085f + Math.Max(0, -2.66f - hip.Y) * .26f);
         var heel = ankle - Y * (17 * Unit);
         Limb(mesh, [
             new(thigh + Y * .32f, 10, Honey),
