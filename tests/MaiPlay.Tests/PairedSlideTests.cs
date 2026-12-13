@@ -5,6 +5,62 @@ namespace MaiPlay.Tests;
 public sealed class PairedSlideTests
 {
     [Theory]
+    [InlineData(147, 1, "8:1")]
+    [InlineData(180, 2, "8:1")]
+    [InlineData(240, 4, "8:1")]
+    [InlineData(257, 8, "8:1")]
+    [InlineData(150, 7, "#1")]
+    public void OpposingLinesCloseThenBrushTheTailWithoutReturningToTheRim(int bpm, int key, string length)
+    {
+        int K(int step) => (key - 1 + step) % 8 + 1;
+        var source = $"({bpm}){{4}}{key}-{K(4)}[{length}]/{K(4)}-{key}[{length}],{key}/{K(4)}," +
+            (length == "#1" ? "E" : $"{K(2)}/{K(6)},E");
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart(source, first: 1.003));
+        Assert.True(plan.IsSolved);
+        var slides = plan.Strokes.Where(s => s.Technique == HandTechnique.Slide).ToArray();
+        Assert.Equal(2, slides.Length);
+        Assert.Equal(2, plan.Diagnostics!.TechniqueUsage["inward-return"]);
+        Assert.NotEqual(slides[0].Hand, slides[1].Hand);
+        Assert.Equal(slides[0].Start, slides[1].Start, 7);
+        Assert.Equal(slides[0].End, slides[1].End, 7);
+        foreach (var slide in slides)
+        {
+            var n = plan.Chart.Notes[slide.NoteId];
+            var from = SlidePath.ButtonPosition(n.StartPosition);
+            var held = plan.Replay.PoseAt(slide.Hand, slide.Start)!;
+            Assert.Equal(from, held.Position);
+            Assert.Equal(ContactTrajectoryCompiler.PalmRadius, Assert.Single(held.Contacts).Radius);
+            var track = plan.Replay.TrackFor(slide.Hand)!;
+            var frames = track.Frames.Where(f => f.Time >= slide.Start && f.Time <= slide.End).ToArray();
+            var turn = frames.MinBy(f => f.Position.DistanceTo(default))!;
+            var radius = turn.Position.DistanceTo(default);
+            Assert.InRange(radius, ContactTrajectoryCompiler.PalmRadius, .35);
+            Assert.InRange(turn.Time, slide.Start + PlaybackSession.LogicStep, slide.End - PlaybackSession.LogicStep);
+            foreach (var (x, y) in frames.Zip(frames.Skip(1)))
+            {
+                var delta = y.Position.DistanceTo(default) - x.Position.DistanceTo(default);
+                Assert.True(x.Time < turn.Time ? delta < 0 : delta > 0);
+            }
+            Assert.Empty(frames[^1].Contacts);
+            Assert.InRange(frames[^1].Position.DistanceTo(default), radius + .1, .55);
+            var tail = "A" + n.StartPosition;
+            Assert.Contains(plan.Replay.Events, e => e.Area == tail && e.IsDown && e.Time > turn.Time &&
+                e.Time < slide.End && plan.Replay.HandForSource(e.Source) == slide.Hand);
+            if (length != "#1") Assert.True(slide.End - slide.Start <= n.Duration / 2 + 1e-8);
+            var solo = PlanVerification.Replay(plan.Chart, new HandReplay([plan.Replay.TrackFor(slide.Hand)!]), default);
+            Assert.DoesNotContain(solo.Results, e => e.Note.Kind == NoteKind.Slide && e.Grade == AchievementGrade.Perfect);
+        }
+    }
+
+    [Fact]
+    public void CrossingLinesWithDifferentEndpointsCannotUseInwardRelease()
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(185){4}8-4[8:1]/1-5[8:1],8/1,E", first: 1));
+        Assert.True(plan.IsSolved);
+        Assert.DoesNotContain("inward-release", plan.Diagnostics!.TechniqueUsage.Keys);
+    }
+
+    [Theory]
     [InlineData(160, "1s5[8:1]/8z4[8:1]")]
     [InlineData(185, "1s5[8:1]/8z4[8:1]")]
     [InlineData(202, "8z4[8:1]/1s5[8:1]")]

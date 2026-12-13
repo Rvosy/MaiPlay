@@ -14,7 +14,7 @@ internal static class ContactTrajectoryCompiler
     internal const double PalmRadius = .19;
     // 横放手掌用三个等半径圆近似，长约 178.8 mm、宽约 89.4 mm；两手内端相接。
     private const double WifiPalmHalfAxis = .19;
-    private const double WifiHandOffset = PalmRadius + WifiPalmHalfAxis;
+    internal const double PalmHalfLength = PalmRadius + WifiPalmHalfAxis;
     internal static IEnumerable<ContactMotion> CreateMotions(Chart chart, CancellationToken token,
         IReadOnlySet<int>? fingertipNotes = null, IReadOnlySet<int>? fullSlideNotes = null)
     {
@@ -130,8 +130,8 @@ internal static class ContactTrajectoryCompiler
 
     internal static PointFrame[] WifiPalm(ChartPoint down, ChartPoint axis, int side, double start, double end, double reach)
     {
-        ChartPoint At(double radial) => new(down.X * radial + axis.X * side * WifiHandOffset,
-            down.Y * radial + axis.Y * side * WifiHandOffset);
+        ChartPoint At(double radial) => new(down.X * radial + axis.X * side * PalmHalfLength,
+            down.Y * radial + axis.Y * side * PalmHalfLength);
         // 掌面前缘覆盖中路 B 区和两侧末区，手心沿同一轴移动，横向间距与朝向不变。
         return [new(start, At(-.8), axis), new(end, At(reach), axis),
             new(end + PlaybackSession.LogicStep, At(reach), axis)];

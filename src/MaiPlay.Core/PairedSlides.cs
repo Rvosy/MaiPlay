@@ -9,15 +9,17 @@ internal static class PairedSlides
 
     private enum RouteKind { Direct, Split, TurnBack }
 
-    private sealed record Route(ChartNote Note, HandFrame[] Frames)
+    private enum Finish { ShortReturn, Close, Full }
+
+    private sealed record Route(ChartNote Note, HandFrame[] Frames, Finish Ending = Finish.Full, ChartPoint? Axis = null)
     {
         public double Start => Frames[0].Time;
         public double End => Frames[^1].Time;
         public double Duration => End - Start;
-        public Route Narrow() => new(Note, ContactFrames(Frames.Select(f => new ContactPoint(f.Time, f.Position)).ToArray(),
-            InputChannel.Touch, 0, ContactProfile.Fingertips));
+        public Route Narrow() => new(Note, ContactFrames(Frames.Select(f => new ContactPoint(f.Time, f.Position, Axis)).ToArray(),
+            InputChannel.Touch, 0, ContactProfile.Fingertips), Ending, Axis);
         public Route Scale(double scale) => new(Note,
-            Frames.Select(f => f with { Time = Start + (f.Time - Start) * scale }).ToArray());
+            Frames.Select(f => f with { Time = Start + (f.Time - Start) * scale }).ToArray(), Ending, Axis);
     }
 
     private sealed record Window(HandSide Hand, HandTrack? Track, PlannedStroke? Before, PlannedStroke? After,
@@ -69,6 +71,7 @@ internal static class PairedSlides
             }
 
             // 判定全对仍可能少划一条、先后用同一手划完，或在复打后立即跳到对面的起点。
+            var keepPair = false;
             if (alreadyPaired)
             {
                 // 等长穿心轨需要同时让过中心，错峰起滑会在入弯或折返时挤到另一手。
@@ -78,10 +81,11 @@ internal static class PairedSlides
                 // 同尾汇合的两条轨若中途无需让过圆心，允许错开收手，避免两掌同时挤向一个尾区。
                 var meet = MeetAtCenter(a, b, model);
                 if (overlap && !meet && a.EndPosition == b.EndPosition) continue;
-                if (overlap && strokes.All(Follows) && (aligned || !meet)) continue;
+                keepPair = overlap && strokes.All(Follows) && (aligned || !meet);
+                if (keepPair && !OpposingLines(a, b)) continue;
             }
 
-            plan = TryPair(plan, left, right, a, b, model, token);
+            plan = TryPair(plan, left, right, a, b, model, token, inwardOnly: keepPair);
         }
         return plan;
     }
@@ -210,7 +214,7 @@ internal static class PairedSlides
     }
 
     private static HandPlan TryPair(HandPlan plan, Window left, Window right, ChartNote a, ChartNote b,
-        HumanMotionModel model, CancellationToken token, PlannedStroke? exit = null)
+        HumanMotionModel model, CancellationToken token, PlannedStroke? exit = null, bool inwardOnly = false)
     {
         var candidates = new List<(Route Left, Route Right, bool Pinched, bool Swapped, double Cost)>();
         var deadline = plan.Chart.Notes.Where(n => n.Kind is NoteKind.Tap or NoteKind.Hold &&
@@ -218,18 +222,23 @@ internal static class PairedSlides
             .DefaultIfEmpty(double.PositiveInfinity).Min();
         var chord = left.After is { Channel: InputChannel.Button } lTap && right.After is { Channel: InputChannel.Button } rTap &&
             Math.Abs(plan.Chart.Notes[lTap.NoteId].Time - plan.Chart.Notes[rTap.NoteId].Time) < Epsilon;
-        foreach (var (first, second) in Routes(a, b, model, deadline))
+        var routes = InwardRoutes(a, b, model);
+        if (!inwardOnly) routes = routes.Concat(Routes(a, b, model, deadline));
+        foreach (var (first, second) in routes)
         {
             token.ThrowIfCancellationRequested();
             if (model.HasCollision(first.Frames, second.Frames)) continue;
             var closest = first.Frames.Zip(second.Frames).MinBy(f => f.First.Position.DistanceTo(f.Second.Position));
-            var near = model.Geometry.DistanceMillimeters(closest.First.Position, closest.Second.Position)
-                < 4 * model.HandBodyRadiusMillimeters;
+            // 纵掌的前缘接近时，掌心仍相距一整掌。此时左右反序也会绞臂。
+            var near = first.Ending != Finish.Full || model.Geometry.DistanceMillimeters(
+                closest.First.Position, closest.Second.Position) < 4 * model.HandBodyRadiusMillimeters;
             var xGap = closest.First.Position.X - closest.Second.Position.X;
             foreach (var (one, two, gap) in new[] { (first, second, xGap), (second, first, -xGap) })
             foreach (var (l, r) in ExitTimings(one, two, left, right, model, chord))
             {
-                var effort = Math.Max(l.Note.Duration / l.Duration, r.Note.Duration / r.Duration);
+                var effort = l.Ending != Finish.Full
+                    ? Math.Abs(Math.Log(2 * l.Duration / Math.Min(a.Duration, b.Duration)))
+                    : Math.Max(l.Note.Duration / l.Duration, r.Note.Duration / r.Duration);
                 var cost = Cost(left, l, model) + Cost(right, r, model);
                 if (!double.IsFinite(cost)) continue;
                 var crossed = l.Frames.Zip(r.Frames, (x, y) =>
@@ -241,7 +250,8 @@ internal static class PairedSlides
             }
         }
         var probe = new DemandCoverageProbe(plan.Chart);
-        foreach (var (l, r, _, _, _) in candidates.OrderBy(c => c.Pinched).ThenBy(c => c.Swapped).ThenBy(c => c.Cost))
+        foreach (var (l, r, _, _, _) in candidates.OrderBy(c => c.Pinched).ThenBy(c => c.Swapped)
+                     .ThenBy(c => c.Left.Ending).ThenBy(c => c.Cost))
         {
             token.ThrowIfCancellationRequested();
             HandTrack[] local = [new(HandSide.Left, l.Frames), new(HandSide.Right, r.Frames)];
@@ -251,7 +261,14 @@ internal static class PairedSlides
             foreach (var (route, hand) in new[] { (l, HandSide.Left), (r, HandSide.Right) })
             {
                 added.Add(new(route.Note.Id, hand, route.Start, route.End, InputChannel.Touch, HandTechnique.Slide)
-                    { Method = "paired-slide" });
+                    {
+                        Method = route.Ending switch
+                        {
+                            Finish.ShortReturn => "inward-return",
+                            Finish.Close => "inward-release",
+                            _ => "paired-slide"
+                        }
+                    });
                 if (route.Note.SlidePath!.IsWifi)
                     added.Add(added[^1] with { NoteId = route.Note == a ? b.Id : a.Id });
             }
@@ -347,6 +364,78 @@ internal static class PairedSlides
         }
         else frames.Add(new(route.End + .25, last, []));
         return new(window.Hand, frames);
+    }
+
+    private static bool OpposingLines(ChartNote a, ChartNote b) =>
+        a.SlidePath!.Segments is [{ Shape: "-" }] && b.SlidePath!.Segments is [{ Shape: "-" }] &&
+        a.StartPosition == b.EndPosition && b.StartPosition == a.EndPosition;
+
+    // 对向重叠直线共享实际触摸输入。先合拢再向外带到各自的末区，也可纵掌内收直接放手。
+    // 两种短动作都必须独立完成两条轨的判定，不能借用下一拍的按键。
+    private static IEnumerable<(Route First, Route Second)> InwardRoutes(ChartNote a, ChartNote b, HumanMotionModel model)
+    {
+        if (!OpposingLines(a, b)) yield break;
+        var p = a.SlidePath!.PointAt(0);
+        var q = b.SlidePath!.PointAt(0);
+        var span = p.DistanceTo(q);
+        var radius = model.Geometry.JudgementRadiusMillimeters;
+        // 纵放整掌，内端之间各留一个采样的移动余量，不能把两只手心叠在中点。
+        var gap = Math.Max(PalmHalfLength, model.HandBodyRadiusMillimeters / radius) +
+            PlaybackSession.LogicStep * model.PreferredSpeedMillimetersPerSecond / radius;
+        var reach = span / 2 - gap;
+        if (reach <= 0) yield break;
+        var turn = Math.Max(PalmRadius, Clearance(model));
+        var toCenter = span / 2 - turn;
+        var tailA = SlidePath.TouchPosition("B" + a.StartPosition);
+        var tailB = SlidePath.TouchPosition("B" + b.StartPosition);
+        // 先尝试用半段时长完成动作。慢轨若过早进入尾区，可放慢动作，保持路径不变。
+        var duration = Math.Min(a.Duration, b.Duration);
+        foreach (var travel in new[] { duration / 2, duration })
+        foreach (var shift in new[] { 0, .06, -.06, .12, -.12 })
+        {
+            var start = a.SlideStartTime + shift;
+            if (travel < PlaybackSession.LogicStep || start < Math.Max(a.Time, b.Time)) continue;
+            // 穿心直线在 C 区两侧折返，向外带回同侧 B 区时用掌缘再次压到 A 区。
+            // 掌心不用回到外圈。按实际路程分配往返时间，转向处速度为零。
+            if (Math.Abs(a.StartPosition - a.EndPosition) == 4 && turn < tailA.DistanceTo(default))
+            {
+                Route Brush(ChartNote note, ChartPoint from, ChartPoint to, ChartPoint end)
+                {
+                    var middle = ChartPoint.Lerp(from, to, toCenter / span);
+                    var approach = travel * toCenter / (toCenter + middle.DistanceTo(end));
+                    var points = new List<ContactPoint> { new(start, from) };
+                    void Move(ChartPoint origin, ChartPoint target, double offset, double dt)
+                    {
+                        var count = Math.Max(2, (int)Math.Ceiling(dt * PlaybackSession.LogicHz));
+                        for (var i = 1; i <= count; i++)
+                        {
+                            var u = (double)i / count;
+                            points.Add(new(start + offset + u * dt, ChartPoint.Lerp(origin, target, u * u * (3 - 2 * u))));
+                        }
+                    }
+                    Move(from, middle, 0, approach);
+                    Move(middle, end, approach, travel - approach);
+                    return new(note, ContactFrames(points.ToArray(), InputChannel.Touch, 0), Finish.ShortReturn);
+                }
+                yield return (Brush(a, p, q, tailA), Brush(b, q, p, tailB));
+            }
+
+            Route Close(ChartNote note, ChartPoint from, ChartPoint to)
+            {
+                var axis = new ChartPoint((to.X - from.X) / span, (to.Y - from.Y) / span);
+                var end = ChartPoint.Lerp(from, to, reach / span);
+                // 合掌末段减速。匀速冲到最里侧会把向内的速度带到离屏段，导致两臂在下一拍前相交。
+                var count = Math.Max(2, (int)Math.Ceiling(travel * PlaybackSession.LogicHz));
+                var points = new ContactPoint[count + 1];
+                for (var i = 0; i <= count; i++)
+                {
+                    var u = (double)i / count;
+                    points[i] = new(start + u * travel, ChartPoint.Lerp(from, end, u + u * u * (1 - u)), axis);
+                }
+                return new(note, ContactFrames(points, InputChannel.Touch, 0), Finish.Close, axis);
+            }
+            yield return (Close(a, p, q), Close(b, q, p));
+        }
     }
 
     private static IEnumerable<(Route First, Route Second)> Routes(ChartNote a, ChartNote b, HumanMotionModel model, double deadline)
