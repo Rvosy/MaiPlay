@@ -25,9 +25,9 @@ public static partial class HumanPlanner
             if (alternatives.Length > 0) variants[slide.Id] = alternatives;
         }
         if (variants.Count == 0 && chords.Count == 0) return original;
-        foreach (var (id, paths) in prepared.AvoidanceSlides)
+        foreach (var (id, paths) in prepared.ExtraMotions)
             variants[id] = variants.TryGetValue(id, out var extra) ? [.. paths, .. extra] : paths;
-        var pass = prepared with { AvoidanceSlides = variants, CompactChords = chords };
+        var pass = prepared with { ExtraMotions = variants, CompactChords = chords };
         var trial = PlanPass(chart, options, pass, null, token);
         if (!Better(trial, original) || trial.DXScore < original.DXScore || trial.Achievement < original.Achievement ||
             trial.Errors.Any(e => !failures.Contains(e.Note.Id))) return original;
@@ -57,7 +57,8 @@ public static partial class HumanPlanner
         for (var i = index + 1; i < slides.Length && slides[i].SlideStartTime < last.EndTime - Epsilon; i++)
         {
             var next = slides[i];
-            if (next.SlideStartTime <= last.SlideStartTime + Epsilon || next.EndTime <= last.EndTime + Epsilon) continue;
+            // 同起同速的多条星也能共用前半程。仍须在整个重叠区间上匹配，分叉不合并。
+            if (next.SlideStartTime < last.SlideStartTime - Epsilon || next.EndTime <= last.EndTime + Epsilon) continue;
             var overlap = last.EndTime - next.SlideStartTime;
             if (overlap < PlaybackSession.LogicStep) continue;
             var steps = Math.Max(2, (int)Math.Ceiling(overlap * PlaybackSession.LogicHz));

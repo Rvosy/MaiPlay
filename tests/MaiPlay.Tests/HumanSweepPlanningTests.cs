@@ -37,13 +37,14 @@ public sealed class HumanSweepPlanningTests
     }
 
     [Theory]
-    [InlineData("0.02840909")]
-    [InlineData("0.125")]
-    public void NeitherAnUnreachableArcNorASlowCircleForcesOneHand(string interval)
+    [InlineData("0.02840909", "1,2,3,4,5,6,7")]
+    [InlineData("0.125", "1,2,3,4,5,6,7,8,1")]
+    public void NeitherAnUnreachableButtonArcNorASlowCircleForcesOneHand(string interval, string keys)
     {
-        var chart = SimaiParser.ParseChart($"(120){{#{interval}}}1,2,3,4,5,6,7,8,1,E", first: 1.003);
+        var chart = SimaiParser.ParseChart($"(120){{#{interval}}}{keys},E", first: 1.003);
         var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.IsSolved);
+        Assert.All(plan.Strokes, s => Assert.Equal(InputChannel.Button, s.Channel));
         Assert.Equal(2, plan.Strokes.Select(s => s.Hand).Distinct().Count());
         foreach (var pair in plan.Strokes.Zip(plan.Strokes.Skip(1)))
         {
@@ -75,7 +76,7 @@ public sealed class HumanSweepPlanningTests
             Assert.Equal(before.NoteId, after.SweepFromNoteId);
         var frames = plan.Replay.TrackFor(hand)!.Frames;
         foreach (var frame in frames.Where(f => f.Time >= plan.Strokes[0].Start && f.Time <= plan.Strokes[^1].Start))
-            Assert.Contains(frame.Contacts, c => c.Channel == InputChannel.Button);
+            Assert.Contains(frame.Contacts, c => c.Channel == plan.Strokes[0].Channel);
     }
 
     [Theory]

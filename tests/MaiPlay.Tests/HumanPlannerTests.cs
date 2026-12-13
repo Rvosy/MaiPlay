@@ -152,7 +152,9 @@ public sealed class HumanPlannerTests
         const double interval = .075;
         var chart = SimaiParser.ParseChart("(120){#0.075}Ch[#1]/1,2,3,4,5,6,7,8,1,2,3,4,E", first: 1);
         Assert.True(HumanPlanner.Plan(chart).AllCriticalPerfect);
-        var radius = 1.12 * CabinetGeometry.Approximate43Inch.JudgementRadiusMillimeters;
+        // 外键的弧速超限后还可走 A 圈。将上限设在内屏弦速和弧速之间，两个通道都不能穿弦。
+        var radius = Enumerable.Range(1, 8).Average(i => ContactTrajectoryCompiler.TouchCentre($"A{i}").DistanceTo(default))
+            * CabinetGeometry.Approximate43Inch.JudgementRadiusMillimeters;
         var chordSpeed = 2 * radius * Math.Sin(Math.PI / 8) / interval;
         var arcSpeed = radius * Math.PI / 4 / interval;
         var limit = (chordSpeed + arcSpeed) / 2;

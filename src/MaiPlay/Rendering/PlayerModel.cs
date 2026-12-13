@@ -6,8 +6,8 @@ namespace MaiPlay.Rendering;
 /// <summary>三视图的头顶为纵向零点，脚底在 468。正面朝向机台（-Z）。</summary>
 internal static class PlayerModel
 {
-    internal const float Unit = .0137f;
-    internal const float ShoulderY = -5.06f + (468 - 134) * Unit;
+    internal const float Unit = PlayerMotion.Unit;
+    internal const float ShoulderY = PlayerMotion.ShoulderY;
     private static readonly Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
     private static readonly Vector3 Lemon = new(249, 229, 102), Gold = new(253, 206, 56),
         Honey = new(245, 173, 51), Cocoa = new(91, 76, 57), Dark = new(60, 49, 37);

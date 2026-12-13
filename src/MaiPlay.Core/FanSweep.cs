@@ -91,7 +91,7 @@ internal static class FanSweep
         return TechniqueVerification.Replace(plan, tracks, added, model, token, early) ?? plan;
     }
 
-    private static HandTrack? Join(HandTrack? track, IEnumerable<PlannedStroke> keep, PlannedStroke[] old,
+    internal static HandTrack? Join(HandTrack? track, IEnumerable<PlannedStroke> keep, PlannedStroke[] old,
         HandFrame[] sweep, HumanMotionModel model)
     {
         if (track is null) return null;

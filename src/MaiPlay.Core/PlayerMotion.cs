@@ -3,12 +3,22 @@ using MaiPlay.Core;
 
 namespace MaiPlay.Rendering;
 
+/// <summary>操作面板以判定圈中心为轴向后倾斜。倾角为侧视图估算值。</summary>
+internal static class PanelSpace
+{
+    private const float Tilt = 12 * MathF.PI / 180;
+    private static readonly Matrix4x4 Rotation = Matrix4x4.CreateRotationX(-Tilt);
+    public static Vector3 World(Vector3 local) => Vector3.Transform(local, Rotation);
+    public static Vector3 Local(Vector3 world) => Vector3.Transform(world, Matrix4x4.Transpose(Rotation));
+    public static readonly Vector3 Normal = World(Vector3.UnitZ);
+}
+
 internal readonly record struct ArmPose(Vector3 Shoulder, Vector3 Elbow, Vector3 Wrist, Vector3 Palm)
 {
     internal const float ContactDepth = .085f, LiftHeight = .32f;
     internal const float FingerLength = .219f, FingerRadius = 2.45f, ButtonLift = .025f;
     public float Button { get; init; }
-    public float FingerDrop => float.Lerp(.032f, ContactDepth + ButtonLift - FingerRadius * PlayerModel.Unit, Button);
+    public float FingerDrop => float.Lerp(.032f, ContactDepth + ButtonLift - FingerRadius * PlayerMotion.Unit, Button);
     public static float Lift(float depth) => Math.Clamp((depth - ContactDepth) / LiftHeight, 0, 1);
 
     public Vector3 FingerDirection
@@ -29,6 +39,8 @@ internal readonly record struct PlayerPose(Vector3 Chest, Vector3 Hip, ArmPose L
 /// <summary>世界坐标以判定半径为单位，Y 向上，Z 从机台指向玩家。所有取样只依赖谱面时间。</summary>
 internal sealed class PlayerMotion
 {
+    internal const float Unit = .0137f;
+    internal const float ShoulderY = -5.06f + (468 - 134) * Unit;
     internal const float StanceDepth = 2.63f;
     internal const float ArmSegment = 1.34f;
     internal const float PalmLength = .264f;
@@ -59,7 +71,7 @@ internal sealed class PlayerMotion
                 var right = _right.At(time, out var rightButton);
                 var a = gap.Hand == _left ? gap.Retreat(time, left, Vector3.One) : left;
                 var b = gap.Hand == _right ? gap.Retreat(time, right, Vector3.One) : right;
-                const float clearance = 2 * (PalmLength + 21 * PlayerModel.Unit);
+                const float clearance = 2 * (PalmLength + 21 * PlayerMotion.Unit);
                 if (right.X - left.X > clearance && b.X - a.X > clearance) continue;
 
                 var focus = FocusAt(time);
@@ -77,7 +89,7 @@ internal sealed class PlayerMotion
     }
 
     // 用从前臂到指尖的一串球近似 DrawArm 的轮廓，包含掌心错开但前臂相交的姿势。
-    private static bool Overlap(PlayerPose pose)
+    internal static bool Overlap(PlayerPose pose)
     {
         Span<Vector4> left = stackalloc Vector4[8], right = stackalloc Vector4[8];
         Points(pose.Left, left);
@@ -90,10 +102,10 @@ internal sealed class PlayerMotion
         static void Points(ArmPose arm, Span<Vector4> points)
         {
             for (int i = 0; i <= 4; i++)
-                points[i] = new(Vector3.Lerp(arm.Wrist, arm.Elbow, i / 4f), (11 + i * 2.5f) * PlayerModel.Unit);
-            points[5] = new(Vector3.Lerp(arm.Wrist, arm.Palm, .5f), 10 * PlayerModel.Unit);
-            points[6] = new(arm.Palm, 11 * PlayerModel.Unit);
-            points[7] = new(arm.Palm + .15f * arm.FingerDirection, 9 * PlayerModel.Unit);
+                points[i] = new(Vector3.Lerp(arm.Wrist, arm.Elbow, i / 4f), (11 + i * 2.5f) * PlayerMotion.Unit);
+            points[5] = new(Vector3.Lerp(arm.Wrist, arm.Palm, .5f), 10 * PlayerMotion.Unit);
+            points[6] = new(arm.Palm, 11 * PlayerMotion.Unit);
+            points[7] = new(arm.Palm + .15f * arm.FingerDirection, 9 * PlayerMotion.Unit);
         }
     }
 
@@ -114,9 +126,9 @@ internal sealed class PlayerMotion
 
     private static PlayerPose Pose(Vector3 focus, Vector3 left, Vector3 right, float leftButton, float rightButton)
     {
-        var neutral = new Vector3(0, PlayerModel.ShoulderY + .18f, StanceDepth - .12f);
+        var neutral = new Vector3(0, PlayerMotion.ShoulderY + .18f, StanceDepth - .12f);
         var chest = neutral + new Vector3(focus.X * .55f, focus.Y * .22f, 0);
-        var hip = new Vector3(chest.X * .42f, chest.Y - 173 * PlayerModel.Unit, StanceDepth);
+        var hip = new Vector3(chest.X * .42f, chest.Y - 173 * PlayerMotion.Unit, StanceDepth);
 
         // 远端和交叉动作先向机台倾身，避免直接拉长手臂。
         var (lp, lw) = Hand(left, -1, leftButton);
@@ -291,7 +303,7 @@ internal sealed class PlayerMotion
                 lift = ArmPose.LiftHeight * Smooth(Math.Min(since, until) / LiftTime);
             }
             button = ButtonAt(time) * approach;
-            var scale = float.Lerp(1, (float)(CabinetModel.ButtonRadius / CabinetGeometry.ButtonRadius), button);
+            var scale = float.Lerp(1, (float)(CabinetGeometry.ButtonFaceRadius / CabinetGeometry.ButtonRadius), button);
             // 外部日志可以包含远离机台的坐标，仅在显示时限制到场景范围。
             var palm = new Vector3(Math.Clamp((float)point.X * scale, -2, 2),
                 -Math.Clamp((float)point.Y * scale, -2, 2), ArmPose.ContactDepth + lift);

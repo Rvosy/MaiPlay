@@ -1,3 +1,5 @@
+using MaiPlay.Rendering;
+
 namespace MaiPlay.Core;
 
 /// <summary>两条长轨迎面相遇时，两手分别向外抬起，在原来一侧接住另一条轨的后半段。</summary>
@@ -44,7 +46,9 @@ internal static class SlideExchange
         var left = plan.Replay.TrackFor(a.Hand)!;
         var right = plan.Replay.TrackFor(b.Hand)!;
         var diameter = 2 * model.HandBodyRadiusMillimeters / model.Geometry.JudgementRadiusMillimeters;
-        if (FindWindow(left, right, start, end, diameter) is not { } window) return null;
+        var relay = a.Method == "shared-path" && b.Method == "shared-path";
+        var candidate = relay ? ArcRelay(plan, a, b, model) : FindWindow(left, right, start, end, diameter);
+        if (candidate is not { } window) return null;
         var (lift, land) = window;
         var leftRelease = ReleaseIndex(left, a, Math.Max(a.End, b.End));
         var rightRelease = ReleaseIndex(right, b, Math.Max(a.End, b.End));
@@ -53,13 +57,13 @@ internal static class SlideExchange
         if (Splice(left, right, leftRelease, rightRelease, -1) is not { } newLeft ||
             Splice(right, left, rightRelease, leftRelease, 1) is not { } newRight) return null;
         HandTrack[] tracks = [newLeft, newRight];
-        var strokes = plan.Strokes.Select(s => s == a || s == b ? s with { End = lift } : s)
-            .Append(a with { Hand = b.Hand, Start = land }).Append(b with { Hand = a.Hand, Start = land })
+        var strokes = plan.Strokes.Select(s => s == a || s == b ? s with { End = lift, FullPath = null } : s)
+            .Append(a with { Hand = b.Hand, Start = land, FullPath = null }).Append(b with { Hand = a.Hand, Start = land, FullPath = null })
             .OrderBy(s => s.Start).ToArray();
         var motion = model.Analyze(tracks, strokes);
         var diagnostics = plan.Diagnostics!;
         if (!motion.SatisfiesMotionConstraints ||
-            motion.ProjectedCrossingSeconds >= diagnostics.Movement.ProjectedCrossingSeconds) return null;
+            !relay && motion.ProjectedCrossingSeconds >= diagnostics.Movement.ProjectedCrossingSeconds) return null;
 
         var replay = new HandReplay(tracks);
         var (results, achievement, dxScore) = PlanVerification.Replay(plan.Chart, replay, token);
@@ -67,6 +71,19 @@ internal static class SlideExchange
         if (achievement < plan.Achievement || dxScore < plan.DXScore || results.Length != grades.Count ||
             results.Any(e => !grades.TryGetValue(e.Note.Id, out var grade) || grade != e.Grade)) return null;
 
+        if (relay)
+        {
+            // 双手换轨可能把交叉移到末尾。只接受整个动作的三维干涉减少的换手。
+            var before = new PlayerMotion(plan.Replay);
+            var after = new PlayerMotion(replay);
+            var gain = 0;
+            for (var i = (int)(lift * PlaybackSession.LogicHz); i < end * PlaybackSession.LogicHz; i++)
+            {
+                if (PlayerMotion.Overlap(before.At(i * PlaybackSession.LogicStep))) gain++;
+                if (PlayerMotion.Overlap(after.At(i * PlaybackSession.LogicStep))) gain--;
+            }
+            if (gain <= 0) return null;
+        }
         var usage = new Dictionary<string, int>(diagnostics.TechniqueUsage);
         usage["slide-exchange"] = usage.GetValueOrDefault("slide-exchange") + 2;
         return plan with
@@ -81,10 +98,20 @@ internal static class SlideExchange
             var to = plan.Replay.PoseAt(other.Hand, land)!;
             var middle = ChartPoint.Lerp(from, to.Position, .5);
             var control = middle with { X = middle.X + side * diameter };
-            // 二次曲线的最大速度出现在端点。绕手要能以舒适速度完成。
+            if (relay)
+            {
+                var gap = from.DistanceTo(to.Position);
+                if (gap < diameter) return null;
+                // 保留上手在上、下手在下的顺序。否则在离屏回位中间仍会发生一次穿臂。
+                var dx = to.Position.X - from.X;
+                var dy = to.Position.Y - from.Y;
+                var scale = Math.CopySign(diameter / gap, -dx * dy);
+                control = new(middle.X - dy * scale, middle.Y + dx * scale);
+            }
+            // 二次曲线的最大速度出现在端点。
             var distance = Math.Max(model.Geometry.DistanceMillimeters(from, control),
                 model.Geometry.DistanceMillimeters(control, to.Position));
-            if (2 * distance > (land - lift) * model.PreferredSpeedMillimetersPerSecond) return null;
+            if (2 * distance > (land - lift) * (relay ? model.MaxSpeedMillimetersPerSecond : model.PreferredSpeedMillimetersPerSecond)) return null;
             var frames = own.Frames.TakeWhile(f => f.Time < lift).ToList();
             int count = (int)Math.Ceiling((land - lift) * PlaybackSession.LogicHz);
             for (var k = 0; k < count; k++)
@@ -96,10 +123,38 @@ internal static class SlideExchange
             frames.Add(new(land, to.Position, to.Contacts));
             frames.AddRange(other.Frames.Take(otherRelease + 1).SkipWhile(f => f.Time <= land));
             // 等到下一次原定出发时刻，从新的轨尾接回本手原有动作。
-            frames.Add(own.Frames[release + 1] with { Position = frames[^1].Position });
+            var departure = own.Frames[release + 1].Time;
+            if (relay && release + 2 < own.Frames.Count)
+            {
+                var next = own.Frames[release + 2];
+                var travel = model.Geometry.DistanceMillimeters(frames[^1].Position, next.Position) /
+                    model.PreferredSpeedMillimetersPerSecond;
+                departure = Math.Min(departure, next.Time - travel);
+            }
+            if (departure > frames[^1].Time) frames.Add(new(departure, frames[^1].Position, []));
             frames.AddRange(own.Frames.Skip(release + 2));
             return new(own.Hand, frames);
         }
+    }
+
+    // 同速环绕且互换起终点的两组长弧，短弧结束时两手刚好各到对方原位。
+    // 这时可同时抬起、回到同侧接走剩余部分。轨迹本身持续推进，接回时不能倒退。
+    private static (double Lift, double Land)? ArcRelay(HandPlan plan, PlannedStroke a, PlannedStroke b,
+        HumanMotionModel model)
+    {
+        var l = plan.Chart.Notes[a.NoteId];
+        var r = plan.Chart.Notes[b.NoteId];
+        if (l.StartPosition != r.EndPosition || r.StartPosition != l.EndPosition ||
+            Math.Abs(a.Start - b.Start) > PlaybackSession.LogicStep ||
+            Math.Abs(l.Duration - r.Duration) > PlaybackSession.LogicStep ||
+            l.SlidePath!.Segments[0].Shape is not ("<" or ">" or "^") ||
+            r.SlidePath!.Segments[0].Shape is not ("<" or ">" or "^")) return null;
+        var at = a.Start + l.Duration;
+        var speed = Math.Sqrt(model.PreferredSpeedMillimetersPerSecond * model.MaxSpeedMillimetersPerSecond);
+        var time = (model.Geometry.DistanceMillimeters(l.SlidePath.PointAt(1), r.SlidePath.PointAt(1)) +
+            2 * model.HandBodyRadiusMillimeters) / speed;
+        if (time >= l.Duration || at + time >= Math.Min(a.End, b.End)) return null;
+        return (at - time / 2, at + time / 2);
     }
 
     private static int ReleaseIndex(HandTrack track, PlannedStroke stroke, double lastEnd)

@@ -37,13 +37,17 @@ public static class TechniqueCandidates
                     candidates.Add(new(direction < 0 ? "continue-sweep-backward" : "continue-sweep-forward",
                         [null], direction, RequiresSweepContinuation: true));
                 break;
+            case PatternKind.ChordSweep:
             case PatternKind.HoldSweep:
+                var sweepName = segment.Kind == PatternKind.HoldSweep ? "hold-sweep" : "chord-sweep";
                 var beginsWithChord = Math.Abs(segment.Demands[1].Start - segment.Demands[0].Start) < 1e-8;
+                var endsWithChord = Math.Abs(segment.Demands[^1].Start - segment.Demands[^2].Start) < 1e-8;
+                bool Partner(int i) => beginsWithChord && i == 1 || endsWithChord && i == count - 1;
                 Alternating(.1);
                 foreach (var hand in new[] { HandSide.Left, HandSide.Right })
-                    candidates.Add(new($"hold-sweep-{hand.ToString().ToLowerInvariant()}",
-                        Enumerable.Range(0, count).Select(i => (HandSide?)(beginsWithChord && i == 1 ? Other(hand) : hand)).ToArray(),
-                        SweepDirections: Enumerable.Range(0, count).Select(i => beginsWithChord && i == 1 ? 0 : segment.Direction).ToArray()));
+                    candidates.Add(new($"{sweepName}-{hand.ToString().ToLowerInvariant()}",
+                        Enumerable.Range(0, count).Select(i => (HandSide?)(Partner(i) ? Other(hand) : hand)).ToArray(),
+                        SweepDirections: Enumerable.Range(0, count).Select(i => Partner(i) ? 0 : segment.Direction).ToArray()));
                 break;
             case PatternKind.ChordStream:
                 var prefix = Math.Abs(segment.Demands[0].Start - segment.Demands[1].Start) < 1e-8 ? 0 : 1;

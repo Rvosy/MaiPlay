@@ -34,4 +34,4 @@
 1. [TechniquePhrase](../../../src/MaiPlay.Core/TechniquePhrase.cs) 在搜索前按谱面原时序记录相邻键的前驱、双列落点和交互节奏。至少八键、相邻间隔不超过 100 ms 的单列外圈优先延续触键。只有直接前驱属于当前手才按连续扫动计价。接力重新落手承担额外成本。交互按同手两次独立击打的间隔计负荷，另一手占用时仍可改用单手。结果中的 `sweepFromNoteId` 记录实际续扫前驱。
 2. [HumanPlanner](../../../src/MaiPlay.Core/HumanPlanner.cs) 在细化时机的双列扫键搜索中，等同一拍的两只手都分配后才剪枝。默认搜索宽度仍为 64，最终核验候选仍为 4。初版《BIRTH》尾段漏掉 #871，改动后保住它，整谱仍有原有的 #491 Miss 和 #655 Fast Good。
 3. [SlideExchange](../../../src/MaiPlay.Core/SlideExchange.cs) 尝试给迎面相遇的两条独立长滑轨换手。只有离屏时间足够、后续进场可达、投影交叉缩短、平面约束通过且整曲逐音符等级不变、达成率和 DX 分数不降才接受。常规跟轨和接力仍然保留。整曲复核共用 [PlanVerification](../../../src/MaiPlay.Core/PlanVerification.cs)。
-4. [PlayerMotion](../../../src/MaiPlay/Rendering/PlayerMotion.cs) 只在手离开机台后比较抬高、部分退回和回到待机位。选用有速度余量且预估相交更少的动作，接触输入不变。评估用角色网格另行采样。双手同时触屏时无法依赖空手退让，仍需靠规划选出合适的动作。
+4. [PlayerMotion](../../../src/MaiPlay.Core/PlayerMotion.cs) 只在手离开机台后比较抬高、部分退回和回到待机位。选用有速度余量且预估相交更少的动作，接触输入不变。评估用角色网格另行采样。双手同时触屏时无法依赖空手退让，仍需靠规划选出合适的动作。

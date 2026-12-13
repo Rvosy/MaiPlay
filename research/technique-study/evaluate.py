@@ -80,7 +80,8 @@ def evaluate(previous, library, output, charts, jobs):
     prop = '-p:CoreAssembly=' + str(core)
     report = dict(rule=old['rule'], core=dict(baseline=old['core']['baseline'], candidate=sha(core)))
     arm = build(HERE / 'arms', output / 'arms', 'ArmProbe', prop)
-    report['render'] = {f: sha(ROOT / 'src/MaiPlay/Rendering' / f) for f in old['render']}
+    report['render'] = {f: sha(ROOT / ('src/MaiPlay.Core' if f == 'PlayerMotion.cs' else 'src/MaiPlay/Rendering') / f)
+                        for f in old['render']}
     if not charts:
         probes(report, old, previous, library, output, prop)
 

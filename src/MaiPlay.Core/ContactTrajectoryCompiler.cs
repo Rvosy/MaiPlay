@@ -5,7 +5,7 @@ namespace MaiPlay.Core;
 internal sealed record ContactPoint(double Time, ChartPoint Position, ChartPoint? ContactAxis = null);
 internal enum ContactProfile { Palm, Fingertips }
 internal sealed record ContactMotion(ChartNote Note, InputChannel Channel, ContactPoint[] Points,
-    ContactProfile Profile = ContactProfile.Palm);
+    ContactProfile Profile = ContactProfile.Palm, ContactPoint[]? FullPath = null);
 
 internal static class ContactTrajectoryCompiler
 {
@@ -46,8 +46,8 @@ internal static class ContactTrajectoryCompiler
                     yield return new(note, InputChannel.Touch, points, profile);
                     continue;
                 }
-                points = CalibrateSlidePoints(chart, note, points, profile, out _);
-                yield return new(note, InputChannel.Touch, points, profile);
+                points = CalibrateSlidePoints(chart, note, points, profile, out _, out var fullPath);
+                yield return new(note, InputChannel.Touch, points, profile, fullPath);
             }
         }
     }
@@ -72,14 +72,15 @@ internal static class ContactTrajectoryCompiler
             return point with { Position = new(point.Position.X * radialScale + bend.X * offset,
                 point.Position.Y * radialScale + bend.Y * offset) };
         }).ToArray();
-        points = CalibrateSlidePoints(chart, note, points, profile, out var result);
-        return result.Grade == AchievementGrade.Perfect ? new(note, InputChannel.Touch, points, profile) : null;
+        points = CalibrateSlidePoints(chart, note, points, profile, out var result, out var fullPath);
+        return result.Grade == AchievementGrade.Perfect ? new(note, InputChannel.Touch, points, profile, fullPath) : null;
     }
 
     private static PointFrame[] CalibrateSlidePoints(Chart chart, ChartNote note, PointFrame[] points,
-        ContactProfile profile, out PlaybackEvent result)
+        ContactProfile profile, out PlaybackEvent result, out PointFrame[]? fullPath)
     {
-        // 末区完成后释放，给后续击打保留移动时间；完成时刻仍由判定器决定。
+        // 先算判定所需的最短占手时间，分手确定后按下一落点和另一手的余量完成整条轨道。
+        fullPath = null;
         result = JudgeSlide(chart, note, points, profile);
         if (result.Grade != AchievementGrade.Perfect && result.DifferenceSeconds is { } difference && result.Time > note.SlideStartTime)
         {
@@ -94,6 +95,7 @@ internal static class ContactTrajectoryCompiler
         }
         if (result.Grade == AchievementGrade.Perfect && result.Time < points[^1].Time)
         {
+            fullPath = points;
             var end = result.Time;
             var after = Array.FindIndex(points, p => p.Time >= end);
             var before = Math.Max(0, after - 1);

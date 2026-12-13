@@ -7,6 +7,7 @@ public sealed record PlannedStroke(int NoteId, HandSide Hand, double Start, doub
     /// <summary>从哪颗键持续接触扫到本键。独立落手（包括接力入场）为空。</summary>
     public int? SweepFromNoteId { get; init; }
     internal string Method { get; init; } = "free";
+    internal ContactPoint[]? FullPath { get; init; }
 }
 public sealed record HandPlanGap(int NoteId, double Time, double EndTime, string Reason);
 public sealed record PatternOutcome(PatternKind Kind, int Detected, int Solved);
