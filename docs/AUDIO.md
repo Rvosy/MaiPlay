@@ -36,7 +36,9 @@ MP3 的界面时长采用 Windows 解码器报告的 PCM 长度，可能包含�
 | Slide / Wifi 实际首次推进（Auto 为开始移动） | `slide.wav`；Break 轨迹使用 `slide_break_start.wav` |
 | Break Slide / Wifi 完成 | 仅 CP 播放 `slide_break_slide.wav` + `break.wav` |
 | 普通 Slide / Wifi 完成 | 没有额外音效 |
-| 普通音符 Miss | 静音 |
+| Great / Good / Miss | 判定时播放 1.5 秒短笑声。Great 和 Good 保留原击打声，Miss 不播放击打声 |
+
+短笑声从结算音频 `Assets/Laugh.ogg` 的开头截取，按音效音量的 50% 播放，带短淡入和淡出。所有 Perfect 档均不触发。连续失误时等上一段播放结束后才接受新的触发，跳转不补播。曲尾有失误时，播放时长会预留足够的静音尾段，保证 2× 播放也能听完。关闭音效会一并静音，整曲 ALL PERFECT 的结算演出仍使用原始完整音频。
 
 `tap_miss.wav` 在当前上游用于 Mine 失败，并非普通 Miss 提示音；本版不支持 Mine，因此不会播放它。`answer.wav`、`answer_clock.wav`、`answer_mine.wav` 是独立的谱面引导/计时声，不代表命中；本版没有开启此类额外声音。`break_slide.wav` 不是当前 `NoteAudioManager` 的 Break Slide 完成声音，不能按名字猜映射。
 

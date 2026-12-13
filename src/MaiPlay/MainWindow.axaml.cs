@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
     private readonly AppSettings _settings = AppSettings.Load();
     private readonly AudioPlayer _audio;
     private readonly AudioPlayer _laugh = new();
+    private static readonly string LaughPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Laugh.ogg");
     private readonly System.Diagnostics.Stopwatch _ending = new();
     private double? _endingAt;
     private readonly SoundEffects _sounds = new();
@@ -286,7 +287,7 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                _laugh.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "Laugh.ogg"));
+                _laugh.Load(LaughPath);
                 _laugh.MusicVolume = _sounds.Volume;
                 _laugh.Play();
             }
@@ -761,6 +762,8 @@ public sealed partial class MainWindow : Window
         {
             warnings.Add($"无法读取音效：{e.Message}");
         }
+        try { _sounds.LoadMistakeLaugh(LaughPath); }
+        catch (Exception e) { warnings.Add($"无法读取失误笑声：{e.Message}"); }
         RefreshPreview();
     }
 

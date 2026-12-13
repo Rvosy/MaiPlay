@@ -7,6 +7,7 @@ namespace MaiPlay.Audio;
 /// <summary>Music time is the number of PCM frames consumed by the output device, never decoder read-ahead.</summary>
 public sealed class AudioPlayer(SoundEffects? effects = null) : IDisposable
 {
+    private const double MaxPlaybackRate = 2;
     private WaveStream? _reader;
     private WaveOutput? _output;
     private VolumeSampleProvider? _volumeProvider;
@@ -33,7 +34,7 @@ public sealed class AudioPlayer(SoundEffects? effects = null) : IDisposable
         get => _playbackRate;
         set
         {
-            if (!double.IsFinite(value) || value is < .25 or > 2)
+            if (!double.IsFinite(value) || value is < .25 or > MaxPlaybackRate)
                 throw new ArgumentOutOfRangeException(nameof(value));
             if (_playbackRate == value) return;
             var resume = IsPlaying;
@@ -58,6 +59,8 @@ public sealed class AudioPlayer(SoundEffects? effects = null) : IDisposable
             _reader = AudioDecoder.Open(path);
             StartPosition = -Math.Max(0, leadIn);
             Duration = Math.Max(_reader.TotalTime.TotalSeconds, minimumDuration);
+            // 切速不改变时间轴范围，给尾拍失误留出最高倍率下完整播放笑声的时间。
+            if (effects != null) Duration = Math.Max(Duration, effects.LastLaughEnd(MaxPlaybackRate));
             CreateOutput(StartPosition);
         }
         catch (Exception e)

@@ -159,6 +159,63 @@ public sealed class SoundMixingTests
     }
 
     [Fact]
+    public void MistakeLaughFollowsFinalGradesAndDoesNotReplayOnSeek()
+    {
+        using var bank = new SoundEffects { Volume = 1 };
+        bank.LoadMistakeLaugh(Path.Combine(AppContext.BaseDirectory, "Assets", "Laugh.ogg"));
+        var note = new ChartNote { Kind = NoteKind.Tap };
+        const int startFrame = 4800, laughFrames = 72000;
+        var buffer = new float[(startFrame + laughFrames + 960) * 2];
+        foreach (var grade in Enum.GetValues<AchievementGrade>())
+        {
+            var kind = PlaybackEvent.KindFor(grade);
+            bank.Schedule([new(kind, note, .1) { Grade = grade }]);
+            Mix(bank).Read(buffer, 0, buffer.Length);
+            if (kind == PlaybackEventKind.Perfect)
+                Assert.True(buffer.All(v => v == 0));
+            else
+            {
+                Assert.True(buffer.AsSpan(0, startFrame * 2).IndexOfAnyExcept(0f) < 0);
+                Assert.Contains(buffer[((startFrame + laughFrames - 4800) * 2)..], v => Math.Abs(v) > .01f);
+                Assert.True(buffer.AsSpan((startFrame + laughFrames) * 2).IndexOfAnyExcept(0f) < 0);
+            }
+        }
+
+        bank.Schedule([new(PlaybackEventKind.Miss, note, .1)]);
+        Assert.Equal(3.1, bank.LastLaughEnd(2), 6);
+        Mix(bank, .1, seeking: true).Read(buffer, 0, buffer.Length);
+        Assert.True(buffer.All(v => v == 0));
+        bank.Enabled = false;
+        Mix(bank).Read(buffer, 0, buffer.Length);
+        Assert.True(buffer.All(v => v == 0));
+        bank.Schedule([Tap(0)]);
+        Assert.Equal(0, bank.LastLaughEnd(2));
+    }
+
+    [Theory]
+    [InlineData(.5)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ClusteredMissesShareOneLaughAtAnyPlaybackRate(double rate)
+    {
+        using var bank = new SoundEffects();
+        bank.LoadMistakeLaugh(Path.Combine(AppContext.BaseDirectory, "Assets", "Laugh.ogg"));
+        var miss = new PlaybackEvent(PlaybackEventKind.Miss, new ChartNote(), 0);
+        var reference = new float[72000 * 2];
+        bank.Schedule([miss]);
+        Mix(bank).Read(reference, 0, reference.Length);
+        Assert.Contains(reference, v => Math.Abs(v) > .01f);
+
+        bank.Schedule([miss, miss, miss with { Time = rate }, miss with { Time = 1.5 * rate }]);
+        var actual = new float[reference.Length * 2];
+        var mix = Mix(bank, rate: rate);
+        for (int i = 0; i < actual.Length; i += 1024)
+            mix.Read(actual, i, Math.Min(1024, actual.Length - i));
+        Assert.True(reference.AsSpan().SequenceEqual(actual.AsSpan(0, reference.Length)));
+        Assert.True(reference.AsSpan().SequenceEqual(actual.AsSpan(reference.Length)));
+    }
+
+    [Fact]
     public void LimiterProtectsCombinedMusicAndEffects()
     {
         WithBank(sounds =>

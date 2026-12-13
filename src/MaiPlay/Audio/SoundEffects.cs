@@ -16,6 +16,7 @@ public sealed class SoundEffects : IDisposable
     internal static readonly WaveFormat Format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
     private const float StarGain = .5f;
     private Dictionary<string, SoundClip> _clips = [];
+    private float[]? _mistakeLaugh;
     private WaveOutput? _preview;
     private volatile float _volume = .65f;
     private Cue[] _cues = [];
@@ -62,6 +63,21 @@ public sealed class SoundEffects : IDisposable
         return missing;
     }
 
+    internal void LoadMistakeLaugh(string path)
+    {
+        // 保留原声开头的吸气。淡入淡出按双声道帧计算，避免在波峰截断。
+        var samples = Decode(path, duration: 1.5).Samples;
+        int frames = samples.Length / 2;
+        for (int i = 0; i < frames; i++)
+        {
+            float fade = Math.Min(1f, Math.Min(i / (.012f * Format.SampleRate),
+                (frames - 1 - i) / (.09f * Format.SampleRate)));
+            samples[2 * i] *= fade;
+            samples[2 * i + 1] *= fade;
+        }
+        _mistakeLaugh = samples;
+    }
+
     // Every replay is deterministic. Compile the same judgement events before starting the device.
     public void Schedule(IEnumerable<PlaybackEvent> events)
     {
@@ -85,6 +101,9 @@ public sealed class SoundEffects : IDisposable
             }
             foreach (var (name, gain) in requests)
                 if (_clips.TryGetValue(name, out var clip)) cues.Add(new(group.Key, clip.Samples, Gain: gain));
+            if (_mistakeLaugh != null &&
+                group.Any(e => e.Kind is PlaybackEventKind.Great or PlaybackEventKind.Good or PlaybackEventKind.Miss))
+                cues.Add(new(group.Key, _mistakeLaugh, Gain: .5f, IsLaugh: true));
             if (held.Count > 0 && riser < 0 && _clips.TryGetValue("touch_Hold_riser.wav", out var sound))
             {
                 riser = cues.Count;
@@ -99,7 +118,13 @@ public sealed class SoundEffects : IDisposable
         _cues = cues.ToArray();
     }
 
-    private readonly record struct Cue(double Time, float[] Samples, double? End = null, float Gain = 1f);
+    private readonly record struct Cue(double Time, float[] Samples, double? End = null, float Gain = 1f, bool IsLaugh = false);
+
+    internal double LastLaughEnd(double rate)
+    {
+        var last = _cues.LastOrDefault(c => c.IsLaugh);
+        return last.IsLaugh ? last.Time + rate * last.Samples.Length / (2 * Format.SampleRate) : 0;
+    }
 
     internal ISampleProvider Mix(ISampleProvider music, double origin, double rate, bool seeking)
         => new StereoPeakLimiter(new ReplayMix(music, this, _cues, origin, rate, seeking));
@@ -109,6 +134,7 @@ public sealed class SoundEffects : IDisposable
     {
         private readonly List<(float[] Samples, long Start, long End, float Gain)> _voices = new(16);
         private long _frame;
+        private long _laughEnd;
         private int _next;
         public WaveFormat WaveFormat => Format;
 
@@ -124,6 +150,12 @@ public sealed class SoundEffects : IDisposable
                 if (cue.End == null && (cue.Time < origin || seeking && cue.Time == origin)) continue;
                 long start = Math.Max(0, Frame(cue.Time));
                 long end = start + cue.Samples.Length / 2;
+                if (cue.IsLaugh)
+                {
+                    // 笑声以原速播放，连错时按输出帧去重，变速后也不会叠在一起。
+                    if (start < _laughEnd) continue;
+                    _laughEnd = end;
+                }
                 if (cue.End is double stop && double.IsFinite(stop)) end = Math.Min(end, Frame(stop));
                 if (end > start) _voices.Add((cue.Samples, start, end, cue.Gain));
             }
@@ -201,7 +233,7 @@ public sealed class SoundEffects : IDisposable
         });
     }
 
-    private static SoundClip Decode(string path)
+    private static SoundClip Decode(string path, double? duration = null)
     {
         using var reader = AudioDecoder.Open(path);
         if (reader.TotalTime > TimeSpan.FromMinutes(1)) throw new InvalidDataException("单个音效超过 60 秒。");
@@ -214,6 +246,7 @@ public sealed class SoundEffects : IDisposable
         };
         if (samples.WaveFormat.SampleRate != Format.SampleRate)
             samples = new WdlResamplingSampleProvider(samples, Format.SampleRate);
+        if (duration is double length) samples = samples.Take(TimeSpan.FromSeconds(length));
         var data = new List<float>();
         var buffer = new float[8192];
         int count;
