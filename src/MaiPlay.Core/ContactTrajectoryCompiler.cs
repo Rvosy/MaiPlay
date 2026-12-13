@@ -11,7 +11,7 @@ internal static class ContactTrajectoryCompiler
 {
     internal const double Pulse = .025;
     // 以掌面圆近似整掌接触，默认机台比例下直径约 89.4 mm。
-    private const double PalmRadius = .19;
+    internal const double PalmRadius = .19;
     // 横放手掌用三个等半径圆近似，长约 178.8 mm、宽约 89.4 mm；两手内端相接。
     private const double WifiPalmHalfAxis = .19;
     private const double WifiHandOffset = PalmRadius + WifiPalmHalfAxis;
@@ -125,14 +125,16 @@ internal static class ContactTrajectoryCompiler
         }
         var down = SlidePath.ButtonPosition(note.EndPosition);
         var axis = new ChartPoint(down.Y, -down.X);
-        foreach (var side in new[] { -1, 1 })
-        {
-            ChartPoint At(double radial) => new(down.X * radial + axis.X * side * WifiHandOffset,
-                down.Y * radial + axis.Y * side * WifiHandOffset);
-            // 掌面前缘覆盖中路 B 区和两侧末区，手心沿同一轴移动，横向间距与朝向不变。
-            yield return [new(start, At(-.8), axis), new(end, At(.35), axis),
-                new(end + PlaybackSession.LogicStep, At(.35), axis)];
-        }
+        foreach (var side in new[] { -1, 1 }) yield return WifiPalm(down, axis, side, start, end, .35);
+    }
+
+    internal static PointFrame[] WifiPalm(ChartPoint down, ChartPoint axis, int side, double start, double end, double reach)
+    {
+        ChartPoint At(double radial) => new(down.X * radial + axis.X * side * WifiHandOffset,
+            down.Y * radial + axis.Y * side * WifiHandOffset);
+        // 掌面前缘覆盖中路 B 区和两侧末区，手心沿同一轴移动，横向间距与朝向不变。
+        return [new(start, At(-.8), axis), new(end, At(reach), axis),
+            new(end + PlaybackSession.LogicStep, At(reach), axis)];
     }
 
     private static PlaybackEvent JudgeSlide(Chart chart, ChartNote note, PointFrame[] points, ContactProfile profile)
@@ -218,6 +220,80 @@ internal static class ContactTrajectoryCompiler
         return new[] { -.075, -.025, .025, .075 }.Select((d, i) =>
             new HandContact($"finger{i + 1}", channel, new(d * direction.X, d * direction.Y), .035)
                 { RigidGroup = "fingers" }).ToArray();
+    }
+
+    // 从原判定表中选落点。只允许略过标明可跳的区，最后一区始终保留，候选仍过实际判定器。
+    internal static IEnumerable<HandFrame[]> SkipAreaFrames(ChartNote slide)
+    {
+        var path = slide.SlidePath!;
+        if (path.IsWifi || path.Segments.Count != 1) yield break;
+        var segment = path.Segments[0];
+        var (template, mirror) = SlidePath.GetTemplate(segment);
+        var queue = SlideJudgeTables.Get(template).Queues.Single();
+        if (queue.Length < 2) yield break;
+        foreach (var skipFirst in queue[0].Skippable ? new[] { true, false } : [false])
+        {
+            var points = new List<ContactPoint>();
+            var skipped = false;
+            for (var i = 0; i < queue.Length; i++)
+            {
+                if ((i > 0 || skipFirst) && i + 1 < queue.Length && queue[i].Skippable)
+                {
+                    i++;
+                    skipped = true;
+                }
+                var t = (double)i / (queue.Length - 1);
+                var nominal = path.PointAt(t);
+                var position = queue[i].Areas.Select(area => TouchCentre(
+                    SlideJudgements.Transform(area, segment.Start, mirror).ToString())).MinBy(p => p.DistanceTo(nominal));
+                points.Add(new(slide.SlideStartTime + t * slide.Duration, position));
+            }
+            if (!skipped) continue;
+            points.Add(points[^1] with { Time = slide.EndTime + PlaybackSession.LogicStep });
+            yield return ContactFrames(points.ToArray(), InputChannel.Touch, 0);
+        }
+    }
+
+    // 一次压掌只记一条手位轨迹。内屏用既有掌面，内外分触使用两个实际落指点。
+    internal static IEnumerable<(string Name, InputChannel Channel, HandFrame[] Frames)> SharedStrikes(
+        ChartNote first, ChartNote second)
+    {
+        if (first.Kind != NoteKind.Tap || second.Kind is not (NoteKind.Tap or NoteKind.Touch)) yield break;
+        var a = first.StartPosition;
+        var b = second.Kind == NoteKind.Tap ? second.StartPosition :
+            second.TouchArea is ['A', >= '1' and <= '8'] ? second.TouchArea[1] - '0' : 0;
+        if (b == 0 || Math.Abs(PatternAnalyzer.ButtonStep(a, b)) > 1) yield break;
+        var adjacent = a != b;
+        if (!adjacent && second.Kind == NoteKind.Tap) yield break;
+        HandFrame[] Strike(ChartPoint p, HandContact[] contacts) =>
+            [new(first.Time, p, contacts), new(first.Time + Pulse, p, [])];
+
+        var pa = SlidePath.ButtonPosition(a);
+        var pb = SlidePath.ButtonPosition(b);
+        if (adjacent && second.Kind == NoteKind.Tap)
+        {
+            var palm = ChartPoint.Lerp(pa, pb, .5);
+            var areas = ContactMapper.AreasAt(InputChannel.Touch, palm, PalmRadius);
+            if (areas.Contains("A" + a) && areas.Contains("A" + b))
+                yield return ("inner-chord", InputChannel.Touch, Strike(palm, Contacts(palm, InputChannel.Touch, ContactProfile.Palm)));
+        }
+        // 在相邻键缝两侧各取半个扇区的中心，同时检查投影到键帽后的实际跨度。
+        foreach (var (outer, inner) in second.Kind == NoteKind.Tap ? new[] { (a, b), (b, a) } : [(a, b)])
+        {
+            var radial = SlidePath.ButtonPosition(outer);
+            var angle = Math.Atan2(radial.Y, radial.X);
+            var turn = PatternAnalyzer.ButtonStep(outer, inner) * Math.PI / 16;
+            var button = SlidePath.Polar(angle + turn, CabinetGeometry.ButtonRadius);
+            var sensor = SlidePath.Polar(angle + 3 * turn, 1 - PalmRadius / 2);
+            const double tip = .035;
+            if (CabinetGeometry.ButtonFace(button).DistanceTo(sensor) + 2 * tip > 2 * (PalmRadius + WifiPalmHalfAxis) ||
+                !ContactMapper.AreasAt(InputChannel.Button, button, tip).Contains(outer.ToString()) ||
+                !ContactMapper.AreasAt(InputChannel.Touch, sensor, tip).Contains("A" + inner)) continue;
+            var centre = ChartPoint.Lerp(button, sensor, .5);
+            yield return ("pinch", outer == a ? InputChannel.Button : InputChannel.Touch, Strike(centre,
+                [new("outer", InputChannel.Button, new(button.X - centre.X, button.Y - centre.Y), tip),
+                 new("inner", InputChannel.Touch, new(sensor.X - centre.X, sensor.Y - centre.Y), tip)]));
+        }
     }
 
     private static ChartPoint FingerAxis(ChartPoint position)

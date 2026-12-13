@@ -26,7 +26,7 @@ dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --plan-human "�
 | 打法候选 | [`TechniqueCandidates`](../src/MaiPlay.Core/TechniqueCandidates.cs) | 为当前段提供同手、交互、单手扫键、左右接力、双手并扫等适用候选，并保留自由分手候选 |
 | 轨迹与接触 | [`ContactTrajectoryCompiler`](../src/MaiPlay.Core/ContactTrajectoryCompiler.cs) | 掌面与四指接触、触区中心、Slide 校准和 Wifi 双手轨迹 |
 | 搜索与运动约束 | [`HumanPlanner`](../src/MaiPlay.Core/HumanPlanner.cs)、[`HumanMotionModel`](../src/MaiPlay.Core/HumanMotionModel.cs) | 连接各段动作，检查占手、速度及手部圆碰撞，计算移动、偏侧、投影交叉及时机调整成本 |
-| 既有接触覆盖 | [`DemandCoverageProbe`](../src/MaiPlay.Core/DemandCoverageProbe.cs) | 用单音符真实回放确认已有接触能否直接打到 Tap 或 Touch，为搜索排序提供依据 |
+| 既有接触覆盖 | [`DemandCoverageProbe`](../src/MaiPlay.Core/DemandCoverageProbe.cs) | 用单音符真实回放确认已有接触能否直接打到 Tap、Touch 或 Slide，为搜索排序提供依据 |
 | 整曲核验 | [`HandReplay`](../src/MaiPlay.Core/HandReplay.cs)、[`PlaybackSession`](../src/MaiPlay.Core/PlaybackSession.cs) | 把轨迹转换为真实输入，再确定判定、成绩及失败位置 |
 
 每段候选都从上一段保留下来的搜索状态继续。长按和滑动占用的手会约束后续段落，星头与轨道允许分手；不会在配置边界重置双手。打法偏好按段内动作数量累计，避免长段的自由分手只承担一次很小的偏好成本。配置名称用于产生候选和统计，不直接决定某段必须使用哪一种打法。识别结果目前是互斥分段，不能当作社区配置叫法的完整分类，也不能据此宣称已经归纳每个等级的全部特点。
@@ -91,6 +91,17 @@ Slide 提前结束时，反馈按尾区完成前一采样的实际输入源寻�
 
 所有方案都回放至曲末。未分配需求若被已有接触或 TouchGroup 继承判为 CP，最终不列为缺口；其余缺口和非 CP 位置保留在报告中。`AllCriticalPerfect` 只表示判定完整且全 CP。`IsExecutable` 要求没有缺口、判定数量完整，并有通过速度及手部圆碰撞检查的诊断；它允许存在非 CP。`IsSolved` 同时要求前两项。缺少运动诊断时不宣称可执行，任何一项都不等于经过人体标定或真人验收。
 
+## 前后动作与备选打法
+
+先看同一拍两条轨道要去哪里，再决定是否需要两只手。手数、同步程度和是否沿用星头手都要结合前后动作判断。
+
+- **重叠轨迹**。后出的轨道比前一条结束得晚，且在重叠时间的各个采样点与前轨相距不超过掌面半径时，[共享路径](../src/MaiPlay.Core/HumanPlanner.Alternatives.cs)可以把手留在屏上继续滑。后续轨道仍须通过覆盖探测和整谱判定。只有终点相同的轨道也可以共用一段尾部，须逐条确认实际输入覆盖。
+- **分开的同起双滑**。[双轨规划](../src/MaiPlay.Core/PairedSlides.cs)取两手前一动作的离屏点和速度、同位星头或复打以及下一动作的落点。比较两种分手、直划、让开交点和折返方案。停留越久，上一次动作的方向影响越小。下一拍有双押时，从两侧滑尾到键帽的路程倒推收手时刻。已有双手错峰且要共用尾区或腾手接 Touch 时可保留错峰。即使初解全 CP，也会检查漏掉独立划动的情况。
+- **复打与横扫**。扫键可能先蹭到下一拍已进入早窗的键，遇到这种情况尝试离开键面再落下。同一位置反复击打且向两侧依次出短直轨时，[横扫](../src/MaiPlay.Core/FanSweep.cs)允许一手守外键，另一手沿两个尾区之间的直径划过，避免提前触发复打。
+- **内屏双压、内外同掐和跳区**。常规解仍有错误时，尝试用一掌覆盖相邻两个 A 区，或用同一手的两个实际触点按外键和同位或邻位 A 区。内外同掐检查键面跨度与两个通道的实际命中。单段普通滑轨可按判定表省去部分允许跳过的区域目标，保留尾区，不连续省去两区。连线途中实际扫到的区域照常产生输入。这几类手法按原规则回放，不放宽判定。
+
+[整段替换](../src/MaiPlay.Core/TechniqueVerification.cs)核对手部圆、速度和整谱判定，要求替换目标达到 CP，其他音符保留原判或提升至 CP。多种走法能过关时，优先避免两掌贴近时反序，保留前拍引导，再比较移动和转向代价。惯性只参与排序，3D 模型相交由独立实验测量。
+
 ## 运动模型的范围
 
 [`CabinetGeometry.Approximate43Inch`](../src/MaiPlay.Core/CabinetGeometry.cs) 为现有归一化坐标提供估算的毫米尺度。`ChartPoint` 以判定圈半径为单位；源传感画布和外键近似尚未独立对齐到实物尺寸。该尺度没有经过机台测量，不能把屏幕圆孔、判定圈、传感边界和外键视为同一物理半径。
@@ -111,7 +122,7 @@ Touch、TouchHold 和 Slide 默认使用掌面圆，半径由 `ContactTrajectory
 
 配置识别、实际输入回放和运动约束的回归用例分别位于 [`GameplayDemandTests`](../tests/MaiPlay.Tests/GameplayDemandTests.cs)、[`HumanPlannerTests`](../tests/MaiPlay.Tests/HumanPlannerTests.cs) 和 [`HumanMotionModelTests`](../tests/MaiPlay.Tests/HumanMotionModelTests.cs)。Touch 长按衔接与密集同刻输入另有 [`HumanTouchSchedulingTests`](../tests/MaiPlay.Tests/HumanTouchSchedulingTests.cs) 和 [`HumanTouchCoverageTests`](../tests/MaiPlay.Tests/HumanTouchCoverageTests.cs)。[`HumanSweepPlanningTests`](../tests/MaiPlay.Tests/HumanSweepPlanningTests.cs) 覆盖不同速度、方向和起键的转圈及单扫接双扫；[`HumanRepetitionPlanningTests`](../tests/MaiPlay.Tests/HumanRepetitionPlanningTests.cs) 覆盖快慢纵连和另一手被长按占用的情况。这些用例均通过独立回放核对实际输入。
 
-[`HandCollisionTests`](../tests/MaiPlay.Tests/HandCollisionTests.cs) 覆盖关键帧之间的碰撞、不同步关键帧、离屏与贴边、被后续轨迹替换的尾部、Wifi，以及全 CP 但双手相撞的对向双滑。对向双滑当前允许输出无碰撞但漏解一条 Slide 的结果，不能把这种结果计为已解。[`PlannerComparisonTests`](../tests/MaiPlay.Tests/PlannerComparisonTests.cs) 核验成绩不变时仍报告动作退步，并区分连续划动与接力的中性变化。旧报告未包含这些检查，不能将其中的全 CP 数直接解释为新模型下的已解数。
+[`HandCollisionTests`](../tests/MaiPlay.Tests/HandCollisionTests.cs) 覆盖关键帧之间的碰撞、不同步关键帧、离屏与贴边、被后续轨迹替换的尾部、Wifi，以及两条都要 CP 且双手不能相撞的对向双滑。[双轨测试](../tests/MaiPlay.Tests/PairedSlideTests.cs)、[替代接触测试](../tests/MaiPlay.Tests/AlternativeContactTests.cs)、[横扫测试](../tests/MaiPlay.Tests/FanSweepTests.cs)和[扫键干扰测试](../tests/MaiPlay.Tests/SweepInterferenceTests.cs)分别核对前后衔接、手部输入和真实回放。[`PlannerComparisonTests`](../tests/MaiPlay.Tests/PlannerComparisonTests.cs) 核验成绩不变时仍报告动作退步，并区分连续划动与接力的中性变化。旧报告未包含这些检查，不能将其中的全 CP 数直接解释为新模型下的已解数。
 
 扫尾交接、Slide 提前离区、Touch 与 EX 外键争用输入，分别由 [`SweepRelayTailTests`](../tests/MaiPlay.Tests/SweepRelayTailTests.cs)、[`SlideTailContactFeedbackTests`](../tests/MaiPlay.Tests/SlideTailContactFeedbackTests.cs) 和 [`TouchClickFeedbackTests`](../tests/MaiPlay.Tests/TouchClickFeedbackTests.cs) 覆盖不同方向、起键或采样相位。完整反馈路线的保留由 [`CompleteFeedbackRouteTests`](../tests/MaiPlay.Tests/CompleteFeedbackRouteTests.cs) 核验，不依赖本地曲库。
 

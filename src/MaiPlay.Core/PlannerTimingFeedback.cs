@@ -117,9 +117,10 @@ internal static class PlannerTimingFeedback
         return starts;
     }
 
-    internal static IEnumerable<(PlannedStroke Action, ChartNote Button, double Release)> EarlyButtonContacts(HandPlan plan)
+    internal static IEnumerable<(PlannedStroke Action, ChartNote Button, double Release)> EarlyButtonContacts(HandPlan plan,
+        IEnumerable<PlaybackEvent>? scope = null)
     {
-        foreach (var error in plan.Errors.Where(e => e.Note.Kind is NoteKind.Tap or NoteKind.Hold && e.DifferenceSeconds < 0))
+        foreach (var error in (scope ?? plan.Errors).Where(e => e.Note.Kind is NoteKind.Tap or NoteKind.Hold && e.DifferenceSeconds < 0))
         {
             var tick = Tick(error.Note.Time + error.DifferenceSeconds!.Value);
             var area = "A" + error.Note.StartPosition;
