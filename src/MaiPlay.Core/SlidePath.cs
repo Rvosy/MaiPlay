@@ -178,7 +178,7 @@ public sealed class SlidePath
     }
 
     private static void Invalid(string message) => throw new ChartParseException(message);
-    private static ChartPoint Polar(double angle, double radius) => new(Math.Cos(angle) * radius, Math.Sin(angle) * radius);
+    internal static ChartPoint Polar(double angle, double radius) => new(Math.Cos(angle) * radius, Math.Sin(angle) * radius);
 
     private static (int Index, double Fraction) SampleAt(double progress, int count)
     {

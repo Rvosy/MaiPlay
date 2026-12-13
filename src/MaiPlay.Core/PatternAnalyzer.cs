@@ -1,6 +1,6 @@
 namespace MaiPlay.Core;
 
-public enum PatternKind { SingleTap, Chord, ChordStream, Jack, Trill, Anchor, Stair, Rotation, Stream, HoldLock, SimpleSlide, Wifi, Touch, HoldSweep }
+public enum PatternKind { SingleTap, Chord, ChordStream, Jack, Trill, Anchor, Stair, Rotation, Stream, HoldLock, SimpleSlide, Wifi, Touch, HoldSweep, ChordSweep }
 
 public sealed record PatternSegment(PatternKind Kind, IReadOnlyList<GameplayDemand> Demands, int Direction = 0, int SecondDirection = 0)
 {
@@ -22,7 +22,7 @@ public static class PatternAnalyzer
         var segments = new List<PatternSegment>();
         for (var index = 0; index < ordered.Length;)
         {
-            if (IdentifyHoldSweep(ordered, index, time) is { } holdSweep)
+            if (IdentifySingleSweep(ordered, index, time) is { } holdSweep)
             {
                 segments.Add(holdSweep);
                 index += holdSweep.Demands.Count;
@@ -59,29 +59,30 @@ public static class PatternAnalyzer
                 index = end;
                 continue;
             }
-            if (ordered[index].Note.Kind != NoteKind.Tap)
+            if (!IsStrike(ordered[index]))
             {
                 segments.Add(Single(ordered[index++]));
                 continue;
             }
-            while (end < ordered.Length && ordered[end].Note.Kind == NoteKind.Tap &&
+            while (end < ordered.Length && IsStrike(ordered[end]) &&
                    time(ordered[end]) - time(ordered[end - 1]) <= MaximumSequenceGap + Epsilon &&
                    time(ordered[end]) > time(ordered[end - 1]) + Epsilon &&
                    (end == ordered.Length - 1 || time(ordered[end + 1]) > time(ordered[end]) + Epsilon) &&
-                   IdentifyHoldSweep(ordered, end, time) is null) end++;
+                   IdentifySingleSweep(ordered, end, time) is null) end++;
             SplitTapRun(ordered[index..end], segments, time);
             index = end;
         }
         return segments;
     }
 
-    private static PatternSegment? IdentifyHoldSweep(GameplayDemand[] demands, int start, Func<GameplayDemand, double> time)
+    private static PatternSegment? IdentifySingleSweep(GameplayDemand[] demands, int start, Func<GameplayDemand, double> time)
     {
-        if (demands[start].Note.Kind != NoteKind.Tap) return null;
+        if (!IsStrike(demands[start])) return null;
         var paired = IsPair(demands, start, time);
         var next = start + (paired ? 2 : 1);
         if (!paired && next < demands.Length && time(demands[next]) <= time(demands[start]) + Epsilon) return null;
         PatternSegment? best = null;
+        PatternSegment? chordSweep = null;
         var bestDistance = int.MaxValue;
         for (var seed = start; seed < start + (paired ? 2 : 1); seed++)
         {
@@ -90,9 +91,27 @@ public static class PatternAnalyzer
             var previous = demands[seed];
             var direction = 0;
             var distance = 0;
+            var adjacent = paired;
             for (var index = next; index < demands.Length; index++)
             {
                 var current = demands[index];
+                // 单列连扫在一对长押上收尾。先沿扫动方向选择较近的终点，另一手同时压住余键。
+                if (direction != 0 && IsPair(demands, index, time, allowHolds: true) &&
+                    IsSustained(current) && IsSustained(demands[index + 1]))
+                {
+                    for (var lane = 0; lane < 2; lane++)
+                    {
+                        var hold = demands[index + lane];
+                        var delta = ButtonStep(previous.Note.StartPosition, hold.Note.StartPosition);
+                        var gap = time(hold) - time(previous);
+                        if (Math.Sign(delta) != direction || Math.Abs(delta) is not (1 or 2) ||
+                            gap <= Epsilon || gap > HumanMotionModel.FastSweepIntervalSeconds * Math.Abs(delta) + Epsilon ||
+                            distance + Math.Abs(delta) >= bestDistance) continue;
+                        best = new(PatternKind.HoldSweep, [.. sequence, hold, demands[index + 1 - lane]], direction);
+                        bestDistance = distance + Math.Abs(delta);
+                    }
+                    break;
+                }
                 if (current.Note.Kind is not (NoteKind.Tap or NoteKind.Hold) ||
                     (index + 1 < demands.Length && time(demands[index + 1]) <= time(current) + Epsilon)) break;
                 var step = ButtonStep(previous.Note.StartPosition, current.Note.StartPosition);
@@ -102,7 +121,7 @@ public static class PatternAnalyzer
                 direction = Math.Sign(step);
                 distance += Math.Abs(step);
                 sequence.Add(current);
-                if (current.Note.Kind == NoteKind.Hold)
+                if (IsSustained(current))
                 {
                     if (sequence.Count >= (paired ? 4 : 3) && distance < bestDistance)
                     {
@@ -111,15 +130,19 @@ public static class PatternAnalyzer
                     }
                     break;
                 }
+                adjacent &= Math.Abs(step) == 1 && interval <= HumanMotionModel.FastSweepIntervalSeconds + Epsilon;
                 previous = current;
             }
+            // 三颗及以上短键能自己组成阶梯。仅当双押后的两颗短键不足以独立成段时，借用首拍起扫。
+            if (adjacent && sequence.Count == 4 && IsStrike(sequence[^1]))
+                chordSweep = new(PatternKind.ChordSweep, sequence.ToArray(), direction);
         }
-        return best;
+        return best ?? chordSweep;
     }
 
     private static PatternSegment? IdentifyChordStream(GameplayDemand[] demands, int start, Func<GameplayDemand, double> time)
     {
-        if (!IsPair(demands, start, time) && demands[start].Note.Kind == NoteKind.Tap &&
+        if (!IsPair(demands, start, time) && IsStrike(demands[start]) &&
             IsPair(demands, start + 1, time))
         {
             var following = IdentifyChordStream(demands, start + 1, time);
@@ -153,7 +176,7 @@ public static class PatternAnalyzer
                 if (!CanFollow(previous, next, directions, time)) break;
                 sequence.AddRange(next);
                 previous = next;
-                if (next.Any(d => d.Note.Kind == NoteKind.Hold)) break;
+                if (next.Any(IsSustained)) break;
             }
             if (sequence.Count >= 6 && (best is null || sequence.Count > best.Demands.Count))
                 best = new(PatternKind.ChordStream, sequence.ToArray(), directions[0], directions[1]);
@@ -161,9 +184,16 @@ public static class PatternAnalyzer
         return best;
     }
 
+    private static bool IsSustained(GameplayDemand demand) =>
+        demand.Note.Kind == NoteKind.Hold && demand.Note.Duration > 0;
+
+    // 零长 Hold 仍由原判定器结算，分段时它没有持续占手，可以继续原来的扫线。
+    private static bool IsStrike(GameplayDemand demand) => demand.Note.Kind == NoteKind.Tap ||
+        demand.Note.Kind == NoteKind.Hold && !IsSustained(demand);
+
     private static bool IsPair(GameplayDemand[] demands, int start, Func<GameplayDemand, double> time, bool allowHolds = false) => start + 1 < demands.Length &&
-        (demands[start].Note.Kind == NoteKind.Tap || allowHolds && demands[start].Note.Kind == NoteKind.Hold) &&
-        (demands[start + 1].Note.Kind == NoteKind.Tap || allowHolds && demands[start + 1].Note.Kind == NoteKind.Hold) &&
+        (IsStrike(demands[start]) || allowHolds && IsSustained(demands[start])) &&
+        (IsStrike(demands[start + 1]) || allowHolds && IsSustained(demands[start + 1])) &&
         demands[start].Note.StartPosition != demands[start + 1].Note.StartPosition &&
         Math.Abs(time(demands[start]) - time(demands[start + 1])) < Epsilon &&
         (start == 0 || time(demands[start]) > time(demands[start - 1]) + Epsilon) &&

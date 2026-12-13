@@ -28,6 +28,9 @@ public sealed partial class MainWindow : Window
     private HandPlan? _generatedPlan;
     private CancellationTokenSource? _planning;
     private bool _closed;
+    private bool _preview;
+    private readonly string? _windowTitle;
+    private (InputLog Input, string Name)? _previewSource;
     private readonly HashSet<Key> _heldFrameKeys = [];
     private WindowState _windowStateBeforeFullscreen;
     private bool _ready, _loading, _audioReady, _wasPlaying;
@@ -36,6 +39,7 @@ public sealed partial class MainWindow : Window
     {
         _audio = new AudioPlayer(_sounds);
         InitializeComponent();
+        _windowTitle = Title;
         MainPage.AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
             e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -77,10 +81,21 @@ public sealed partial class MainWindow : Window
         LoadDefaultAssets(startupWarnings);
         string? songArgument = null;
         int? difficultyArgument = null;
-        var inputPath = _settings.InputLogPath;
+        double? previewAt = null;
+        string? previewName = null;
+        string? inputPath = null;
         for (var i = 0; i < arguments.Length; i++)
         {
             if (arguments[i] == "--input" && i + 1 < arguments.Length) inputPath = arguments[++i];
+            else if (arguments[i] == "--preview-name" && i + 1 < arguments.Length) previewName = arguments[++i];
+            else if (arguments[i] == "--preview-at")
+            {
+                _preview = true;
+                if (i + 1 < arguments.Length && double.TryParse(arguments[++i], System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out var seconds) && double.IsFinite(seconds))
+                    previewAt = seconds;
+                else startupWarnings.Add("--preview-at 需要以秒为单位的播放位置。");
+            }
             else if (arguments[i] == "--difficulty" && i + 1 < arguments.Length)
             {
                 if (int.TryParse(arguments[++i], out var difficulty) && difficulty is >= 1 and <= 7) difficultyArgument = difficulty;
@@ -88,15 +103,42 @@ public sealed partial class MainWindow : Window
             }
             else if (!arguments[i].StartsWith('-') && songArgument is null) songArgument = arguments[i];
         }
+        if (!_preview) inputPath ??= _settings.InputLogPath;
         if (inputPath is not null)
         {
-            try { _inputLog = InputLog.Load(inputPath); _settings.InputLogPath = inputPath; }
+            try
+            {
+                var input = InputLog.Load(inputPath);
+                if (_preview && input.HandReplay is null) throw new InvalidDataException("验收日志没有手部轨迹。");
+                _inputLog = input;
+                _settings.InputLogPath = inputPath;
+            }
             catch (Exception e) { startupWarnings.Add($"输入日志无法读取：{e.Message}"); }
         }
+        // 缺少指定的 A/B 轨迹时停止预览，否则正常的自动求解会把两边都变成新手顺。
+        var path = _preview ? songArgument : songArgument ?? _settings.LastSong;
+        var exists = File.Exists(path) || Directory.Exists(path);
+        if (_preview && (previewAt is null || _inputLog is null || !exists))
+        {
+            if (inputPath is null) startupWarnings.Add("验收预览需要 --input 指定手顺日志。");
+            if (!exists) startupWarnings.Add($"验收谱面不存在：{songArgument}");
+            ShowError(string.Join("\n", startupWarnings));
+            UpdateTransport();
+            return;
+        }
         RefreshInputHint();
-        var path = songArgument ?? _settings.LastSong;
-        if (path != null && (File.Exists(path) || Directory.Exists(path))) await LoadSongAsync(path, difficultyArgument);
+        if (exists) await LoadSongAsync(path!, difficultyArgument);
         else await LoadSongAsync(Path.Combine(AppContext.BaseDirectory, "samples", "HandReplay", "maidata.txt"));
+        if (previewAt is { } time && _session is not null)
+        {
+            if (_inputLog?.HandReplay is not null)
+            {
+                _previewSource = (_inputLog, previewName ?? "输入回放");
+                Title = $"{_windowTitle} · {_previewSource.Value.Name}";
+            }
+            Seek(time);
+            Progress.FocusPreview();
+        }
         if (startupWarnings.Count > 0) ShowError(string.Join("\n", startupWarnings));
     }
 
@@ -141,6 +183,20 @@ public sealed partial class MainWindow : Window
     private void ConfigureChart()
     {
         if (DifficultyPicker.SelectedItem is not DifficultyChoice choice) return;
+        if (_previewSource is { } preview)
+        {
+            // 预览手顺只匹配启动时的谱面。换谱后重新求解，切换播放模式则保留对照。
+            if (choice.Chart != _session?.Chart && ReferenceEquals(_inputLog, preview.Input))
+            {
+                _inputLog = null;
+                _settings.InputLogPath = null;
+            }
+            if (!ReferenceEquals(_inputLog, preview.Input))
+            {
+                _previewSource = null;
+                Title = _windowTitle;
+            }
+        }
         CancelPlanning();
         if (_generatedPlan?.Chart != choice.Chart) _generatedPlan = null;
         Pause();
@@ -180,7 +236,8 @@ public sealed partial class MainWindow : Window
         PlanIssuePicker.SelectedIndex = -1;
         PlanIssuePicker.IsVisible = issues.Length > 0;
         PlanIssuePicker.PlaceholderText = $"问题音符  ·  {issues.Length}";
-        Progress.SetStrokes(_session.Mode == PlayMode.Algorithm ? _generatedPlan?.Strokes : null);
+        if (_session.Mode == PlayMode.Algorithm) Progress.SetStrokes(_generatedPlan?.Strokes, _inputLog?.HandReplay);
+        else Progress.SetStrokes(null);
         Progress.SetIssues(issues.Select(i => i.Time).ToArray());
         RefreshInputHint();
         UpdateTransport();
@@ -414,7 +471,7 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(PlayButton, action);
         ToolTip.SetTip(PlayButton, $"{action} · 空格");
         ModeLabel.Text = _loading ? "读取中" : _planning != null ? "求解中"
-            : ModePicker.SelectedIndex == 0 ? "Auto Play" : _inputLog == null ? "算法游玩" : "输入回放";
+            : ModePicker.SelectedIndex == 0 ? "Auto Play" : _inputLog == null ? "算法游玩" : _previewSource?.Name ?? "输入回放";
     }
 
     private void Fullscreen_Click(object? sender, RoutedEventArgs e)
@@ -780,6 +837,8 @@ public sealed partial class MainWindow : Window
 
     private void SaveSettings()
     {
+        // 同时打开多个对照窗口时，预览参数不能覆盖日常配置。
+        if (_preview) return;
         try { _settings.Save(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         { ShowError($"设置无法保存：{e.Message}"); }

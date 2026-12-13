@@ -8,7 +8,11 @@ public sealed record TechniqueCandidate(string Name, IReadOnlyList<HandSide?> Ha
 public static class TechniqueCandidates
 {
     public static IReadOnlyList<TechniqueCandidate> For(PatternSegment segment,
-        double preferredStrikeInterval = HumanMotionModel.DefaultPreferredStrikeIntervalSeconds, bool refineSweepTiming = false)
+        double preferredStrikeInterval = HumanMotionModel.DefaultPreferredStrikeIntervalSeconds, bool refineSweepTiming = false) =>
+        Create(segment, preferredStrikeInterval, TechniquePhrase.IsFastSweep(segment), refineSweepTiming);
+
+    internal static IReadOnlyList<TechniqueCandidate> Create(PatternSegment segment,
+        double preferredStrikeInterval, bool fastSweep, bool refineSweepTiming)
     {
         var count = segment.Demands.Count;
         var candidates = new List<TechniqueCandidate>();
@@ -33,13 +37,17 @@ public static class TechniqueCandidates
                     candidates.Add(new(direction < 0 ? "continue-sweep-backward" : "continue-sweep-forward",
                         [null], direction, RequiresSweepContinuation: true));
                 break;
+            case PatternKind.ChordSweep:
             case PatternKind.HoldSweep:
+                var sweepName = segment.Kind == PatternKind.HoldSweep ? "hold-sweep" : "chord-sweep";
                 var beginsWithChord = Math.Abs(segment.Demands[1].Start - segment.Demands[0].Start) < 1e-8;
+                var endsWithChord = Math.Abs(segment.Demands[^1].Start - segment.Demands[^2].Start) < 1e-8;
+                bool Partner(int i) => beginsWithChord && i == 1 || endsWithChord && i == count - 1;
                 Alternating(.1);
                 foreach (var hand in new[] { HandSide.Left, HandSide.Right })
-                    candidates.Add(new($"hold-sweep-{hand.ToString().ToLowerInvariant()}",
-                        Enumerable.Range(0, count).Select(i => (HandSide?)(beginsWithChord && i == 1 ? Other(hand) : hand)).ToArray(),
-                        SweepDirections: Enumerable.Range(0, count).Select(i => beginsWithChord && i == 1 ? 0 : segment.Direction).ToArray()));
+                    candidates.Add(new($"{sweepName}-{hand.ToString().ToLowerInvariant()}",
+                        Enumerable.Range(0, count).Select(i => (HandSide?)(Partner(i) ? Other(hand) : hand)).ToArray(),
+                        SweepDirections: Enumerable.Range(0, count).Select(i => Partner(i) ? 0 : segment.Direction).ToArray()));
                 break;
             case PatternKind.ChordStream:
                 var prefix = Math.Abs(segment.Demands[0].Start - segment.Demands[1].Start) < 1e-8 ? 0 : 1;
@@ -60,6 +68,14 @@ public static class TechniqueCandidates
                             Enumerable.Range(0, count).Select(i => (HandSide?)(Lane(i) == 0 ? first : Other(first))).ToArray(),
                             SweepDirections: Enumerable.Range(0, count).Select(i => Lane(i) == 0 ? segment.Direction : segment.SecondDirection).ToArray()));
                     }
+                // 前一颗单键也可以独立点按，随后两列扫动仍然各自连贯。
+                if (prefix != 0)
+                    foreach (var first in new[] { HandSide.Left, HandSide.Right })
+                        candidates.Add(new("strike-then-paired-sweep",
+                            Enumerable.Range(0, count).Select(i => i == 0 ? (HandSide?)null :
+                                i % 2 == 1 ? first : Other(first)).ToArray(),
+                            SweepDirections: Enumerable.Range(0, count).Select(i => i == 0 ? 0 :
+                                i % 2 == 1 ? segment.Direction : segment.SecondDirection).ToArray()));
                 break;
             case PatternKind.Chord when count == 2:
                 Alternating();
@@ -98,9 +114,6 @@ public static class TechniqueCandidates
                 break;
             case PatternKind.Stair:
             case PatternKind.Rotation:
-                var fastSweep = segment.Demands.Zip(segment.Demands.Skip(1), (a, b) =>
-                    (b.Start - a.Start) / Math.Abs(PatternAnalyzer.ButtonStep(a.Note.StartPosition, b.Note.StartPosition)))
-                    .All(interval => interval <= HumanMotionModel.FastSweepIntervalSeconds + 1e-8);
                 Alternating(.1);
                 SameHand("strike", .2);
                 SameHand("sweep", fastSweep ? 0 : .15, segment.Direction);

@@ -18,6 +18,9 @@ internal static class CabinetModel
     private static readonly Pen Seam = new(Side, .018);
     private static readonly Pen Grille = new(Base, .025);
     private static readonly Pen Trim = new(Bevel, .13);
+    // 传感器坐标与机柜造型使用不同的外键半径。发光键帽中心供落指和绘制共用。
+    internal const double ButtonRadius = CabinetGeometry.ButtonFaceRadius;
+    internal static readonly Rect ButtonFace = new(-.224, -ButtonRadius - .337 / 2, .448, .337);
     private const double DisplayRadius = 1.04, RimWidth = .058;
     public const double ScreenRadius = DisplayRadius - RimWidth / 2;
     private static readonly Pen Rim = new(Side, RimWidth);
@@ -169,7 +172,7 @@ internal static class CabinetModel
                 using var key = dc.PushTransform(Matrix.CreateRotation((i + .5) * Math.PI / 4) * Matrix.CreateTranslation(x, 0));
                 var pressed = x == 0 && session.Inputs.IsButtonOn(i + 1);
                 dc.DrawRectangle(Bevel, Seam, new(-.258, -1.511, .516, .408), .05, .05);
-                dc.DrawRectangle(pressed ? Yellow : Cyan, null, new(-.224, -1.485, .448, .337), .035, .035);
+                dc.DrawRectangle(pressed ? Yellow : Cyan, null, ButtonFace, .035, .035);
                 dc.FillRectangle(Brushes.White, new(-.18, -1.46, .36, .018));
                 dc.DrawEllipse(Side, null, new(.39, -1.22), .029, .029);
             }

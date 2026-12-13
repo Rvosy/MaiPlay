@@ -10,15 +10,18 @@ public sealed record HumanPlannerOptions
 }
 
 /// <summary>在同一次搜索中组合各段打法，最终成绩由完整输入回放决定。</summary>
-public static class HumanPlanner
+public static partial class HumanPlanner
 {
     private const double Epsilon = 1e-8;
     private sealed record Action(int DemandId, ChartNote Note, HandSide Hand, InputChannel Channel,
-        HandFrame[] Contact, ChartPoint ApproachPosition, double ApproachTime, bool Continues,
+        HandFrame[] Contact, ChartPoint ApproachPosition, double ApproachTime, int? SweepFromNoteId,
         double Start, double End, string Technique, int Pattern, int Direction, int Branch, ContactProfile Profile)
     {
+        public bool Continues => SweepFromNoteId.HasValue;
         public bool ContinuesSlide { get; init; }
         public bool FullSlide { get; init; }
+        public bool GuidedStrike { get; init; }
+        public ContactPoint[]? FullPath { get; init; }
         private HandFrame[]? _frames;
         public ChartPoint Last => Contact[^1].Position;
         // 剪枝只需要时位与成本；后续衔接或实际回放用到时才展开轨迹。
@@ -44,8 +47,8 @@ public static class HumanPlanner
                 var sweep = RotationAngle(ApproachPosition, Contact[0].Position, Direction);
                 for (var i = 0; i < count; i++)
                 {
-                    var point = Ring(angle + Direction * sweep * i / count);
-                    frames[i] = new(ApproachTime + (Start - ApproachTime) * i / count, point, Fingers(point, InputChannel.Button));
+                    var point = SlidePath.Polar(angle + Direction * sweep * i / count, SweepRadius(Channel));
+                    frames[i] = new(ApproachTime + (Start - ApproachTime) * i / count, point, Fingers(point, Channel));
                 }
             }
             else frames[0] = new(ApproachTime, ApproachPosition, []);
@@ -59,21 +62,29 @@ public static class HumanPlanner
         public CoveredDemand? Covered { get; init; }
     }
     private sealed record Motion(HandFrame[] Frames, double Cost, bool Feasible, HandFrame[]? EntryFrames = null,
-        ContactProfile Profile = ContactProfile.Fingertips, bool FullSlide = false);
+        ContactProfile Profile = ContactProfile.Fingertips, bool FullSlide = false, double? ReleaseBy = null, string? Technique = null,
+        ContactPoint[]? FullPath = null);
     private readonly record struct ActionKey(int? DemandId, double? Start, double? End, int? Direction,
         int? Pattern, int? Branch, double? ApproachTime, ChartPoint? ApproachPosition, ContactProfile? Profile,
-        bool FullSlide, bool ContinuesSlide, HandFrame[]? Contact);
+        bool FullSlide, bool ContinuesSlide, bool GuidedStrike, HandFrame[]? Contact);
     private sealed record PreparedSearch(Dictionary<int, Motion[]> Motions, IReadOnlyList<PatternSegment> Patterns,
-        HashSet<double> DoubleTimes)
+        HumanMotionModel Model, IReadOnlyDictionary<int, HandContinuity> Continuity)
     {
+        public IReadOnlySet<int>? CompactChords { get; init; }
+        public IReadOnlySet<int>? TimedStrikes { get; init; }
+        public TechniquePhrase[] Phrases { get; } = Patterns.Select(p => new TechniquePhrase(p, Model, Continuity)).ToArray();
         public Dictionary<(int Id, int Direction), Motion> SweepMotions { get; } = new();
+        public Dictionary<int, double[]> ButtonTimes { get; } = Patterns.SelectMany(p => p.Demands)
+            .Where(d => d.Channel == InputChannel.Button).GroupBy(d => d.Note.StartPosition)
+            .ToDictionary(g => g.Key, g => g.Select(d => d.Start).Order().ToArray());
+        public Dictionary<(HandFrame[] From, HandFrame[] To), bool> SweepInterference { get; } = new();
         public Dictionary<(int Id, int Direction), HandFrame[]> LiftedSweepEntries { get; } = new();
         public Dictionary<(HandFrame[] Frames, double Shift), HandFrame[]> ShiftedContacts { get; } = new();
         public Dictionary<int, Motion> FullSlides { get; init; } = new();
         public Dictionary<int, int> PreviousSlide { get; init; } = new();
         public Dictionary<int, ChartNote> ChainTails { get; init; } = new();
         public Dictionary<int, GameplayDemand[][]> TailInputs { get; init; } = new();
-        public Dictionary<int, Motion[]> AvoidanceSlides { get; init; } = new();
+        public Dictionary<int, Motion[]> ExtraMotions { get; init; } = new();
     }
 
     public static HandPlan Plan(Chart chart, CancellationToken cancellationToken = default) =>
@@ -86,6 +97,20 @@ public static class HumanPlanner
             throw new ArgumentOutOfRangeException(nameof(options), "搜索宽度和核验候选数必须为正数。");
         ArgumentNullException.ThrowIfNull(options.MotionModel);
         cancellationToken.ThrowIfCancellationRequested();
+        var plan = Search(chart, options, cancellationToken);
+        plan = FanSweep.Improve(plan, options.MotionModel, cancellationToken);
+        plan = AnchoredTouch.Improve(plan, options.MotionModel, cancellationToken);
+        plan = WifiExit.Improve(plan, options.MotionModel, cancellationToken);
+        plan = PairedSlides.Improve(plan, options.MotionModel, cancellationToken);
+        plan = SlideExchange.Improve(plan, options.MotionModel, cancellationToken);
+        plan = SlidePickup.Improve(plan, options.MotionModel, cancellationToken);
+        plan = SlideFinish.Improve(plan, options.MotionModel, cancellationToken);
+        plan = SlowSlide.Improve(plan, options.MotionModel, cancellationToken);
+        return HandPreparation.Improve(plan, options.MotionModel, cancellationToken);
+    }
+
+    private static HandPlan Search(Chart chart, HumanPlannerOptions options, CancellationToken cancellationToken)
+    {
         var demands = GameplayDemandCompiler.Compile(chart, cancellationToken);
         var connections = SlideConnections.Analyze(chart);
         var previousSlides = connections.ToDictionary(c => c.NextId, c => c.PreviousId);
@@ -100,8 +125,8 @@ public static class HumanPlanner
         var tailInputs = chainTails.Values.DistinctBy(n => n.Id).ToDictionary(n => n.Id, n => demands
             .Where(d => d.Note.Kind != NoteKind.Slide && d.Start >= n.EndTime - Epsilon)
             .GroupBy(d => Math.Round(d.Start, 7)).Take(2).Select(g => g.ToArray()).ToArray());
-        var doubleTimes = chart.Notes.Where(n => n.Kind != NoteKind.Slide).GroupBy(n => n.Time)
-            .Where(g => g.Count() == 2).Select(g => g.Key).ToHashSet();
+        var continuity = HandContinuity.Compile(demands);
+        var sharedPaths = SharedPaths(chart, chainIds, options.MotionModel, cancellationToken);
         var avoidanceNotes = new HashSet<int>();
         PreparedSearch PrepareContacts(IReadOnlySet<int> small)
         {
@@ -112,7 +137,8 @@ public static class HumanPlanner
                     cancellationToken, small, chainIds).ToDictionary(m => m.Note.Id,
                     m => Prepare(ContactFrames(m.Points, m.Channel, 0, m.Profile), options.MotionModel)
                         with { Profile = m.Profile, FullSlide = true });
-            var avoidanceSlides = new Dictionary<int, Motion[]>();
+            var extraMotions = new Dictionary<int, Motion[]>(sharedPaths);
+            AddHoldClusters(chart, options.MotionModel, extraMotions);
             foreach (var id in avoidanceNotes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -123,17 +149,21 @@ public static class HumanPlanner
                 foreach (var bend in new ChartPoint[] { new(.2, 0), new(-.2, 0), new(0, .2), new(0, -.2) })
                     if (CreateBentSlideMotion(chart, notesById[id], profile, bend, .8) is { } bent)
                         alternatives.Add(PrepareMotion(bent, options.MotionModel));
-                if (alternatives.Count != 0) avoidanceSlides[id] = alternatives.ToArray();
+                if (alternatives.Count != 0)
+                    extraMotions[id] = [.. sharedPaths.GetValueOrDefault(id, []), .. alternatives];
             }
             return new(motions, PatternAnalyzer.Analyze(demands, d => d.Note.SlidePath is { IsWifi: true }
-                ? Math.Max(d.Start, motions[d.Id][0].Frames[0].Time) : motions[d.Id][0].Frames[0].Time), doubleTimes)
+                ? Math.Max(d.Start, motions[d.Id][0].Frames[0].Time) : motions[d.Id][0].Frames[0].Time), options.MotionModel, continuity)
             {
                 FullSlides = fullSlides, PreviousSlide = previousSlides, ChainTails = chainTails, TailInputs = tailInputs,
-                AvoidanceSlides = avoidanceSlides
+                ExtraMotions = extraMotions
             };
         }
         var prepared = PrepareContacts(new HashSet<int>());
         var initial = PlanPass(chart, options, prepared, null, cancellationToken);
+        // 优先保留已有的外键分工。试算整段的入场、滑动和离场，失败仍可走普通恢复。
+        var timed = PlanGuidedPassages(chart, demands, options, prepared, initial, cancellationToken);
+        if (timed is { IsSolved: true }) return timed;
         var diagnosed = Recover(chart, options, prepared, initial, PrepareContacts, true, cancellationToken);
         if (diagnosed.IsSolved) return diagnosed;
 
@@ -146,16 +176,25 @@ public static class HumanPlanner
             diagnosed.Diagnostics!.Movement.SatisfiesMotionConstraints != basis.Diagnostics!.Movement.SatisfiesMotionConstraints
                 ? diagnosed : diagnosed.Errors.Any(e => !previousErrors.TryGetValue(e.Note.Id, out var previous) ||
                     IsMiss(e) && !IsMiss(previous)) ? basis : diagnosed;
+        if (timed is not null && Better(timed, best))
+        {
+            var existing = best.Errors.ToDictionary(e => e.Note.Id);
+            if (timed.Errors.All(e => existing.TryGetValue(e.Note.Id, out var old) && (!IsMiss(e) || IsMiss(old))))
+                best = timed;
+        }
         if (best.IsSolved) return best;
         var trouble = best.Errors.Select(e => e.Note.Kind == NoteKind.Slide ? e.Note.SlideStartTime : e.Note.Time)
             .Concat(best.Gaps.Select(g => g.Time)).ToArray();
         avoidanceNotes.UnionWith(chart.Notes.Where(n => n.Kind == NoteKind.Slide && n.SlidePath is { IsWifi: false } &&
             trouble.Any(t => t >= n.SlideStartTime - .3 && t <= n.EndTime + .3)).Select(n => n.Id));
-        if (avoidanceNotes.Count == 0) return best;
-        var avoiding = PrepareContacts(new HashSet<int>());
-        var alternate = PlanPass(chart, options, avoiding, null, cancellationToken);
-        alternate = Recover(chart, options, avoiding, alternate, PrepareContacts, true, cancellationToken);
-        return Better(alternate, best) ? alternate : best;
+        if (avoidanceNotes.Count > 0)
+        {
+            var avoiding = PrepareContacts(new HashSet<int>());
+            var alternate = PlanPass(chart, options, avoiding, null, cancellationToken);
+            alternate = Recover(chart, options, avoiding, alternate, PrepareContacts, true, cancellationToken);
+            if (Better(alternate, best)) best = alternate;
+        }
+        return best.IsSolved ? best : TrySharedContacts(chart, options, prepared, best, cancellationToken);
     }
 
     private static HandPlan Recover(Chart chart, HumanPlannerOptions options, PreparedSearch initialPrepared,
@@ -249,17 +288,27 @@ public static class HumanPlanner
         IReadOnlySet<int>? strikeOnly = null, bool refineSweepTiming = false, bool includeRecoveryTechniques = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var doubleTimes = prepared.DoubleTimes;
         var model = options.MotionModel;
         var coverageProbe = new DemandCoverageProbe(chart);
         var coverageCache = new Dictionary<(ActionKey, ActionKey), (IReadOnlyList<InputEvent> Inputs, Dictionary<int, bool> Results)>();
         State SkipDemand(State state, GameplayDemand demand, int actions, bool checkCoverage = true)
         {
+            if (demand.Note.Kind == NoteKind.TouchHold)
+            {
+                var anchor = HoldingTogether(state.Left, demand.Note) ? state.Left :
+                    HoldingTogether(state.Right, demand.Note) ? state.Right : null;
+                if (anchor != null) return Skip(state, demand, 0) with { Covered = new(demand.Id, [anchor.DemandId]) };
+            }
             if (!checkCoverage || demand.Note.Kind is not (NoteKind.Tap or NoteKind.Touch or NoteKind.Slide)) return Skip(state, demand, actions);
             Action? Relevant(Action? action) => action is { Channel: InputChannel.Touch } &&
                 action.Start <= demand.End + .3 && action.End >= demand.Start - .3 ? action : null;
             var left = Relevant(state.Left);
             var right = Relevant(state.Right);
+            // 同拍 Tap 会先消费同区的触摸边沿，不能再拿同一边沿完成 Touch。
+            if (demand.Note.Kind == NoteKind.Tap &&
+                (Competes(left) || Competes(right))) return Skip(state, demand, actions);
+            bool Competes(Action? active) => active?.Note is { Kind: NoteKind.Touch } touch &&
+                Math.Abs(touch.Time - demand.Start) < Epsilon && touch.TouchArea == "A" + demand.Target;
             if (left is null && right is null) return Skip(state, demand, actions);
             var key = (Key(left), Key(right));
             if (!coverageCache.TryGetValue(key, out var coverage))
@@ -283,6 +332,14 @@ public static class HumanPlanner
                 Covered = new(demand.Id, new[] { left?.DemandId, right?.DemandId }.OfType<int>().ToArray())
             } : Skip(state, demand, actions);
         }
+        // 晚出发、同终点同拍收尾的短轨可能正好落在已划长轨上。即使另一手空闲也比较共划，
+        // 由实际传感器输入核验，保留独立划法。同起的交叉双轨不属于这种情况。
+        static bool SharesTail(Action? active, ChartNote slide) =>
+            active?.Note is { SlidePath.IsWifi: false } previous && slide.SlidePath is { IsWifi: false } &&
+            (previous.SlideStartTime < slide.SlideStartTime - Epsilon && previous.EndPosition == slide.EndPosition &&
+                Math.Abs(previous.EndTime - slide.EndTime) < Epsilon ||
+                active.Technique == "shared-path" && slide.SlideStartTime < active.End);
+
         var motions = prepared.Motions;
         var patterns = prepared.Patterns;
         var sweepMotions = prepared.SweepMotions;
@@ -292,8 +349,11 @@ public static class HumanPlanner
         {
             var pattern = patterns[patternIndex];
             var alternatives = new List<State>();
-            foreach (var technique in TechniqueCandidates.For(pattern, model.PreferredStrikeIntervalSeconds,
-                         includeRecoveryTechniques))
+            var phrase = prepared.Phrases[patternIndex];
+            if (prepared.CompactChords?.Contains(patternIndex) == true)
+                AddSharedStrikes(alternatives, beam, prepared, patternIndex);
+            var choices = phrase.Candidates(includeRecoveryTechniques);
+            foreach (var (technique, inner) in RotationChoices(pattern, choices, model))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (strikeOnly is not null && pattern.Demands.Where((d, i) => strikeOnly.Contains(d.Id) &&
@@ -305,10 +365,20 @@ public static class HumanPlanner
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var demand = pattern.Demands[index];
+                    var step = phrase.Steps[index];
                     var direction = technique.SweepDirections?[index] ?? technique.SweepDirection;
                     var requiresContinuation = technique.RequiresSweepContinuation && direction != 0;
                     var motion = motions[demand.Id];
-                    if (direction != 0)
+                    if (inner?[index] is { } screen)
+                    {
+                        motion = [screen];
+                        if (index > 0 && inner[index - 1] is not null)
+                        {
+                            step = step with { SweepFrom = pattern.Demands[index - 1] };
+                            requiresContinuation = true;
+                        }
+                    }
+                    else if (direction != 0)
                     {
                         var key = (demand.Id, direction);
                         if (!sweepMotions.TryGetValue(key, out var sweep))
@@ -322,10 +392,14 @@ public static class HumanPlanner
                         motion = [sweep];
                     }
                     var motionVariants = MotionVariants(demand, motion, model);
+                    // 一圈的末拍常和另一只手构成双押。按之前的接触面继续绕弧，不能跳回外键。
+                    if (inner == null && requiresContinuation && demand.Note.Kind == NoteKind.Tap &&
+                        local.Any(s => s.Left?.Technique == "screen-rotation" || s.Right?.Technique == "screen-rotation"))
+                        motionVariants = [.. motionVariants, [ScreenStep(demand, direction, model)]];
                     if (prepared.FullSlides.TryGetValue(demand.Id, out var fullSlide))
                         motionVariants = new[] { new[] { fullSlide } }.Concat(motionVariants).ToArray();
-                    if (prepared.AvoidanceSlides.TryGetValue(demand.Id, out var avoidingSlides))
-                        motionVariants = motionVariants.Concat(avoidingSlides.Select(m => new[] { m })).ToArray();
+                    if (prepared.ExtraMotions.TryGetValue(demand.Id, out var extra))
+                        motionVariants = motionVariants.Concat(extra.Select(m => new[] { m })).ToArray();
                     var next = new List<State>();
                     foreach (var state in local)
                     {
@@ -333,16 +407,18 @@ public static class HumanPlanner
                         var hands = technique.Hands[index] is { } required ? new[] { required } : [HandSide.Left, HandSide.Right];
                         foreach (var hand in hands)
                             foreach (var variant in motionVariants)
-                            foreach (var shift in CandidateShifts(demand, variant[0], state, prepared, shiftHints,
-                                         refineSweepTiming && direction != 0))
+                            foreach (var shift in variant[0].Technique == "screen-rotation" && requiresContinuation
+                                         ? InheritRotationShift(state, hand)
+                                         : CandidateShifts(demand, variant[0], state, hand, step.Beat, prepared, shiftHints,
+                                             refineSweepTiming && direction != 0))
                             {
                                 var candidate = state;
                                 for (var branch = 0; branch < variant.Length; branch++)
                                 {
                                     var branchHand = branch == 0 ? hand : Other(hand);
                                     candidate = Assign(candidate, demand, variant[branch], branchHand, shift,
-                                        technique.Name, patternIndex, direction, branch,
-                                        doubleTimes.Contains(demand.Note.Time), technique.RequiresSweepContinuation, model, shiftedContacts, prepared);
+                                        variant[branch].Technique ?? technique.Name, patternIndex, step, direction, branch, requiresContinuation,
+                                        model, shiftedContacts, prepared);
                                     if (candidate is null) break;
                                 }
                                 if (candidate is not null)
@@ -353,8 +429,11 @@ public static class HumanPlanner
                             }
                         // 时机反馈先保留被修正的接触，避免用丢弃 Slide 代替修正其误触。
                         if (!requiresContinuation && (shiftHints is null || !shiftHints.ContainsKey(demand.Id)) &&
-                            (!assigned || demand.Note.Kind is not (NoteKind.Hold or NoteKind.TouchHold)))
-                            next.Add(SkipDemand(state, demand, motion.Length, checkCoverage: !assigned));
+                            (!assigned || demand.Note.Kind is not (NoteKind.Hold or NoteKind.TouchHold) ||
+                                demand.Note.Kind == NoteKind.TouchHold && (HoldingTogether(state.Left, demand.Note) ||
+                                    HoldingTogether(state.Right, demand.Note))))
+                            next.Add(SkipDemand(state, demand, motion.Length, checkCoverage: !assigned ||
+                                SharesTail(state.Left, demand.Note) || SharesTail(state.Right, demand.Note)));
                     }
                     if (next.Count == 0 && requiresContinuation)
                     {
@@ -362,7 +441,9 @@ public static class HumanPlanner
                         break;
                     }
                     if (next.Count == 0) next.AddRange(local.Select(s => SkipDemand(s, demand, motion.Length)));
-                    local = Prune(next, options.BeamWidth, s => TailLookahead(s, prepared, model));
+                    // 高速双列各有自己的提前量。两手都落定后再比较，避免只凭先枚举的半个双押淘汰可衔接的组合。
+                    var midPair = refineSweepTiming && direction != 0 && step.OpensPair;
+                    local = midPair ? next : Prune(next, options.BeamWidth, s => TailLookahead(s, prepared, model));
                 }
                 alternatives.AddRange(local);
             }
@@ -374,7 +455,13 @@ public static class HumanPlanner
         foreach (var state in beam.Take(options.VerificationCandidates))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var plan = Verify(chart, state, patterns, model, cancellationToken);
+            var plan = Verify(chart, state, patterns, model, cancellationToken, true, out var retimed);
+            // 提前收手可能改变另一条轨的判定。未解时保留这一分工未经调整的轨迹参与比较。
+            if (retimed && !plan.IsSolved)
+            {
+                var original = Verify(chart, state, patterns, model, cancellationToken, false, out _);
+                if (Better(original, plan)) plan = original;
+            }
             if (best is null || Better(plan, best)) best = plan;
         }
         return best!;
@@ -391,13 +478,46 @@ public static class HumanPlanner
         };
     }
 
-    private static IEnumerable<double> CandidateShifts(GameplayDemand demand, Motion motion, State state,
-        PreparedSearch prepared, IReadOnlyDictionary<int, double?>? hints, bool refineSweepTiming)
+    private static IEnumerable<double> CandidateShifts(GameplayDemand demand, Motion motion, State state, HandSide hand,
+        HandContinuity beat, PreparedSearch prepared, IReadOnlyDictionary<int, double?>? hints, bool refineSweepTiming)
     {
         var shifts = hints is not null && hints.TryGetValue(demand.Id, out var requested)
             ? new[] { requested is { } start ? start - motion.Frames[0].Time : 0 }
             : Shifts(demand, refineSweepTiming);
-        foreach (var shift in shifts) yield return shift;
+        if (motion.ReleaseBy is { } deadline)
+        {
+            // 只有整段候选约束复打和起滑同手。按真实释放时刻二次核对，不能抢占按键。
+            var strike = hand == HandSide.Left ? state.Left : state.Right;
+            if (strike is null || strike.DemandId != beat.Lead?.Id) yield break;
+            var distance = prepared.Model.Geometry.DistanceMillimeters(CabinetGeometry.ButtonFace(strike.Last), motion.Frames[0].Position);
+            var travelTime = Math.Max(PlaybackSession.LogicStep, distance / prepared.Model.PreferredSpeedMillimetersPerSecond);
+            var first = Math.Max(shifts.Min(), strike.End + travelTime - motion.Frames[0].Time);
+            var latest = Math.Min(shifts.Max(), deadline - motion.Frames[^1].Time);
+            if (latest >= shifts.Min() && strike.End + Math.Max(PlaybackSession.LogicStep,
+                    distance / prepared.Model.MaxSpeedMillimetersPerSecond) <= motion.Frames[0].Time + latest + Epsilon)
+                yield return Math.Min(first, latest);
+            yield break;
+        }
+        if (prepared.TimedStrikes?.Contains(demand.Id) == true)
+            yield return -HeadJudgements.TapCriticalWindow;
+        foreach (var shift in shifts)
+        {
+            // 同位外键还没到时，提前摸 A 会把这一次触摸边沿交给外键，Touch 自身反而没输入。
+            if (shift < 0 && demand.Note.Kind == NoteKind.Touch && demand.Note.TouchArea is ['A', var key] &&
+                prepared.ButtonTimes.TryGetValue(key - '0', out var buttons) &&
+                buttons.Any(t => demand.Start + shift < t && t < demand.Start - Epsilon)) continue;
+            yield return shift;
+        }
+        // 同位按键释放后，补入以舒适速度贴到滑轨的时刻，保留原采样范围和显式反馈。
+        if (demand.Note.Kind == NoteKind.Slide && beat.Lead is { } origin &&
+            (hand == HandSide.Left ? state.Left : state.Right) is { GuidedStrike: true } lead && origin.Id == lead.DemandId)
+        {
+            var model = prepared.Model;
+            var travel = model.Geometry.DistanceMillimeters(lead.Last, motion.Frames[0].Position) / model.PreferredSpeedMillimetersPerSecond;
+            var offset = lead.End + Math.Max(PlaybackSession.LogicStep, travel) - motion.Frames[0].Time;
+            if (offset > shifts.Min() && offset < shifts.Max() && !shifts.Any(s => Math.Abs(s - offset) < Epsilon))
+                yield return offset;
+        }
         if (!prepared.PreviousSlide.TryGetValue(demand.Id, out var previousId)) yield break;
         var before = state.Left?.DemandId == previousId ? state.Left : state.Right?.DemandId == previousId ? state.Right : null;
         if (before is not { FullSlide: true }) yield break;
@@ -426,7 +546,7 @@ public static class HumanPlanner
     private static Motion PrepareMotion(ContactMotion motion, HumanMotionModel model)
     {
         var frames = ContactFrames(motion.Points, motion.Channel, 0, motion.Profile);
-        var prepared = Prepare(frames, model) with { Profile = motion.Profile };
+        var prepared = Prepare(frames, model) with { Profile = motion.Profile, FullPath = motion.FullPath };
         if (prepared.Feasible || motion.Note.Kind != NoteKind.Slide || motion.Note.SlidePath!.IsWifi) return prepared;
         var peak = frames.Zip(frames.Skip(1), (a, b) =>
             model.Geometry.DistanceMillimeters(a.Position, b.Position) / (b.Time - a.Time)).Max();
@@ -434,7 +554,7 @@ public static class HumanPlanner
         // 短轨道可以在已有的时机搜索范围内延长，整曲判定仍须实际通过。
         if ((frames[^1].Time - frames[0].Time) * (scale - 1) > .12) return prepared;
         return Prepare(frames.Select(f => f with { Time = frames[0].Time + (f.Time - frames[0].Time) * scale }).ToArray(), model)
-            with { Profile = motion.Profile };
+            with { Profile = motion.Profile, FullPath = motion.FullPath };
     }
 
     private static Motion[][] MotionVariants(GameplayDemand demand, Motion[] original, HumanMotionModel model)
@@ -462,7 +582,7 @@ public static class HumanPlanner
     }
 
     private static State? Assign(State state, GameplayDemand demand, Motion motion, HandSide hand, double shift,
-        string technique, int pattern, int direction, int branch, bool twoHandChord, bool requiresSweepContinuation, HumanMotionModel model,
+        string technique, int pattern, ButtonStep step, int direction, int branch, bool requiresSweepContinuation, HumanMotionModel model,
         Dictionary<(HandFrame[] Frames, double Shift), HandFrame[]> shiftedContacts, PreparedSearch prepared, bool liftSweep = false)
     {
         if (!motion.Feasible) return null;
@@ -475,8 +595,12 @@ public static class HumanPlanner
         var predecessor = hasPrevious ? before?.DemandId == previousId ? before : other?.DemandId == previousId ? other : null : null;
         var continuesSlide = predecessor == before && before is { FullSlide: true } &&
             Math.Abs(start - before.End) < Epsilon && before.Last.DistanceTo(motion.Frames[0].Position) < Epsilon;
+        // 接力后再次入场要重新落手，不能从另一手接管前的旧位置补出一条扫动轨迹。
+        var channel = direction == 0 ? demand.Channel : motion.Frames[0].Contacts[0].Channel;
         var continues = !liftSweep && direction != 0 && before is not null && before.Direction == direction &&
-            (before.Pattern == pattern || CanContinueSweep(before, demand, direction, start));
+            before.Channel == channel && before.Note.StartPosition != demand.Note.StartPosition &&
+            (step.SweepFrom is { } previousKey ? before.DemandId == previousKey.Id :
+                before.Pattern == pattern || CanContinueSweep(before, demand, direction, start));
         if (requiresSweepContinuation && direction != 0 && !continues) return null;
         var contactFrames = !continues && motion.EntryFrames is { } entryFrames ? entryFrames : motion.Frames;
         if (liftSweep)
@@ -485,7 +609,7 @@ public static class HumanPlanner
             if (!prepared.LiftedSweepEntries.TryGetValue(key, out var landing))
             {
                 var entry = contactFrames[0].Position;
-                var target = SlidePath.ButtonPosition(demand.Note.StartPosition, 1.12);
+                var target = SlidePath.ButtonPosition(demand.Note.StartPosition, CabinetGeometry.ButtonRadius);
                 var remaining = RotationAngle(entry, target, direction);
                 var point = Ring(Math.Atan2(entry.Y, entry.X) + direction * Math.Min(.06, remaining));
                 landing = [new(contactFrames[0].Time, point, Fingers(point, InputChannel.Button)),
@@ -514,7 +638,7 @@ public static class HumanPlanner
             from = before!.Contact[0].Position;
             departure = before.Start;
             var sweep = RotationAngle(from, first, direction);
-            distance = 1.12 * model.Geometry.JudgementRadiusMillimeters * sweep;
+            distance = SweepRadius(channel) * model.Geometry.JudgementRadiusMillimeters * sweep;
         }
         else
         {
@@ -525,12 +649,22 @@ public static class HumanPlanner
         }
         if (!continuesSlide && (start <= departure || distance > (start - departure) * model.MaxSpeedMillimetersPerSecond + Epsilon)) return null;
         var otherPosition = other is null ? Rest(Other(hand)) : other.PositionAt(start);
+        // 空手可以让出空间。真实的同时接触仍要通过下方的轨迹碰撞检测。
+        var idleDuringCircle = step.SweepFrom is not null && continues && (other is null || other.End <= start);
+        // 扫动带到星头后，站位已付过代价。只有原手原位复打、接滑才沿用连续动作的姿态权重。
+        var follows = before is not null && step.Beat.Lead?.Id == before.DemandId &&
+            (before.Continues || before.GuidedStrike);
+        // 上一条滑轨也可将手带到复打键。先正常计价从滑尾回到按钮，再以实际到达的手起滑。
+        var guidedStrike = demand.Note.Kind == NoteKind.Tap && step.Beat.Lead is { } head && before is not null &&
+            (follows || before.Note.Kind == NoteKind.Slide && before.Note.EndPosition == demand.Note.StartPosition &&
+                Math.Abs(before.Note.SlideStartTime - head.Time) < Epsilon);
         var transition = continuesSlide
             ? new HumanMotionTransition(true, 0, 0, 0, hand == HandSide.Left ? first.X > otherPosition.X : first.X < otherPosition.X)
-            : model.EvaluateTransition(hand, from, departure, first, start, otherPosition, distance, inChain ? .1 : 1);
+            : model.EvaluateTransition(hand, from, departure, first, start, idleDuringCircle ? null : otherPosition,
+                distance, inChain || follows ? .1 : 1);
         if (!transition.Feasible) return null;
         // 同刻普通双押保留双手；被持续占用时，Touch 可以在窗口内依次击打。
-        if (twoHandChord && before is not null && before.Note.Kind != NoteKind.Slide && demand.Note.Kind != NoteKind.Slide &&
+        if (step.Beat.TwoHandChord && before is not null && before.Note.Kind != NoteKind.Slide && demand.Note.Kind != NoteKind.Slide &&
             Math.Abs(before.Note.Time - demand.Note.Time) < Epsilon &&
             !(before.Note.Kind == NoteKind.Touch && demand.Note.Kind == NoteKind.Touch && other is not null &&
               other.Start < demand.Start - .15 && other.End > demand.Start + .15)) return null;
@@ -540,34 +674,59 @@ public static class HumanPlanner
             contact = contactFrames.Select(f => f with { Time = f.Time + shift }).ToArray();
             shiftedContacts.Add((contactFrames, shift), contact);
         }
-        var action = new Action(demand.Id, demand.Note, hand, demand.Channel, contact, from, departure, continues,
+        var action = new Action(demand.Id, demand.Note, hand, channel, contact, from, departure,
+            continues ? before!.DemandId : null,
             start, end, inChain ? continuesSlide ? "one-stroke-continue" : predecessor is not null && predecessor.Hand != hand
                 ? "one-stroke-relay" : "one-stroke-entry" : technique, pattern, direction, branch, motion.Profile)
-        { ContinuesSlide = continuesSlide, FullSlide = motion.FullSlide };
+        {
+            ContinuesSlide = continuesSlide, FullSlide = motion.FullSlide,
+            GuidedStrike = guidedStrike, FullPath = motion.FullPath
+        };
+        // 连扫抢到后继键或碰到另一只手时，保留抬手越过再落键的候选。
+        State? TryLift() => continues && channel == InputChannel.Button && demand.Note.Kind == NoteKind.Tap
+            ? Assign(state, demand, motion, hand, shift, technique, pattern, step, direction, branch,
+                false, model, shiftedContacts, prepared, liftSweep: true) : null;
+        if (continues && SweepsFutureButton(before!, action, prepared)) return TryLift();
         // 同屏接触的实体冲突先于成本比较。检查已分配的重叠动作，包括被后续动作替换的历史。
         var coveredFrom = double.PositiveInfinity;
+        var airCrossing = false;
         for (var node = state; node is not null; node = node.Parent)
         {
             if (node.Added is not { } occupied || occupied.Hand == hand) continue;
             if (occupied.End <= action.ApproachTime + Epsilon) break;
+            // 收手和另一手的入场可能跨过多个动作，须检查整个重叠时间段。
+            airCrossing = airCrossing || CrossInFlight(action, occupied, model);
             if (occupied.ApproachTime < end - Epsilon &&
                 model.HasCollision(action.CollisionFrames, occupied.CollisionFrames, coveredFrom))
-                return continues && demand.Note.Kind == NoteKind.Tap
-                    ? Assign(state, demand, motion, hand, shift, technique, pattern, direction, branch, twoHandChord,
-                        false, model, shiftedContacts, prepared, liftSweep: true) : null;
+                return TryLift();
             coveredFrom = Math.Min(coveredFrom, occupied.ApproachTime);
         }
         var crossingChange = transition.Crossed != state.Crossed ? (inChain ? .015 : .15) : 0;
-        var repeatCost = before is not null && before.Note.Kind == NoteKind.Tap && demand.Note.Kind == NoteKind.Tap &&
-            demand.Note.Time > before.Note.Time + Epsilon &&
-            before.Note.StartPosition == demand.Note.StartPosition
-            ? model.RepetitionCost(Math.Min(start - before.Start, demand.Note.Time - before.Note.Time)) : 0;
+        var repeatCost = step.StrikeCost(model, demand, start, before?.Note, before?.Start ?? 0,
+            before?.Pattern == pattern, continues);
         // 接力是初次搜索中的正常候选。有限代价允许后续接键的收益抵消交接操作。
         var seamCost = predecessor is null ? 0 : continuesSlide ? 0 : predecessor.Hand != hand ? .65 : 1.3;
         var turnCost = before is null || continues || continuesSlide ? 0 : ExitTurnCost(before, first, start, model);
-        var cost = transition.Cost + motion.Cost + Math.Abs(shift) * 3 + crossingChange + repeatCost + seamCost + turnCost + (liftSweep ? .25 : 0);
+        // 两手各留一次让路成本。允许无法顺势回位的段落选择交叉。
+        var clearanceCost = airCrossing ? 4 : 0;
+        var cost = clearanceCost + transition.Cost + motion.Cost + Math.Abs(shift) * 3 + crossingChange +
+            repeatCost + seamCost + turnCost + (liftSweep ? .25 : 0);
         return new(hand == HandSide.Left ? action : state.Left, hand == HandSide.Right ? action : state.Right,
             transition.Crossed, state.Skipped, state.Cost + cost, state, action, null);
+    }
+
+    // 离屏直移段的相对位置是线性的。两手左右换位时的高度差可直接解出。
+    // 这里只衡量额外抬手让路的风险，判定接触碰撞仍由独立的硬约束检查。
+    private static bool CrossInFlight(Action a, Action b, HumanMotionModel model)
+    {
+        if (a.Continues || b.Continues || a.ContinuesSlide || b.ContinuesSlide) return false;
+        // 同起的双滑可先交换分工来错开实接触，保留两种入场布局供轨迹碰撞检查。
+        if (a.Note.Kind == NoteKind.Slide && b.Note.Kind == NoteKind.Slide &&
+            Math.Abs(a.Note.SlideStartTime - b.Note.SlideStartTime) < Epsilon) return false;
+        var start = Math.Max(a.ApproachTime, b.ApproachTime);
+        var end = Math.Min(a.Start, b.Start);
+        if (end <= start) return false;
+        return model.CrossInFlight(a.PositionAt(start), a.PositionAt(end), b.PositionAt(start), b.PositionAt(end));
     }
 
     private static double ExitTurnCost(Action before, ChartPoint next, double arrival, HumanMotionModel model)
@@ -611,7 +770,7 @@ public static class HumanPlanner
         var right = Exit(HandSide.Right);
         double Cost((ChartPoint Position, double Time) from, GameplayDemand demand)
         {
-            var to = demand.Channel == InputChannel.Button ? SlidePath.ButtonPosition(demand.Note.StartPosition, 1.12)
+            var to = demand.Channel == InputChannel.Button ? SlidePath.ButtonPosition(demand.Note.StartPosition, CabinetGeometry.ButtonRadius)
                 : TouchCentre(demand.Note.TouchArea);
             var distance = model.Geometry.DistanceMillimeters(from.Position, to);
             var duration = Math.Max(PlaybackSession.LogicStep, demand.Start - from.Time);
@@ -653,6 +812,33 @@ public static class HumanPlanner
             start - before.Start <= HumanMotionModel.FastSweepIntervalSeconds * steps + Epsilon;
     }
 
+    private static bool SweepsFutureButton(Action before, Action action, PreparedSearch prepared)
+    {
+        var from = before.Note.StartPosition;
+        var steps = ((action.Note.StartPosition - from) * action.Direction + 8) % 8;
+        if (steps < 2) return false;
+        var key = (before.Contact, action.Contact);
+        if (prepared.SweepInterference.TryGetValue(key, out var hit)) return hit;
+        HandReplay? replay = null;
+        for (var i = 1; i < steps; i++)
+        {
+            var middle = (from - 1 + i * action.Direction + 8) % 8 + 1;
+            if (!prepared.ButtonTimes.TryGetValue(middle, out var times)) continue;
+            var index = Array.BinarySearch(times, action.Note.Time + Epsilon);
+            index = index < 0 ? ~index : index + 1;
+            if (index == times.Length) continue;
+            var safe = PlannerTimingFeedback.LastTickBeforeEarlyWindow(times[index]);
+            if (action.Start <= safe) continue;
+            // 只在中间键可能抢判时展开这条扫弧。首指已按下时，其余指头不再产生新的按键边沿。
+            replay ??= new HandReplay([new(action.Hand, action.Frames)]);
+            var area = middle.ToString();
+            var down = replay.Events.FirstOrDefault(e => e.IsDown && e.Area == area);
+            if (down is not null && down.Time <= action.Start && down.Time > safe + HeadJudgements.BoundaryTolerance)
+                return prepared.SweepInterference[key] = true;
+        }
+        return prepared.SweepInterference[key] = false;
+    }
+
     private static List<State> Prune(List<State> states, int width, Func<State, double>? lookahead = null)
     {
         double Rank(State state) => state.Cost + (lookahead?.Invoke(state) ?? 0);
@@ -684,10 +870,10 @@ public static class HumanPlanner
         new(action?.DemandId, action?.Start, action?.End, action?.Direction, action?.Pattern, action?.Branch,
             action?.ApproachTime, action is { Continues: true }
                 ? Ring(Math.Atan2(action.ApproachPosition.Y, action.ApproachPosition.X)) : action?.ApproachPosition, action?.Profile,
-            action?.FullSlide ?? false, action?.ContinuesSlide ?? false, action?.Contact);
+            action?.FullSlide ?? false, action?.ContinuesSlide ?? false, action?.GuidedStrike ?? false, action?.Contact);
 
     private static HandPlan Verify(Chart chart, State state, IReadOnlyList<PatternSegment> patterns,
-        HumanMotionModel model, CancellationToken token)
+        HumanMotionModel model, CancellationToken token, bool allowTransfers, out bool retimed)
     {
         var actions = new List<Action>();
         var skipped = new List<GameplayDemand>();
@@ -699,21 +885,15 @@ public static class HumanPlanner
             if (node.Covered is { } coverage) covered.Add(coverage);
         }
         actions.Reverse();
-        var tracks = BuildTracks(actions);
+        var tracks = BuildTracks(actions, allowTransfers ? model : null, out var releases);
+        retimed = releases.Count > 0;
         var replay = new HandReplay(tracks);
-        var session = new PlaybackSession(chart, PlayMode.Algorithm, replay.Events);
-        var results = new List<PlaybackEvent>();
-        for (var time = Math.Min(0, chart.Notes.Select(n => n.Time).DefaultIfEmpty(0).Min() - 1); time < session.FinishTime; time += 1)
-        {
-            token.ThrowIfCancellationRequested();
-            results.AddRange(session.Advance(time).Where(e => e.IsFinal));
-        }
-        token.ThrowIfCancellationRequested();
-        results.AddRange(session.Advance(session.FinishTime + .1).Where(e => e.IsFinal));
+        var (results, achievement, dxScore) = PlanVerification.Replay(chart, replay, token);
         var failed = results.Where(e => e.Grade != AchievementGrade.Perfect).Select(e => e.Note.Id).ToHashSet();
-        var strokes = actions.Select(a => new PlannedStroke(a.DemandId, a.Hand, a.Start, a.End, a.Channel,
-            a.Direction != 0 ? HandTechnique.Rotation : a.Note.Kind == NoteKind.Slide ? HandTechnique.Slide : HandTechnique.Strike)).OrderBy(a => a.Start).ToArray();
-        return new(chart, tracks, replay, strokes, results, session.Achievement.Percentage, session.DXScore,
+        var strokes = actions.Select(a => new PlannedStroke(a.DemandId, a.Hand, a.Start, releases.GetValueOrDefault(a.DemandId, a.End), a.Channel,
+            a.Direction != 0 ? HandTechnique.Rotation : a.Note.Kind == NoteKind.Slide ? HandTechnique.Slide : HandTechnique.Strike)
+            { SweepFromNoteId = a.SweepFromNoteId, Method = a.Technique, FullPath = a.FullPath }).OrderBy(a => a.Start).ToArray();
+        return new(chart, tracks, replay, strokes, results, achievement, dxScore,
             skipped.Where(d => failed.Contains(d.Id)).DistinctBy(d => d.Id).OrderBy(d => d.Start)
                 .Select(d => new HandPlanGap(d.Id, d.Start, d.End, "占手或移动约束下未找到可衔接的动作。" )).ToArray())
         {
@@ -728,16 +908,31 @@ public static class HumanPlanner
         };
     }
 
-    private static HandTrack[] BuildTracks(IReadOnlyList<Action> actions)
+    private static HandTrack[] BuildTracks(IReadOnlyList<Action> actions, HumanMotionModel? model,
+        out Dictionary<int, double> releases)
     {
+        releases = new();
         var tracks = new List<HandTrack>();
         foreach (var hand in new[] { HandSide.Left, HandSide.Right })
         {
             var ordered = actions.Where(a => a.Hand == hand).ToArray();
             if (ordered.Length == 0) continue;
             var frames = new List<HandFrame>();
-            foreach (var action in ordered)
+            for (var i = 0; i < ordered.Length; i++)
             {
+                var action = ordered[i];
+                // 起点不动，缩短上一个动作给换面留时间。同步记录实际释放，后续统一核验整段轨迹。
+                if (model is not null && i > 0 && TransferRelease(ordered[i - 1], action, model) is { } lift)
+                {
+                    var previous = ordered[i - 1];
+                    releases[previous.DemandId] = lift;
+                    var scale = (lift - previous.Start) / (previous.End - previous.Start);
+                    frames[^1] = frames[^1] with { Time = lift };
+                    for (var j = frames.Count - 2; j >= 0 && frames[j].Time > previous.Start; j--)
+                        frames[j] = frames[j] with { Time = previous.Start + (frames[j].Time - previous.Start) * scale };
+                    frames.AddRange(action.Contact);
+                    continue;
+                }
                 // 连续扫键从上一键的接触帧开始，替换那一键原定的抬手。
                 while (frames.Count > 0 && frames[^1].Time >= action.Frames[0].Time - Epsilon) frames.RemoveAt(frames.Count - 1);
                 frames.AddRange(action.Frames);
@@ -762,24 +957,15 @@ public static class HumanPlanner
 
     private static HandFrame[] SweepFrames(GameplayDemand demand, int direction, Chart chart, bool entering)
     {
-        var target = SlidePath.ButtonPosition(demand.Note.StartPosition);
-        var centre = Math.Atan2(target.Y, target.X);
-        var low = 0d;
-        var high = Math.PI / 4;
-        for (var i = 0; i < 24; i++)
-        {
-            var offset = (low + high) / 2;
-            var p = Ring(centre - direction * offset);
-            if (Fingers(p, InputChannel.Button).Any(f => ContactMapper.AreasAt(InputChannel.Button,
-                    new(p.X + f.Offset.X, p.Y + f.Offset.Y), f.Radius).Contains(demand.Target))) low = offset;
-            else high = offset;
-        }
-        var point = Ring(centre - direction * (low - .001));
+        var point = SweepContact(demand, direction, InputChannel.Button);
         var covered = Fingers(point, InputChannel.Button).SelectMany(f => ContactMapper.AreasAt(InputChannel.Button,
             new(point.X + f.Offset.X, point.Y + f.Offset.Y), f.Radius)).ToHashSet();
+        // 入场可以晚于名义拍点。把最迟按下及输入采样的向上取整也计入邻键早窗。
+        var lastEntry = demand.Start + Shifts(demand, false).Max() + PlaybackSession.LogicStep;
         if (entering && chart.Notes.Any(n => n.Kind is NoteKind.Tap or NoteKind.Hold && n.StartPosition != demand.Note.StartPosition &&
-            n.Time >= demand.Start - Epsilon && n.Time <= demand.Start + HeadJudgements.EarlyInputWindow + Epsilon &&
-            covered.Contains(n.StartPosition.ToString()))) point = Ring(centre);
+            (n.Time >= demand.Start - Epsilon || n.Kind == NoteKind.Hold && n.EndTime >= demand.Start) &&
+            n.Time <= lastEntry + HeadJudgements.EarlyInputWindow + Epsilon &&
+            covered.Contains(n.StartPosition.ToString()))) point = SlidePath.ButtonPosition(demand.Note.StartPosition, CabinetGeometry.ButtonRadius);
         var end = demand.Note.Kind == NoteKind.Hold
             ? Math.Max(demand.Start + .025, demand.End - Math.Min(.04, demand.Note.Duration * .1)) : demand.Start + .025;
         return demand.Note.Kind == NoteKind.Hold
@@ -790,7 +976,7 @@ public static class HumanPlanner
 
     private static HandSide Other(HandSide hand) => hand == HandSide.Left ? HandSide.Right : HandSide.Left;
     private static ChartPoint Rest(HandSide hand) => new(hand == HandSide.Left ? -.5 : .5, .5);
-    private static ChartPoint Ring(double angle) => new(1.12 * Math.Cos(angle), 1.12 * Math.Sin(angle));
+    private static ChartPoint Ring(double angle) => new(CabinetGeometry.ButtonRadius * Math.Cos(angle), CabinetGeometry.ButtonRadius * Math.Sin(angle));
     private static double RotationAngle(ChartPoint from, ChartPoint to, int direction) =>
         ((Math.Atan2(to.Y, to.X) - Math.Atan2(from.Y, from.X)) * direction + 2 * Math.PI) % (2 * Math.PI);
 }

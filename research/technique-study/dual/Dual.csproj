@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/MaiPlay.Core/MaiPlay.Core.csproj" Condition="'$(CoreAssembly)' == ''" />
+    <Reference Include="MaiPlay.Core" Condition="'$(CoreAssembly)' != ''">
+      <HintPath>$(CoreAssembly)</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

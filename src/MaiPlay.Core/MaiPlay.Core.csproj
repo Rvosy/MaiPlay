@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="MaiPlay" />
     <InternalsVisibleTo Include="MaiPlay.Tests" />
   </ItemGroup>
 </Project>

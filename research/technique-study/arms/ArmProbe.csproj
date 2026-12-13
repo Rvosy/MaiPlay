@@ -2,6 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <Rendering>../../../src/MaiPlay/Rendering</Rendering>
+    <Motion Condition="Exists('$(Rendering)/PlayerMotion.cs')">$(Rendering)/PlayerMotion.cs</Motion>
+    <Motion Condition="'$(Motion)' == ''">../../../src/MaiPlay.Core/PlayerMotion.cs</Motion>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/MaiPlay.Core/MaiPlay.Core.csproj" Condition="'$(CoreAssembly)' == ''" />
@@ -9,6 +11,6 @@
       <HintPath>$(CoreAssembly)</HintPath>
     </Reference>
     <PackageReference Include="Avalonia" Version="11.3.22" />
-    <Compile Include="$(Rendering)/PlayerMotion.cs;$(Rendering)/PlayerModel.cs;$(Rendering)/SceneCamera.cs;$(Rendering)/CabinetModel.cs" />
+    <Compile Include="$(Motion);$(Rendering)/PlayerModel.cs;$(Rendering)/SceneCamera.cs;$(Rendering)/CabinetModel.cs" />
   </ItemGroup>
 </Project>

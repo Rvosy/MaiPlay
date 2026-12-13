@@ -31,8 +31,8 @@ public static partial class ContactMapper
     public static IReadOnlyList<IReadOnlyList<ChartPoint>> ButtonPolygons { get; } = Enumerable.Range(1, 8).Select(button =>
     {
         var centre = (button - 1) * Math.PI / 4 - 3 * Math.PI / 8;
-        return (IReadOnlyList<ChartPoint>)Enumerable.Range(0, 9).Select(i => At(1.20, centre - Math.PI / 8 + i * Math.PI / 32))
-            .Concat(Enumerable.Range(0, 9).Reverse().Select(i => At(1.04, centre - Math.PI / 8 + i * Math.PI / 32))).ToArray();
+        return (IReadOnlyList<ChartPoint>)Enumerable.Range(0, 9).Select(i => At(CabinetGeometry.ButtonOuterRadius, centre - Math.PI / 8 + i * Math.PI / 32))
+            .Concat(Enumerable.Range(0, 9).Reverse().Select(i => At(CabinetGeometry.ButtonInnerRadius, centre - Math.PI / 8 + i * Math.PI / 32))).ToArray();
     }).ToArray();
 
     public static IReadOnlyList<string> AreasAt(InputChannel channel, ChartPoint position, double radius)

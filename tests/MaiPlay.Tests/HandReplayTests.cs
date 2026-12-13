@@ -64,22 +64,98 @@ public sealed class HandReplayTests
     }
 
     [Fact]
-    public void PlannersKeepReleasedHandsInPlaceUntilTheNextAssignedApproach()
+    public void LongBreakReturnsToSameSideThenPreparesTheNextPair()
     {
         var chart = SimaiParser.ParseChart("(120){#1}1/8,,,2/7,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect);
+        Assert.True(plan.IsSolved);
         foreach (var hand in plan.Replay.Hands)
         {
             var strokes = plan.Strokes.Where(s => s.Hand == hand).OrderBy(s => s.Start).ToArray();
             Assert.Equal(2, strokes.Length);
             var released = plan.Replay.PoseAt(hand, strokes[0].End)!;
             var waiting = plan.Replay.PoseAt(hand, (strokes[0].End + strokes[1].Start) / 2)!;
+            var ready = plan.Replay.PoseAt(hand, strokes[1].Start - .075)!;
+            var hit = plan.Replay.PoseAt(hand, strokes[1].Start)!;
+            var finished = plan.Replay.PoseAt(hand, strokes[1].End + 1)!;
             Assert.Empty(released.Contacts);
             Assert.Empty(waiting.Contacts);
-            Assert.Equal(released.Position, waiting.Position);
-            Assert.NotEqual(released.Position, plan.Replay.PoseAt(hand, strokes[1].Start)!.Position);
+            Assert.True(waiting.Position.Y > 0 && (hand == HandSide.Left ? waiting.Position.X < 0 : waiting.Position.X > 0));
+            Assert.Empty(ready.Contacts);
+            Assert.NotEmpty(hit.Contacts);
+            Assert.InRange(ready.Position.DistanceTo(hit.Position), 0, 1e-8);
+            Assert.Empty(finished.Contacts);
+            Assert.InRange(finished.Position.DistanceTo(waiting.Position), 0, 1e-8);
         }
+    }
+
+    [Fact]
+    public void MediumBreakStartsMovingOnReleaseAndWaitsAboveTheNextButtons()
+    {
+        var chart = SimaiParser.ParseChart("(120){4}1/8,2/7,E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved);
+        foreach (var hand in plan.Replay.Hands)
+        {
+            var strokes = plan.Strokes.Where(s => s.Hand == hand).ToArray();
+            var start = plan.Replay.PoseAt(hand, strokes[0].End)!;
+            var moving = plan.Replay.PoseAt(hand, strokes[0].End + .1)!;
+            var ready = plan.Replay.PoseAt(hand, strokes[1].Start - .1)!;
+            var hit = plan.Replay.PoseAt(hand, strokes[1].Start)!;
+            Assert.Empty(moving.Contacts);
+            Assert.Empty(ready.Contacts);
+            Assert.InRange(start.Position.DistanceTo(moving.Position), .05, .8);
+            Assert.True(moving.Position.DistanceTo(hit.Position) < start.Position.DistanceTo(hit.Position));
+            Assert.InRange(ready.Position.DistanceTo(hit.Position), 0, 1e-8);
+        }
+        Assert.Equal(plan.Replay.Events, Load(new InputLog { Hands = plan.Tracks }).Events);
+    }
+
+    [Fact]
+    public void RapidRestrikesStayAtTheButtonsWithoutDetours()
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(180){16}1/8,1/8,1/8,E", first: 1));
+        Assert.True(plan.IsSolved);
+        foreach (var track in plan.Tracks)
+        {
+            var strokes = plan.Strokes.Where(s => s.Hand == track.Hand).ToArray();
+            var first = plan.Replay.PoseAt(track.Hand, strokes[0].Start)!;
+            Assert.All(track.Frames.Where(f => f.Time >= strokes[0].Start && f.Time <= strokes[^1].End),
+                f => Assert.Equal(first.Position, f.Position));
+        }
+    }
+
+    [Fact]
+    public void SlowHandsKeepTheirSpeedLimitDuringPreparationAndRecovery()
+    {
+        var model = new HumanMotionModel(maxSpeedMillimetersPerSecond: 600, preferredSpeedMillimetersPerSecond: 580);
+        var chart = SimaiParser.ParseChart("(120){#0.5}1/8,2/7,E", first: 2);
+        var plan = HumanPlanner.Plan(chart, new HumanPlannerOptions { MotionModel = model });
+        Assert.True(plan.IsSolved);
+        Assert.True(model.Analyze(plan.Tracks).PeakSpeedMillimetersPerSecond <= model.MaxSpeedMillimetersPerSecond);
+        Assert.All(plan.Tracks, track => Assert.True(track.Frames[^1].Position.Y > 0));
+    }
+
+    [Fact]
+    public void StraightApproachCanStartEarlierWithoutFlatteningTheOtherHandsDetour()
+    {
+        var model = new HumanMotionModel();
+        HandTrack[] tracks =
+        [
+            new(HandSide.Left, [new(1, new(-.8, -.4), [Finger]), new(1.1, new(-.8, -.4), []),
+                new(2.8, new(-.8, -.4), []), new(2.9, new(-.8, 0), []),
+                new(3, new(-.8, .4), [Finger]), new(3.1, new(-.8, .4), [])]),
+            new(HandSide.Right, [new(1, new(.8, -.4), [Finger]), new(1.5, new(.8, 0), []),
+                new(2, new(1.1, .2), []), new(3, new(.8, .4), [Finger]), new(3.1, new(.8, .4), [])])
+        ];
+        var original = new HandPlan(EmptyChart, tracks, new HandReplay(tracks), [], [], 0, 0, [])
+        {
+            Diagnostics = new(model.Analyze(tracks), 0, [], new Dictionary<string, int>())
+        };
+        var plan = HandPreparation.Improve(original, model, default);
+        Assert.Equal(original.Replay.Events, plan.Replay.Events);
+        Assert.True(plan.Replay.PoseAt(HandSide.Left, 2)!.Position.Y > 0);
+        Assert.Equal(new ChartPoint(1.1, .2), plan.Replay.PoseAt(HandSide.Right, 2)!.Position);
     }
 
     [Fact]

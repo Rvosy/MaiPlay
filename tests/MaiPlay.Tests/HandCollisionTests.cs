@@ -263,15 +263,18 @@ public sealed class HandCollisionTests
     }
 
     [Fact]
-    public void OpposingSlidesCannotBeDeclaredSolvedByJudgementAlone()
+    public void OpposingSlidesNeedTwoSeparatedHandsToCountAsSolved()
     {
         var chart = SimaiParser.ParseChart("(120)1-5[0.5##1]/5-1[0.5##1],E", first: 1);
         var plan = HumanPlanner.Plan(chart);
 
         Assert.Equal(0, plan.Diagnostics!.Movement.Collisions.Count);
-        Assert.False(plan.IsSolved);
-        var gap = Assert.Single(plan.Gaps);
-        Assert.Equal(NoteKind.Slide, chart.Notes.Single(n => n.Id == gap.NoteId).Kind);
-        Assert.Equal(3, plan.Results.Count(e => e.Grade == AchievementGrade.Perfect));
+        Assert.True(plan.IsSolved);
+        Assert.Empty(plan.Gaps);
+        var pair = plan.Strokes.Where(s => s.Technique == HandTechnique.Slide).ToArray();
+        Assert.Equal(2, pair.Length);
+        Assert.NotEqual(pair[0].Hand, pair[1].Hand);
+        Assert.True(pair.Max(s => s.Start) < pair.Min(s => s.End));
+        Assert.Equal(4, plan.Results.Count(e => e.Grade == AchievementGrade.Perfect));
     }
 }

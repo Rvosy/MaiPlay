@@ -6,8 +6,8 @@ namespace MaiPlay.Rendering;
 /// <summary>三视图的头顶为纵向零点，脚底在 468。正面朝向机台（-Z）。</summary>
 internal static partial class PlayerModel
 {
-    internal const float Unit = .0137f;
-    internal const float ShoulderY = -5.06f + (468 - 134) * Unit;
+    internal const float Unit = PlayerMotion.Unit;
+    internal const float ShoulderY = PlayerMotion.ShoulderY;
     private static readonly Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
     private static readonly Vector3 Lemon = new(249, 229, 102), Gold = new(253, 206, 56),
         Honey = new(245, 173, 51), Cocoa = new(91, 76, 57), Dark = new(60, 49, 37);
@@ -239,16 +239,20 @@ internal static partial class PlayerModel
             new(palm + fingers * .135f, 0, Dark)
         ], X, 32, 3, 4);
 
+        var drop = arm.FingerDrop;
         for (int i = -1; i <= 1; i++)
         {
             var basePoint = palm + across * (i * .091f);
-            var tip = basePoint + fingers * (i == 0 ? .219f : .188f) - normal * .032f + across * (i * .014f);
+            var tip = basePoint + fingers * (i == 0 ? ArmPose.FingerLength : .188f) - normal * drop + across * (i * .014f);
+            // 按键时让指腹截面与键帽相切，掌心略微抬起。
+            var knuckle = Vector3.Lerp(Vector3.Lerp(basePoint, tip, .73f) + normal * .017f,
+                tip - fingers * .06f + normal * .034f, arm.Button);
             Limb(mesh, [
                 new(basePoint, 2.8f, Cocoa),
                 new(basePoint + fingers * .065f, 3.85f, Cocoa),
-                new(Vector3.Lerp(basePoint, tip, .73f) + normal * .017f, 3.25f, new(74, 61, 45)),
-                new(tip, 2.45f, Dark),
-                new(tip + fingers * .019f - normal * .012f, 0, Dark)
+                new(knuckle, 3.25f, new(74, 61, 45)),
+                new(tip, ArmPose.FingerRadius, Dark),
+                new(tip + fingers * .019f + normal * float.Lerp(-.012f, .034f, arm.Button), 0, Dark)
             ], across, 16, 3, 1);
         }
         var inward = outward.HasValue || fingers.Y < 0 ? across : -across;

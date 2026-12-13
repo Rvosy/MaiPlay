@@ -15,15 +15,35 @@ public sealed class SeekTimeline : Control
     private static readonly Pen Left = new(Brush.Parse("#71B9FD"), 12), Right = new(Brush.Parse("#FF879E"), 12);
     private static readonly Pen Issue = new(Brush.Parse("#FF4F55"), 2);
     private static readonly Pen CursorLine = new(Brushes.White, 1.5);
-    private IReadOnlyList<PlannedStroke> _strokes = [];
+    private (HandSide Hand, double Start, double End)[] _strokes = [];
     private StreamGeometry? _leftLane, _rightLane;
     private double _laneWidth;
-    public void SetStrokes(IReadOnlyList<PlannedStroke>? strokes)
+    public void SetStrokes(IReadOnlyList<PlannedStroke>? strokes, HandReplay? replay = null)
     {
-        _strokes = strokes ?? [];
+        _strokes = strokes?.Select(s => (s.Hand, s.Start, s.End)).ToArray() ??
+            (replay is null ? [] : ContactSpans(replay).ToArray());
         _laneWidth = 0;
         InvalidateVisual();
     }
+
+    // 外部手顺只有连续轨迹。直接画接触到释放的区间，避免把一次扫动拆成多次点按。
+    internal static IEnumerable<(HandSide Hand, double Start, double End)> ContactSpans(HandReplay replay)
+    {
+        foreach (var hand in replay.Hands)
+        {
+            double? start = null;
+            foreach (var frame in replay.TrackFor(hand)!.Frames)
+            {
+                if (frame.Contacts.Count != 0) start ??= frame.Time;
+                else if (start is { } from)
+                {
+                    yield return (hand, from, frame.Time);
+                    start = null;
+                }
+            }
+        }
+    }
+
     private bool _scrubbing, _panning;
     private double _panX, _panStart;
     private IReadOnlyList<double> _issues = [];
@@ -51,6 +71,7 @@ public sealed class SeekTimeline : Control
 
     public void SetTime(double time) { _time = time; InvalidateVisual(); }
     public void SetIssues(IReadOnlyList<double> issues) { _issues = issues; InvalidateVisual(); }
+    internal void FocusPreview() => SetView(_time - 1, Math.Min(12, _end - _start));
     public void Fit() => SetView(_start, _end - _start);
     public void Zoom(double factor) => ZoomAt(factor, Math.Clamp(_time, _viewStart, _viewEnd));
 
@@ -96,7 +117,7 @@ public sealed class SeekTimeline : Control
         var width = TrackWidth;
         context.DrawRectangle(Track, null, new(8, 5, width, 14), 3, 3);
         context.DrawRectangle(Track, null, new(8, 24, width, 14), 3, 3);
-        if (_strokes.Count > 0)
+        if (_strokes.Length > 0)
         {
             if (_laneWidth != width) BuildLanes(width);
             context.DrawGeometry(null, Left, _leftLane!);

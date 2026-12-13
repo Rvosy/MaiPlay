@@ -3,16 +3,6 @@ using Avalonia;
 
 namespace MaiPlay.Rendering;
 
-/// <summary>操作面板以判定圈中心为轴向后倾斜。倾角为侧视图估算值。</summary>
-internal static class PanelSpace
-{
-    private const float Tilt = 12 * MathF.PI / 180;
-    private static readonly Matrix4x4 Rotation = Matrix4x4.CreateRotationX(-Tilt);
-    public static Vector3 World(Vector3 local) => Vector3.Transform(local, Rotation);
-    public static Vector3 Local(Vector3 world) => Vector3.Transform(world, Matrix4x4.Transpose(Rotation));
-    public static readonly Vector3 Normal = World(Vector3.UnitZ);
-}
-
 /// <summary>正交相机。面板和机柜各表面共用世界坐标投影。</summary>
 internal readonly struct SceneCamera
 {

@@ -75,7 +75,8 @@ def collect(output, library):
     rendering = probe / 'renderer'
     rendering.mkdir(parents=True)
     for file in ['PlayerModel', 'PlayerMotion', 'CharacterMesh', 'SceneCamera', 'CabinetModel']:
-        copy2(Path('src/MaiPlay/Rendering') / (file + '.cs'), rendering)
+        source = 'src/MaiPlay.Core' if file == 'PlayerMotion' else 'src/MaiPlay/Rendering'
+        copy2(Path(source) / (file + '.cs'), rendering)
     arm = build(HERE / 'arms', probe / 'frozen', 'ArmProbe', '-p:Rendering=' + str(rendering.resolve()),
                 '-p:CoreAssembly=' + str(binaries['baseline'].resolve().with_name('MaiPlay.Core.dll')))
     for name, args in [('mirror', ['--mirror']), ('rest', ['--rest', output / 'runs/baseline']),

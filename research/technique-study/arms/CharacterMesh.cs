@@ -7,9 +7,18 @@ namespace MaiPlay.Rendering;
 // 直接比较世界坐标的三角形，省去着色、投影与光栅化。
 internal sealed class CharacterMesh
 {
-    private static readonly Action<CharacterMesh, ArmPose, int> DrawArm = typeof(PlayerModel)
-        .GetMethod("DrawArm", BindingFlags.NonPublic | BindingFlags.Static)!
-        .CreateDelegate<Action<CharacterMesh, ArmPose, int>>();
+    private static readonly Action<CharacterMesh, ArmPose, int> DrawArm = BindArm();
+
+    private static Action<CharacterMesh, ArmPose, int> BindArm()
+    {
+        var method = typeof(PlayerModel).GetMethod("DrawArm", BindingFlags.NonPublic | BindingFlags.Static)!;
+        if (method.GetParameters().Length == 3)
+            return method.CreateDelegate<Action<CharacterMesh, ArmPose, int>>();
+        // 支持带演出手掌朝向的角色模型，普通游玩仍使用默认朝向。
+        var draw = method.CreateDelegate<Action<CharacterMesh, ArmPose, int, Vector3?>>();
+        return (mesh, pose, side) => draw(mesh, pose, side, null);
+    }
+
     private static readonly Vector2[] Circle = Enumerable.Range(0, 96)
         .Select(i => new Vector2(MathF.Cos(i * MathF.Tau / 96), MathF.Sin(i * MathF.Tau / 96))).ToArray();
 
