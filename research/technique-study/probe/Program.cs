@@ -5,10 +5,11 @@ using MaiPlay.Core;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 if (args is ["micro", var file]) Matrix(file);
+else if (args is ["preparation", var song, var result]) Preparation.Measure(song, result);
 else if (args is ["tails", var source, var directory]) SlideTails.Measure(source, directory);
 else if (args is ["exchange", var chart, var log, var dest]) Handoff.Compare(chart, log, dest);
 else if (args is ["scan", var library, var output, ..]) Scan(library, output, args.Skip(3).ToHashSet());
-else throw new ArgumentException("Study micro 输出文件 | scan 曲库 输出文件 [编号-难度 …] | tails 谱面 求解目录 | exchange 谱面 轨迹 输出目录");
+else throw new ArgumentException("Study micro 输出文件 | scan 曲库 输出文件 [编号-难度 …] | preparation 谱面 求解目录 | tails 谱面 求解目录 | exchange 谱面 轨迹 输出目录");
 
 static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
 
