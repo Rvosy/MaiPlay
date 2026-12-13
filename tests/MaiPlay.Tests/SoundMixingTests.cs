@@ -43,6 +43,39 @@ public sealed class SoundMixingTests
     }
 
     [Fact]
+    public void StarHeadSlideAndBreakTailMixAtHalfVolumeWithoutChangingOrdinaryHits()
+    {
+        WithBank(sounds =>
+        {
+            sounds.Volume = .25f;
+            var head = Tap(0) with { Note = new ChartNote { Kind = NoteKind.Tap, IsStar = true } };
+            var slide = new PlaybackEvent(PlaybackEventKind.Started, new ChartNote { Kind = NoteKind.Slide }, 0);
+            var breakSlide = slide with { Note = slide.Note with { IsBreak = true } };
+            var tail = breakSlide with { Kind = PlaybackEventKind.Perfect };
+            var breakTap = Tap(0) with { Note = new ChartNote { Kind = NoteKind.Tap, IsBreak = true } };
+
+            void Check(float voices, params PlaybackEvent[] events)
+            {
+                sounds.Schedule(events);
+                var buffer = new float[2];
+                sounds.Mix(new ConstantMusic(.1f), 0, 1, false).Read(buffer, 0, buffer.Length);
+                Assert.Equal(.1f + .9f * sounds.Volume * voices, buffer[0], 5);
+                Assert.Equal(.1f + .45f * sounds.Volume * voices, buffer[1], 5);
+            }
+
+            Check(.5f, head);
+            Check(.5f, slide, slide);
+            Check(.5f, breakSlide);
+            Check(1f, tail); // 滑尾和 Break 各半份。
+            Check(1f, Tap(0));
+            Check(1f, head, Tap(0));
+            Check(1f, Tap(0), head);
+            Check(2f, breakTap);
+            Check(2.5f, tail, breakTap);
+        }, "slide.wav", "slide_break_start.wav", "slide_break_slide.wav", "break.wav", "break_tap.wav");
+    }
+
+    [Fact]
     public void OverlappingImportedEffectsStayWithinPcmRangeAndPreserveStereoBalance()
     {
         WithBank(sounds =>
@@ -156,7 +189,7 @@ public sealed class SoundMixingTests
     private static PlaybackEvent Tap(double time) => new(PlaybackEventKind.Perfect,
         new ChartNote { Kind = NoteKind.Tap }, time);
 
-    private static void WithBank(Action<SoundEffects> check)
+    private static void WithBank(Action<SoundEffects> check, params string[] extraClips)
     {
         var directory = Path.Combine(Path.GetTempPath(), "MaiPlay-sound-" + Guid.NewGuid());
         Directory.CreateDirectory(directory);
@@ -165,7 +198,8 @@ public sealed class SoundMixingTests
             using (var writer = new WaveFileWriter(Path.Combine(directory, "tap_perfect.wav"),
                        WaveFormat.CreateIeeeFloatWaveFormat(48000, 2)))
                 for (var i = 0; i < 48000; i++) { writer.WriteSample(.9f); writer.WriteSample(.45f); }
-            File.Copy(Path.Combine(directory, "tap_perfect.wav"), Path.Combine(directory, "touch_Hold_riser.wav"));
+            foreach (var name in extraClips.Append("touch_Hold_riser.wav"))
+                File.Copy(Path.Combine(directory, "tap_perfect.wav"), Path.Combine(directory, name));
             using var sounds = new SoundEffects { Volume = .65f };
             sounds.LoadDirectory(directory);
             check(sounds);

@@ -14,6 +14,7 @@ public sealed class SoundEffects : IDisposable
         "touch_hanabi.wav", "answer.wav", "answer_clock.wav", "answer_mine.wav", "tap_miss.wav"
     ];
     internal static readonly WaveFormat Format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+    private const float StarGain = .5f;
     private Dictionary<string, SoundClip> _clips = [];
     private WaveOutput? _preview;
     private volatile float _volume = .65f;
@@ -69,7 +70,7 @@ public sealed class SoundEffects : IDisposable
         int riser = -1;
         foreach (var group in events.GroupBy(e => e.Time).OrderBy(g => g.Key))
         {
-            var requests = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var requests = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in group)
             {
                 if (e.Note.Kind == NoteKind.TouchHold)
@@ -77,10 +78,13 @@ public sealed class SoundEffects : IDisposable
                     if (e.Kind is PlaybackEventKind.Started or PlaybackEventKind.Held) held.Add(e.Note.Id);
                     else if (e.Kind == PlaybackEventKind.Released || e.IsFinal) held.Remove(e.Note.Id);
                 }
-                requests.UnionWith(GetOneShotClips(e));
+                // 星头和 Break 尾音与普通击打共用采样。同拍只播放一次，保留较响的请求。
+                float gain = e.Note.Kind == NoteKind.Slide || e.Note.IsStar ? StarGain : 1f;
+                foreach (var name in GetOneShotClips(e))
+                    requests[name] = Math.Max(requests.GetValueOrDefault(name), gain);
             }
-            foreach (var name in requests)
-                if (_clips.TryGetValue(name, out var clip)) cues.Add(new(group.Key, clip.Samples));
+            foreach (var (name, gain) in requests)
+                if (_clips.TryGetValue(name, out var clip)) cues.Add(new(group.Key, clip.Samples, Gain: gain));
             if (held.Count > 0 && riser < 0 && _clips.TryGetValue("touch_Hold_riser.wav", out var sound))
             {
                 riser = cues.Count;
@@ -95,7 +99,7 @@ public sealed class SoundEffects : IDisposable
         _cues = cues.ToArray();
     }
 
-    private readonly record struct Cue(double Time, float[] Samples, double? End = null);
+    private readonly record struct Cue(double Time, float[] Samples, double? End = null, float Gain = 1f);
 
     internal ISampleProvider Mix(ISampleProvider music, double origin, double rate, bool seeking)
         => new StereoPeakLimiter(new ReplayMix(music, this, _cues, origin, rate, seeking));
@@ -103,7 +107,7 @@ public sealed class SoundEffects : IDisposable
     private sealed class ReplayMix(ISampleProvider music, SoundEffects bank, Cue[] cues,
         double origin, double rate, bool seeking) : ISampleProvider
     {
-        private readonly List<(float[] Samples, long Start, long End)> _voices = new(16);
+        private readonly List<(float[] Samples, long Start, long End, float Gain)> _voices = new(16);
         private long _frame;
         private int _next;
         public WaveFormat WaveFormat => Format;
@@ -121,12 +125,13 @@ public sealed class SoundEffects : IDisposable
                 long start = Math.Max(0, Frame(cue.Time));
                 long end = start + cue.Samples.Length / 2;
                 if (cue.End is double stop && double.IsFinite(stop)) end = Math.Min(end, Frame(stop));
-                if (end > start) _voices.Add((cue.Samples, start, end));
+                if (end > start) _voices.Add((cue.Samples, start, end, cue.Gain));
             }
-            float gain = bank.Enabled ? bank.Volume : 0;
+            float volume = bank.Enabled ? bank.Volume : 0;
             for (int i = _voices.Count - 1; i >= 0; i--)
             {
                 var voice = _voices[i];
+                float gain = volume * voice.Gain;
                 long first = Math.Max(_frame, voice.Start);
                 int src = (int)(first - voice.Start) * 2;
                 int dest = offset + (int)(first - _frame) * 2;

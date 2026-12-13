@@ -20,6 +20,8 @@ MP3 的界面时长采用 Windows 解码器报告的 PCM 长度，可能包含�
 
 ## 事件语义
 
+星头、Slide 和 Wifi 的起滑声、Break 滑轨的完成音都按音效音量的 50% 混入。普通击打保持原音量。同一时刻多个音符共用同一个音效文件时，只按其中最高的音量播放一次。
+
 参考 MajdataPlay `dev` 提交 `dc19722d602f099131d93b37091624ad30150ad1` 的 `NoteAudioManager.cs` 及 `TapDrop.cs`、`HoldDrop.cs`、`TouchDrop.cs`、`TouchHoldDrop.cs`、`SlideBase.cs`、`WifiDrop.cs` 调用链。分档与触发分支已按 GPL-3.0 适配，源文件保留固定版本归属。
 
 | 事件 | 声音 |
