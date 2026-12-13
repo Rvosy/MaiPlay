@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:render="using:MaiPlay.Rendering"
-        x:Class="MaiPlay.MainWindow" Title="MaiPlay"
+        x:Class="MaiPlay.MainWindow" Title="MaiPlay · 手顺实验版"
         Width="1260" Height="860" MinWidth="960" MinHeight="720">
   <Grid>
     <Grid x:Name="MainPage" RowDefinitions="64,*,132" DragDrop.AllowDrop="True">

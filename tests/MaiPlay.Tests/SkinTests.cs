@@ -27,6 +27,16 @@ public sealed class SkinTests
     });
 
     [Fact]
+    public void ReplayTimelineSeparatesLiftedStrikesAndMergesContinuousSweeps()
+    {
+        HandContact[] contact = [new("finger", InputChannel.Button, default, .04)];
+        var replay = new HandReplay([new(HandSide.Right, [
+            new(0, default, []), new(1, new(0, 1), contact), new(1.1, new(1, 0), contact),
+            new(1.2, new(1, 0), []), new(2, new(0, 1), contact), new(2.1, new(0, 1), [])])]);
+        Assert.Equal([(HandSide.Right, 1d, 1.2), (HandSide.Right, 2d, 2.1)], SeekTimeline.ContactSpans(replay));
+    }
+
+    [Fact]
     public void TimelineDragSeeksOnReleaseAndZoomKeepsTargetVisible()
     {
         _ = AvaloniaReady.Value;
@@ -494,6 +504,63 @@ public sealed class SkinTests
         bitmap.Save(path);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PreviewRequiresItsOwnHandLogAndLeavesSavedSettingsAlone(bool available)
+    {
+        _ = AvaloniaReady.Value;
+        var old = Environment.GetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY");
+        var profile = Directory.CreateTempSubdirectory("maiplay-preview-");
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new Avalonia.Threading.AvaloniaSynchronizationContext());
+        Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", profile.FullName);
+        try
+        {
+            var sample = Path.Combine(FindWorkspace(), "samples", "HandReplay");
+            var window = new MainWindow();
+            try
+            {
+                var input = Path.Combine(sample, available ? "hands.json" : "missing.json");
+                Initialize(window, [sample, "--difficulty", "4", "--input", input,
+                    "--preview-at", "2.375", "--preview-name", "A 原手顺"]);
+                var field = window.FindControl<GameView>("Playfield")!;
+                Assert.Equal(available, field.HasPlayer);
+                if (available)
+                {
+                    Assert.EndsWith("A 原手顺", window.Title);
+                    Assert.Equal(4, field.Chart?.Difficulty);
+                    if (window.FindControl<SeekTimeline>("Progress")!.IsEnabled)
+                        Assert.Equal(2.375, field.Time, 3);
+                }
+                else
+                {
+                    Assert.Null(field.Session);
+                    Assert.Contains("输入日志无法读取", window.FindControl<TextBlock>("SettingsStatus")!.Text);
+                }
+            }
+            finally { window.Close(); }
+            Assert.False(File.Exists(Path.Combine(profile.FullName, "settings.json")));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+            Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", old);
+            profile.Delete(true);
+        }
+    }
+
+    private static void Initialize(MainWindow window, string[] args)
+    {
+        var init = window.InitializeAsync(args);
+        while (!init.IsCompleted)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+        Assert.True(init.IsCompletedSuccessfully, init.Exception?.ToString());
+    }
+
     [Fact]
     public void AlgorithmWorkspaceStartsWithSolvedHandsAndDefaultAssets()
     {
@@ -512,13 +579,7 @@ public sealed class SkinTests
             host.Content = page;
             host.Show();
             var chart = Environment.GetEnvironmentVariable("MAIPLAY_TEST_CHART");
-            var init = window.InitializeAsync(chart is null ? [] : [chart]);
-            while (!init.IsCompleted)
-            {
-                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-                Thread.Sleep(5);
-            }
-            Assert.True(init.IsCompletedSuccessfully, init.Exception?.ToString());
+            Initialize(window, chart is null ? [] : [chart]);
             var field = window.FindControl<GameView>("Playfield")!;
             Assert.Equal(PlayMode.Algorithm, field.Session?.Mode);
             Assert.True(field.HasPlayer);

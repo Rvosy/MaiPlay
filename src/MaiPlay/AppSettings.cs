@@ -4,10 +4,10 @@ namespace MaiPlay;
 
 public sealed class AppSettings
 {
-    // 隔离实例和窗口验收可使用独立目录，普通启动沿用本机设置。
+    // 实验版只复用已安装资源，最近打开的谱面、输入日志和导入目录独立。
     private static string UserDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MaiPlay");
     public static string DataDirectory => Environment.GetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY") is { Length: > 0 } directory
-        ? Path.GetFullPath(directory) : UserDirectory;
+        ? Path.GetFullPath(directory) : Path.Combine(UserDirectory, "HandTechnique");
     public static string AssetDirectory(string name)
     {
         foreach (var root in new[] { AppContext.BaseDirectory, DataDirectory, UserDirectory })
