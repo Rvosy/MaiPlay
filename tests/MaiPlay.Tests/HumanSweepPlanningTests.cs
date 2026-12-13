@@ -26,7 +26,56 @@ public sealed class HumanSweepPlanningTests
     {
         var keys = Enumerable.Range(0, 9).Select(i => Key(start, direction, i));
         var chart = SimaiParser.ParseChart($"({bpm}){{32}}{string.Join(',', keys)},E", first: 1.003);
-        Verify(HumanPlanner.Plan(chart));
+        VerifyContinuousCircle(HumanPlanner.Plan(chart));
+    }
+
+    [Fact]
+    public void EightKeysWithoutReturningToTheFirstStillSweepInOneMotion()
+    {
+        var chart = SimaiParser.ParseChart("(120){#0.06}4,3,2,1,8,7,6,5,E", first: 1.003);
+        VerifyContinuousCircle(HumanPlanner.Plan(chart));
+    }
+
+    [Theory]
+    [InlineData("0.02840909")]
+    [InlineData("0.125")]
+    public void NeitherAnUnreachableArcNorASlowCircleForcesOneHand(string interval)
+    {
+        var chart = SimaiParser.ParseChart($"(120){{#{interval}}}1,2,3,4,5,6,7,8,1,E", first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved);
+        Assert.Equal(2, plan.Strokes.Select(s => s.Hand).Distinct().Count());
+        foreach (var pair in plan.Strokes.Zip(plan.Strokes.Skip(1)))
+        {
+            if (pair.First.Hand != pair.Second.Hand) Assert.Null(pair.Second.SweepFromNoteId);
+            if (pair.Second.SweepFromNoteId is { } from && interval != "0.125") Assert.Equal(pair.First.NoteId, from);
+        }
+    }
+
+    [Fact]
+    public void ReversingIntoTwoFastLanesPreservesBothStarHeads()
+    {
+        var chart = SimaiParser.ParseChart("(176){16}3,6,1b,8,1,8,{24}2b,3,4,8b,7,6,1b,2,3,7b,6,5," +
+            "{32}2b,3,4,5,6,7,8,1,2b/7x,6,5,4,3,2,1,8,{48}3b/7b,2/6,1/5," +
+            "4$q8[0.340909090909##0.170454545455]/8$q4[0.340909090909##0.170454545455],E", first: 1.397727272727);
+        var plan = HumanPlanner.Plan(chart);
+        Verify(plan);
+        var stars = plan.Strokes.Where(s => chart.Notes[s.NoteId] is { IsStar: true, Kind: NoteKind.Tap }).ToArray();
+        Assert.Equal(2, stars.Length);
+        Assert.Equal(2, stars.Select(s => s.Hand).Distinct().Count());
+    }
+
+    private static void VerifyContinuousCircle(HandPlan plan)
+    {
+        Verify(plan);
+        var hand = Assert.Single(plan.Strokes.Select(s => s.Hand).Distinct());
+        Assert.Equal(plan.Chart.Notes.Count, plan.Strokes.Count);
+        Assert.Null(plan.Strokes[0].SweepFromNoteId);
+        foreach (var (before, after) in plan.Strokes.Zip(plan.Strokes.Skip(1)))
+            Assert.Equal(before.NoteId, after.SweepFromNoteId);
+        var frames = plan.Replay.TrackFor(hand)!.Frames;
+        foreach (var frame in frames.Where(f => f.Time >= plan.Strokes[0].Start && f.Time <= plan.Strokes[^1].Start))
+            Assert.Contains(frame.Contacts, c => c.Channel == InputChannel.Button);
     }
 
     [Theory]

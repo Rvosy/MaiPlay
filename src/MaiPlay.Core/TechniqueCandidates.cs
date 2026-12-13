@@ -8,7 +8,11 @@ public sealed record TechniqueCandidate(string Name, IReadOnlyList<HandSide?> Ha
 public static class TechniqueCandidates
 {
     public static IReadOnlyList<TechniqueCandidate> For(PatternSegment segment,
-        double preferredStrikeInterval = HumanMotionModel.DefaultPreferredStrikeIntervalSeconds, bool refineSweepTiming = false)
+        double preferredStrikeInterval = HumanMotionModel.DefaultPreferredStrikeIntervalSeconds, bool refineSweepTiming = false) =>
+        Create(segment, preferredStrikeInterval, TechniquePhrase.IsFastSweep(segment), refineSweepTiming);
+
+    internal static IReadOnlyList<TechniqueCandidate> Create(PatternSegment segment,
+        double preferredStrikeInterval, bool fastSweep, bool refineSweepTiming)
     {
         var count = segment.Demands.Count;
         var candidates = new List<TechniqueCandidate>();
@@ -98,9 +102,6 @@ public static class TechniqueCandidates
                 break;
             case PatternKind.Stair:
             case PatternKind.Rotation:
-                var fastSweep = segment.Demands.Zip(segment.Demands.Skip(1), (a, b) =>
-                    (b.Start - a.Start) / Math.Abs(PatternAnalyzer.ButtonStep(a.Note.StartPosition, b.Note.StartPosition)))
-                    .All(interval => interval <= HumanMotionModel.FastSweepIntervalSeconds + 1e-8);
                 Alternating(.1);
                 SameHand("strike", .2);
                 SameHand("sweep", fastSweep ? 0 : .15, segment.Direction);

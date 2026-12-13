@@ -23,6 +23,31 @@ public sealed class HumanRepetitionPlanningTests
     }
 
     [Theory]
+    [InlineData("0.03125", 2, 3)]
+    [InlineData("0.05", 5, 4)]
+    [InlineData("0.06", 1, 8)]
+    [InlineData("0.0625", 8, 7)]
+    public void RapidTrillKeepsEachHandOnItsOwnKey(string interval, int a, int b)
+    {
+        var notes = Enumerable.Range(0, 13).Select(i => i % 2 == 0 ? a : b);
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart($"(120){{#{interval}}}{string.Join(',', notes)},E", first: 1.003));
+        Verify(plan);
+        Assert.Equal(13, plan.Strokes.Count);
+        Assert.Equal(2, plan.Strokes.Select(s => s.Hand).Distinct().Count());
+        foreach (var lane in plan.Strokes.GroupBy(s => plan.Chart.Notes[s.NoteId].StartPosition))
+            Assert.Single(lane.Select(s => s.Hand).Distinct());
+    }
+
+    [Fact]
+    public void SustainedTouchTakesPriorityOverAlternation()
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(120){#0.09}Ch[#1],1,2,1,2,1,2,E", first: 1));
+        Verify(plan);
+        var hold = Assert.Single(plan.Strokes, s => plan.Chart.Notes[s.NoteId].Kind == NoteKind.TouchHold);
+        Assert.All(TapHands(plan, 6), hand => Assert.NotEqual(hold.Hand, hand));
+    }
+
+    [Theory]
     [MemberData(nameof(FastRepeatCases))]
     public void FastSameKeyRepeatsAlternateHandsWhenBothAreAvailable(double interval, int key, int strikeCount)
     {
