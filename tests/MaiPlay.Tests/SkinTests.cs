@@ -297,9 +297,14 @@ public sealed class SkinTests
     public void PlaybackOverlayTracksJudgementsAndKeyboardControls()
     {
         _ = AvaloniaReady.Value;
-        var window = new MainWindow();
+        var oldDirectory = Environment.GetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY");
+        var profile = Directory.CreateTempSubdirectory("maiplay-overlay-");
+        Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", profile.FullName);
+        MainWindow? window = null;
         try
         {
+            window = new MainWindow();
+            Assert.Equal("MaiPlay", window.Title);
             var chart = SimaiParser.ParseChart("(120){4}1,2,E", first: 1);
             var session = new PlaybackSession(chart, PlayMode.AutoPlay);
             var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
@@ -349,7 +354,15 @@ public sealed class SkinTests
             Press(Key.F11);
             Assert.Equal(WindowState.Maximized, window.WindowState);
         }
-        finally { window.Close(); }
+        finally
+        {
+            try { window?.Close(); }
+            finally
+            {
+                Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", oldDirectory);
+                profile.Delete(true);
+            }
+        }
     }
 
     [Fact]
