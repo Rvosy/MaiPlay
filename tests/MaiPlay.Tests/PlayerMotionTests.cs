@@ -73,6 +73,74 @@ public sealed class PlayerMotionTests
     }
 
     [Theory]
+    [InlineData(HandSide.Left, 1)]
+    [InlineData(HandSide.Right, -1)]
+    public void OnlyIdleHandYieldsDuringRiskyCrossing(HandSide idle, int sign)
+    {
+        var active = idle == HandSide.Left ? HandSide.Right : HandSide.Left;
+        var contact = new HandContact("palm", InputChannel.Touch, default, .1);
+        ChartPoint crossed = new(sign * .9, 0), held = new(-sign * .6, 0);
+        var replay = new HandReplay([
+            new(idle, [new(0, crossed, [contact]), new(1, crossed, []),
+                new(3, crossed, [contact]), new(4, crossed, [])]),
+            new(active, [new(0, held, [contact]), new(4, held, [])])
+        ]);
+        var motion = new PlayerMotion(replay);
+        Vector3 Palm(HandSide hand, double time)
+        {
+            var pose = motion.At(time);
+            return PanelSpace.Local(hand == HandSide.Left ? pose.Left.Palm : pose.Right.Palm);
+        }
+
+        var middle = motion.At(2);
+        Assert.True(sign * Palm(idle, 2).X < 0);
+        Assert.Equal(crossed, replay.PoseAt(idle, 2)!.Position);
+        foreach (var time in new[] { 0d, 1, 1.25, 2, 2.75, 3, 3.5 })
+        {
+            Assert.Equal((float)held.X, Palm(active, time).X, 5);
+            Assert.Equal(ArmPose.ContactDepth, Palm(active, time).Z, 5);
+            if (time <= 1 || time >= 3)
+            {
+                Assert.Equal((float)crossed.X, Palm(idle, time).X, 5);
+                Assert.Equal(ArmPose.ContactDepth, Palm(idle, time).Z, 5);
+            }
+        }
+        Assert.Equal(middle, motion.At(2));
+    }
+
+    [Fact]
+    public void SeparateIdleHandsKeepTheRecordedPath()
+    {
+        var contact = new HandContact("palm", InputChannel.Touch, default, .1);
+        HandTrack Track(HandSide hand, int sign) => new(hand, [
+            new(0, new(sign, 0), [contact]), new(1, new(sign, 0), []),
+            new(2, new(sign * .6, .2), []), new(3, new(sign, 0), [contact]), new(4, new(sign, 0), [])]);
+        var replay = new HandReplay([Track(HandSide.Left, -1), Track(HandSide.Right, 1)]);
+        var motion = new PlayerMotion(replay);
+        foreach (var time in new[] { 1.1, 1.5, 2, 2.25, 2.9 })
+        {
+            var pose = motion.At(time);
+            Assert.Equal((float)replay.PoseAt(HandSide.Left, time)!.Position.X, pose.Left.Palm.X, 5);
+            Assert.Equal((float)replay.PoseAt(HandSide.Right, time)!.Position.X, pose.Right.Palm.X, 5);
+        }
+    }
+
+    [Fact]
+    public void SaturatedTransitionLeavesNoSpeedForAdditionalRetreat()
+    {
+        var contact = new HandContact("palm", InputChannel.Touch, default, .1);
+        ChartPoint crossed = new(.9375, 0), held = new(-.6, 0);
+        // 1/32 秒移动 0.9375，已用完每秒 30 个判定半径的平面速度。
+        var motion = new PlayerMotion(new HandReplay([
+            new(HandSide.Left, [new(0, default, [contact]), new(1, default, []),
+                new(1 + 1d / 32, crossed, []), new(3, crossed, [contact]), new(4, crossed, [])]),
+            new(HandSide.Right, [new(0, held, [contact]), new(4, held, [])])
+        ]));
+
+        Assert.Equal((float)crossed.X, motion.At(2).Left.Palm.X, 5);
+    }
+
+    [Theory]
     [InlineData(-1.1f, .3f, .46f)]
     [InlineData(0, 0, 1)]
     [InlineData(.82f, .32f, 1)]
