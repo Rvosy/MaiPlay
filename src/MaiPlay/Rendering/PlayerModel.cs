@@ -205,16 +205,20 @@ internal static class PlayerModel
             new(palm + fingers * .135f, 0, Dark)
         ], X, 32, 3, 4);
 
+        var drop = arm.FingerDrop;
         for (int i = -1; i <= 1; i++)
         {
             var basePoint = palm + across * (i * .091f);
-            var tip = basePoint + fingers * (i == 0 ? .219f : .188f) - normal * .032f + across * (i * .014f);
+            var tip = basePoint + fingers * (i == 0 ? ArmPose.FingerLength : .188f) - normal * drop + across * (i * .014f);
+            // 按键时让指腹截面与键帽相切，掌心略微抬起。
+            var knuckle = Vector3.Lerp(Vector3.Lerp(basePoint, tip, .73f) + normal * .017f,
+                tip - fingers * .06f + normal * .034f, arm.Button);
             Limb(mesh, [
                 new(basePoint, 2.8f, Cocoa),
                 new(basePoint + fingers * .065f, 3.85f, Cocoa),
-                new(Vector3.Lerp(basePoint, tip, .73f) + normal * .017f, 3.25f, new(74, 61, 45)),
-                new(tip, 2.45f, Dark),
-                new(tip + fingers * .019f - normal * .012f, 0, Dark)
+                new(knuckle, 3.25f, new(74, 61, 45)),
+                new(tip, ArmPose.FingerRadius, Dark),
+                new(tip + fingers * .019f + normal * float.Lerp(-.012f, .034f, arm.Button), 0, Dark)
             ], across, 16, 3, 1);
         }
         var inward = fingers.Y < 0 ? across : -across;

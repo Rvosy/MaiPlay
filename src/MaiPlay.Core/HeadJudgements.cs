@@ -7,8 +7,9 @@ namespace MaiPlay.Core;
 internal sealed class HeadJudgements
 {
     private const double Frame = 1.0 / 60;
+    internal const double TapCriticalWindow = Frame;
     internal const double EarlyInputWindow = 9 * Frame;
-    private const double BoundaryTolerance = 1e-10;
+    internal const double BoundaryTolerance = 1e-10;
     private readonly Runtime[] _notes;
     private readonly Runtime?[] _byId;
     private readonly Runtime[][] _byKind;
@@ -215,7 +216,7 @@ internal sealed class HeadJudgements
     {
         if (isEx) return AchievementGrade.Perfect;
         var absolute = Math.Abs(difference);
-        var step = absolute <= Frame + BoundaryTolerance ? 0 :
+        var step = absolute <= TapCriticalWindow + BoundaryTolerance ? 0 :
             absolute <= 2 * Frame + BoundaryTolerance ? 1 :
             absolute <= 3 * Frame + BoundaryTolerance ? 2 :
             absolute <= 4 * Frame + BoundaryTolerance ? 3 :

@@ -38,6 +38,85 @@ public sealed class PlayerMotionTests
         }
     }
 
+    [Theory]
+    [InlineData(HandSide.Left)]
+    [InlineData(HandSide.Right)]
+    public void OuterKeyUnderFingerPadForBothHands(HandSide side)
+    {
+        var contact = new HandContact("finger", InputChannel.Button, default, .035);
+        for (int key = 1; key <= 8; key++)
+        {
+            var point = SlidePath.ButtonPosition(key, CabinetGeometry.ButtonRadius);
+            var replay = new HandReplay([new(side, [new(1, point, [contact]), new(1.25, point, [])])]);
+            var motion = new PlayerMotion(replay);
+            var target = SlidePath.ButtonPosition(key, -CabinetModel.ButtonFace.Center.Y);
+            foreach (var time in new[] { 1d, 1.15, 1.25 })
+            {
+                var pose = motion.At(time);
+                var arm = side == HandSide.Left ? pose.Left : pose.Right;
+                var pad = PanelSpace.Local(arm.Palm + arm.FingerDirection * ArmPose.FingerLength);
+                pad.Z -= arm.FingerDrop + ArmPose.FingerRadius * PlayerModel.Unit;
+                Assert.Equal((float)target.X, pad.X, 5);
+                Assert.Equal(-(float)target.Y, pad.Y, 5);
+                Assert.Equal(0, pad.Z, 5);
+                Assert.True(PanelSpace.Local(arm.Palm).Z > ArmPose.ContactDepth);
+                Assert.Equal(PlayerMotion.PalmLength, Vector3.Distance(arm.Wrist, arm.Palm), 5);
+                Assert.Equal(point, replay.PoseAt(side, time)!.Position);
+            }
+        }
+    }
+
+    [Fact]
+    public void SweepKeepsItsAngleAndReleasesBeforeTouchSlide()
+    {
+        var key = new HandContact("finger", InputChannel.Button, default, .035);
+        var screen = key with { Channel = InputChannel.Touch };
+        ChartPoint Button(int button) => SlidePath.ButtonPosition(button, CabinetGeometry.ButtonRadius);
+        var slide = SlidePath.ButtonPosition(4);
+        var replay = new HandReplay([new(HandSide.Right, [
+            new(1, Button(3), [key]), new(1.08, Button(4), [key]), new(1.105, Button(4), []),
+            new(1.12, slide, [screen]), new(1.22, default, [])
+        ])]);
+        var motion = new PlayerMotion(replay);
+        foreach (var time in new[] { 1.01, 1.04, 1.07 })
+        {
+            var arm = motion.At(time).Right;
+            var pad = PanelSpace.Local(arm.Palm + arm.FingerDirection * ArmPose.FingerLength);
+            var p = replay.PoseAt(HandSide.Right, time)!.Position;
+            var scale = CabinetModel.ButtonRadius / CabinetGeometry.ButtonRadius;
+            Assert.Equal((float)(scale * p.X), pad.X, 5);
+            Assert.Equal((float)(-scale * p.Y), pad.Y, 5);
+        }
+        foreach (var edge in new[] { 1d, 1.08, 1.105, 1.12, 1.22 })
+            Assert.InRange(Vector3.Distance(motion.At(edge - 1e-6).Right.Palm, motion.At(edge + 1e-6).Right.Palm), 0, .0001f);
+        foreach (var time in new[] { 1.12, 1.15, 1.2 })
+        {
+            var point = replay.PoseAt(HandSide.Right, time)!.Position;
+            var palm = PanelSpace.Local(motion.At(time).Right.Palm);
+            Assert.Equal((float)point.X, palm.X, 5);
+            Assert.Equal((float)-point.Y, palm.Y, 5);
+            Assert.Equal(ArmPose.ContactDepth, palm.Z, 5);
+        }
+    }
+
+    [Fact]
+    public void ExternalTrackCanChangeChannelWithoutAnEmptyFrame()
+    {
+        var button = new HandContact("finger", InputChannel.Button, default, .035);
+        var touch = button with { Channel = InputChannel.Touch };
+        var point = SlidePath.ButtonPosition(5, CabinetGeometry.ButtonRadius);
+        var slide = SlidePath.ButtonPosition(5);
+        var replay = new HandReplay([new(HandSide.Left, [
+            new(1, point, [button]), new(1.05, slide, [touch]), new(1.1, slide, [touch]), new(1.2, point, [button]),
+            new(1.3, point, [])
+        ])]);
+        var motion = new PlayerMotion(replay);
+        Assert.Equal(1, motion.At(1.2).Left.Button);
+        Assert.Equal(0, motion.At(1.05).Left.Button);
+        Assert.Equal((float)slide.X, motion.At(1.08).Left.Palm.X, 5);
+        Assert.Equal(1, motion.At(1).Left.Button);
+    }
+
     private static HandReplay Replay() => new([
         new(HandSide.Left, [
             new(1, new(-.75, .54), [new("palm", InputChannel.Touch, default, .1)]),

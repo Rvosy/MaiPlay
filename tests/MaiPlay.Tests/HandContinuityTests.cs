@@ -47,6 +47,13 @@ public sealed class HandContinuityTests
     [InlineData(160, true, false)]
     [InlineData(190, false, false)]
     [InlineData(190, true, false)]
+    [InlineData(200, false, false)]
+    [InlineData(210, true, false, true)]
+    [InlineData(220, false, false, true)]
+    [InlineData(240, true, false)]
+    [InlineData(250, false, false, true)]
+    [InlineData(260, true, false)]
+    [InlineData(270, false, false, true)]
     [InlineData(160, false, false, true)]
     [InlineData(160, true, false, true)]
     public void GuidedEntryFollowsTheSweepThenThePhysicalSlideExit(int bpm, bool mirror, bool reorder, bool continueHold = false)
@@ -60,6 +67,7 @@ public sealed class HandContinuityTests
         if (continueHold) passage += mirror ? "{16},,,3h[16:3],,,1" : "{16},,,6h[16:3],,,8";
         var plan = Solve($"({bpm}){passage},E");
         var chart = plan.Chart;
+        Assert.Equal(chart.Notes.Count, plan.Strokes.Count);
         PlannedStroke Stroke(ChartNote n) => Assert.Single(plan.Strokes, s => s.NoteId == n.Id);
         var prefix = Stroke(chart.Notes[2]);
         Assert.Equal(mirror ? HandSide.Left : HandSide.Right, prefix.Hand);
@@ -82,6 +90,67 @@ public sealed class HandContinuityTests
             var outgoing = slides.Skip(2).Single(n => n.StartPosition == slide.EndPosition);
             Assert.Equal(stroke.Hand, Stroke(outgoing).Hand);
         }
+    }
+
+    [Fact]
+    public void AirborneCrossingUsesTheHeightAtTheInstantHandsTradeSides()
+    {
+        var model = new HumanMotionModel();
+        // 横向换位发生在四分之一处，起点、终点和中点均不能代表此时的纵向距离。
+        Assert.True(model.CrossInFlight(new(-.25, 0), new(.75, 1.2), new(0, 0), new(0, 0)));
+        Assert.False(model.CrossInFlight(new(-.25, 0), new(.75, 1.6), new(0, 0), new(0, 0)));
+        Assert.False(model.CrossInFlight(new(-.25, 0), new(.75, 0), new(0, 0), new(1, 0)));
+    }
+
+    [Fact]
+    public void SlideMustReleaseBeforeTheFirstSampleThatCanTriggerTheFollowingButton()
+    {
+        var aligned = 1 + HeadJudgements.EarlyInputWindow;
+        Assert.Equal(1 - PlaybackSession.LogicStep, PlannerTimingFeedback.LastTickBeforeEarlyWindow(aligned), 10);
+        Assert.Equal(1 - PlaybackSession.LogicStep, PlannerTimingFeedback.LastTickBeforeEarlyWindow(aligned + 5e-11), 10);
+        Assert.Equal(1, PlannerTimingFeedback.LastTickBeforeEarlyWindow(aligned + .001), 10);
+    }
+
+    [Fact]
+    public void QuickButtonToSlideTransfersHaveTimeToLiftTheFingersAndLandThePalm()
+    {
+        var chart = SimaiParser.ParseChart("(185){#0.243243243243}7-2[16:1],3-6[16:1]/7,3/8-5[16:1],4-1[16:1]/8,4,E",
+            first: 1.189189189);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved);
+        var model = new HumanMotionModel();
+        foreach (var (strikeId, slideId) in new[] { (4, 1), (5, 3) })
+        {
+            var strike = Assert.Single(plan.Strokes, s => s.NoteId == strikeId);
+            var slide = Assert.Single(plan.Strokes, s => s.NoteId == slideId);
+            Assert.Equal(strike.Hand, slide.Hand);
+            Assert.NotEmpty(plan.Replay.PoseAt(strike.Hand, strike.End - PlaybackSession.LogicStep)!.Contacts);
+            var release = plan.Replay.PoseAt(strike.Hand, strike.End)!;
+            Assert.Empty(release.Contacts);
+            var palm = plan.Replay.PoseAt(slide.Hand, slide.Start)!;
+            var travel = model.Geometry.DistanceMillimeters(CabinetGeometry.ButtonFace(release.Position), palm.Position);
+            Assert.True(travel + model.HandBodyRadiusMillimeters <=
+                (slide.Start - strike.End) * model.MaxSpeedMillimetersPerSecond + 1e-8);
+        }
+    }
+
+    [Fact]
+    public void SlideExitLeavesRoomToReachTheButtonFace()
+    {
+        var chart = SimaiParser.ParseChart("(185){8}6,8<5[0.5##0.162162162162],4,8,{16}3,2,1pp3[16:1]/5pp7[16:1],,,1b/5b,E",
+            first: 1.216216216);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved);
+        var slide = Assert.Single(plan.Strokes, s => s.NoteId == 2);
+        var button = Assert.Single(plan.Strokes, s => s.NoteId == 9);
+        Assert.Equal(slide.Hand, button.Hand);
+        var exit = plan.Replay.PoseAt(slide.Hand, slide.End)!;
+        Assert.Empty(exit.Contacts);
+        var landing = plan.Replay.PoseAt(button.Hand, button.Start)!;
+        var model = new HumanMotionModel();
+        var travel = model.Geometry.DistanceMillimeters(exit.Position, CabinetGeometry.ButtonFace(landing.Position));
+        Assert.True(travel + model.HandBodyRadiusMillimeters <=
+            (button.Start - slide.End) * model.MaxSpeedMillimetersPerSecond + 1e-8);
     }
 
     [Fact]

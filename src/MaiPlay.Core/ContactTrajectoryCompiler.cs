@@ -9,7 +9,7 @@ internal sealed record ContactMotion(ChartNote Note, InputChannel Channel, Conta
 
 internal static class ContactTrajectoryCompiler
 {
-    private const double Pulse = .025;
+    internal const double Pulse = .025;
     // 以掌面圆近似整掌接触，默认机台比例下直径约 89.4 mm。
     private const double PalmRadius = .19;
     // 横放手掌用三个等半径圆近似，长约 178.8 mm、宽约 89.4 mm；两手内端相接。
@@ -26,7 +26,7 @@ internal static class ContactTrajectoryCompiler
             if (note.Kind != NoteKind.Slide)
             {
                 var channel = note.Kind is NoteKind.Tap or NoteKind.Hold ? InputChannel.Button : InputChannel.Touch;
-                var p = channel == InputChannel.Button ? SlidePath.ButtonPosition(note.StartPosition, 1.12) : TouchCentre(note.TouchArea);
+                var p = channel == InputChannel.Button ? SlidePath.ButtonPosition(note.StartPosition, CabinetGeometry.ButtonRadius) : TouchCentre(note.TouchArea);
                 var end = note.Kind is NoteKind.Hold or NoteKind.TouchHold
                     ? Math.Max(note.Time + Pulse, note.EndTime - Math.Min(.04, note.Duration * .1)) : note.Time + Pulse;
                 yield return new(note, channel, [new(note.Time, p), new(end, p)], profile);
@@ -153,7 +153,7 @@ internal static class ContactTrajectoryCompiler
 
     internal static PointFrame[] HoldSweepPoints(double start, double end, ChartPoint entry, int button, int direction)
     {
-        var target = SlidePath.ButtonPosition(button, 1.12);
+        var target = SlidePath.ButtonPosition(button, CabinetGeometry.ButtonRadius);
         if (entry.DistanceTo(target) < 1e-8) return [new(start, entry), new(end, target)];
         var angle = Math.Atan2(entry.Y, entry.X);
         var sweep = ((Math.Atan2(target.Y, target.X) - angle) * direction + 2 * Math.PI) % (2 * Math.PI);
@@ -163,7 +163,7 @@ internal static class ContactTrajectoryCompiler
         var points = Enumerable.Range(0, count + 1).Select(i =>
         {
             var current = angle + direction * sweep * i / count;
-            return new PointFrame(start + (arrival - start) * i / count, new(1.12 * Math.Cos(current), 1.12 * Math.Sin(current)));
+            return new PointFrame(start + (arrival - start) * i / count, new(CabinetGeometry.ButtonRadius * Math.Cos(current), CabinetGeometry.ButtonRadius * Math.Sin(current)));
         }).ToList();
         if (end > arrival) points.Add(new(end, target));
         return points.ToArray();

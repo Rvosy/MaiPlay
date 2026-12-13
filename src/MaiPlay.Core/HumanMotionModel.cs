@@ -76,6 +76,17 @@ public sealed class HumanMotionModel
         return new(true, distance, speed, cost, crossing > 0);
     }
 
+    // 两条直线轨迹已经裁到共同的离屏时段。只在左右顺序交换的那个时刻比较纵向间距。
+    internal bool CrossInFlight(ChartPoint a0, ChartPoint a1, ChartPoint b0, ChartPoint b1)
+    {
+        var x0 = a0.X - b0.X;
+        var x1 = a1.X - b1.X;
+        if (x0 * x1 >= 0) return false;
+        var t = x0 / (x0 - x1);
+        var gap = Math.Abs((a0.Y - b0.Y) * (1 - t) + (a1.Y - b1.Y) * t);
+        return gap * Geometry.JudgementRadiusMillimeters < 2 * HandBodyRadiusMillimeters;
+    }
+
     /// <summary>Samples the known path at the requested time; an idle hand stays at its nearest endpoint.</summary>
     public static ChartPoint PositionAt(IReadOnlyList<HandFrame> frames, double time)
     {

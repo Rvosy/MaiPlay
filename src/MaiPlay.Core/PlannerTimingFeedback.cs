@@ -102,31 +102,41 @@ internal static class PlannerTimingFeedback
             if (start < action.Start - Epsilon) starts[note.Id] = start;
         }
         if (!includeHeadFeedback) return starts;
+        foreach (var (action, button, release) in EarlyButtonContacts(plan))
+        {
+            var note = plan.Chart.Notes[action.NoteId];
+            var releaseBefore = button.Time - HeadJudgements.EarlyInputWindow - PlaybackSession.LogicStep;
+            var start = Math.Clamp(action.Start - (release - releaseBefore),
+                note.SlideStartTime - .12, note.SlideStartTime + .12);
+            // 尾区提前碰到后续外键时，也尝试先离开；整条轨道延后可能只把错误转移到自身。
+            if (start < action.Start - Epsilon)
+                starts[note.Id] = Math.Min(starts.GetValueOrDefault(note.Id, double.PositiveInfinity), start);
+        }
+        foreach (var (noteId, start) in EarlierTouchClicks(plan))
+            starts[noteId] = Math.Min(starts.GetValueOrDefault(noteId, double.PositiveInfinity), start);
+        return starts;
+    }
+
+    internal static IEnumerable<(PlannedStroke Action, ChartNote Button, double Release)> EarlyButtonContacts(HandPlan plan)
+    {
         foreach (var error in plan.Errors.Where(e => e.Note.Kind is NoteKind.Tap or NoteKind.Hold && e.DifferenceSeconds < 0))
         {
             var tick = Tick(error.Note.Time + error.DifferenceSeconds!.Value);
             var area = "A" + error.Note.StartPosition;
             foreach (var span in TouchSpans(plan, new HashSet<string> { area }).Where(s => s.StartTick == tick))
             {
-                // 同帧按下再松开仍会锁存；归因到释放前的动作，并给早窗前留出一个空采样。
+                // 同帧按下再松开仍会锁存，归因到释放前的动作。
                 var time = Math.Min(tick / (double)PlaybackSession.LogicHz, span.End - Epsilon);
                 foreach (var action in TouchActionsAt(plan, span, time))
-                {
-                    var note = plan.Chart.Notes.Single(n => n.Id == action.NoteId);
-                    if (note.Kind != NoteKind.Slide || note.SlidePath!.IsWifi) continue;
-                    var releaseBefore = error.Note.Time - HeadJudgements.EarlyInputWindow - PlaybackSession.LogicStep;
-                    var start = Math.Clamp(action.Start - (span.End - releaseBefore),
-                        note.SlideStartTime - .12, note.SlideStartTime + .12);
-                    // 尾区提前碰到后续外键时，也尝试先离开；整条轨道延后可能只把错误转移到自身。
-                    if (start < action.Start - Epsilon)
-                        starts[note.Id] = Math.Min(starts.GetValueOrDefault(note.Id, double.PositiveInfinity), start);
-                }
+                    if (plan.Chart.Notes[action.NoteId].SlidePath is { IsWifi: false })
+                        yield return (action, error.Note, span.End);
             }
         }
-        foreach (var (noteId, start) in EarlierTouchClicks(plan))
-            starts[noteId] = Math.Min(starts.GetValueOrDefault(noteId, double.PositiveInfinity), start);
-        return starts;
     }
+
+    internal static double LastTickBeforeEarlyWindow(double time) =>
+        (Math.Ceiling((time - HeadJudgements.EarlyInputWindow - HeadJudgements.BoundaryTolerance) *
+            PlaybackSession.LogicHz) - 1) / PlaybackSession.LogicHz;
 
     private static IEnumerable<(int NoteId, double Start)> EarlierTouchClicks(HandPlan plan)
     {
