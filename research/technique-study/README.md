@@ -1,5 +1,29 @@
 # 手顺与双臂实验
 
+[实验版验收顺序和已知问题](../../reports/technique-study/trial/README.md) · [逐谱成绩和 3D 对照](../../reports/technique-study/trial/report.md)
+
+## 实验版复测
+
+使用 Python 3.11 以上版本和 .NET 10 SDK。基线目录应包含原研究输出的 `summary.json`、`scan.json`、`micro-baseline.json` 和 `runs/baseline`。如需重建基线，在 `e3f00e5` 的原工作树按下节运行完整实验，使用其新输出目录。两份历史补丁依赖原工作树的源码，实验版直接运行 [evaluate.py](evaluate.py)。
+
+在实验工作树根目录执行下列命令。示例从 Git 读取原工作树路径。如果基线或谱库另存，请替换相应目录。
+
+```powershell
+$main = (git worktree list --porcelain | Select-Object -First 1) -replace '^worktree ', ''
+$baseline = Join-Path $main 'artifacts/technique-study'
+$library = Join-Path $main '.reference/charts/game-extracted'
+python -X utf8 research/technique-study/evaluate.py $baseline $library artifacts/evaluation
+dotnet test tests/MaiPlay.Tests -c Release
+dotnet publish src/MaiPlay/MaiPlay.csproj -c Release -p:PublishProfile=Portable
+powershell.exe -NoProfile -File research/technique-study/preview.ps1 -Baseline $baseline -Library $library -Evaluation artifacts/evaluation -Exe artifacts/MaiPlay-latest/MaiPlay.exe -Output artifacts/验收对照
+```
+
+测量脚本使用相同的样本和判定器，对照基线的逐音符结果，并用当前渲染模型分别重放两版轨迹。查看 `artifacts/evaluation/report.md` 和 `report.json`。仅复测指定整谱时可在命令末尾加 `--charts 011175-4 011663-4` 并另选输出目录。该方式跳过合成例和摘段，生成完整的验收快捷方式需先跑完整组。
+
+[preview.ps1](preview.ps1) 仅为本机生成快捷方式，使用原谱面和两版日志的绝对路径。命令行 `--preview-at` 以秒指定初始位置，配合 `--input` 和 `--preview-name` 打开只读设置的验收窗口。普通实验窗口默认使用 `%LOCALAPPDATA%/MaiPlay/HandTechnique` 保存设置，沿用已安装资源。设置了 `MAIPLAY_DATA_DIRECTORY` 时以该变量为准。
+
+## 原研究的复现入口
+
 [研究结论和反例](../../reports/technique-study/README.md) · [本轮统计](../../reports/technique-study/summary.json)
 
 用 Python 3.11 以上版本、Git 和 .NET 10 SDK，从仓库根目录运行。脚本在新的 `artifacts/technique-study-日期-时间-微秒/` 下构建和写报告，不切分支、不写播放器项目、不上传成绩。只运行合成手序和合拍实验时，无需曲库或 3D 模型。

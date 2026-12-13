@@ -1,0 +1,6086 @@
+{
+  "rule": "majdata-dc19722-240-v1",
+  "core": {
+    "baseline": "330E29EDC2165355E3BB174650C9527D8D403BD6CB3795348E5EFD2052D2D85E",
+    "candidate": "37438A1DD01727F601FEB0CF69DA821D73A3B8CD357F127CC0CFBF2BC55B6AC9"
+  },
+  "render": {
+    "CabinetModel.cs": "674E61701DF68BD525AA46E93909645F832B9B281AC0ABDD4B103A45AD6FB5D5",
+    "CharacterMesh.cs": "126F12B21969A4FCAFF67D771FCD74BF2091CD63AD3DF25D789FB8B6FE2693C6",
+    "PlayerModel.cs": "75B741997F71A62F5547A6F25E06ED06B3368E1DA5BD8945C14BC52DE7632561",
+    "PlayerMotion.cs": "87E2CC56A822394453001342A9B00A8B3F08039BBD3FBCF94F667C51BFC54CD3",
+    "SceneCamera.cs": "1EDC130AD327E9C090A468DED7FADFA4A407471021C0A309A1E9148EEBCA66A1"
+  },
+  "selectionHash": "FCE862650F4214B67B3A31494616DF18B6AE39AAB8161C325D7120A1DFF49B2F",
+  "micro": {
+    "baseline": [
+      {
+        "kind": "ring8",
+        "ms": 31.25,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 1968.85,
+        "reversals": 46,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 31.25,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2240.16,
+        "reversals": 54,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 31.25,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2546.97,
+        "reversals": 140,
+        "crossings": 36
+      },
+      {
+        "kind": "opposite",
+        "ms": 31.25,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 31.25,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 37.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 1968.94,
+        "reversals": 46,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 37.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2240.28,
+        "reversals": 54,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 37.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2589.81,
+        "reversals": 142,
+        "crossings": 36
+      },
+      {
+        "kind": "opposite",
+        "ms": 37.5,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 37.5,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 50,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 1969.0,
+        "reversals": 46,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 50,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2240.34,
+        "reversals": 54,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 50,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2640.22,
+        "reversals": 146,
+        "crossings": 29
+      },
+      {
+        "kind": "opposite",
+        "ms": 50,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 50,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 60,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 1969.03,
+        "reversals": 46,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 60,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2240.39,
+        "reversals": 54,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 60,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2589.81,
+        "reversals": 142,
+        "crossings": 25
+      },
+      {
+        "kind": "opposite",
+        "ms": 60,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 60,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 62.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 1969.03,
+        "reversals": 46,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 62.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2240.39,
+        "reversals": 54,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 62.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 62.5,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 62.5,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 64,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 1969.04,
+        "reversals": 46,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 64,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2240.4,
+        "reversals": 54,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 64,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 64,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 64,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 75,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 1969.06,
+        "reversals": 46,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 75,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2240.42,
+        "reversals": 54,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 75,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 75,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 75,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 100,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 1969.09,
+        "reversals": 46,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 100,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2240.45,
+        "reversals": 54,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 100,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 100,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 100,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 125,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 1969.1,
+        "reversals": 46,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 125,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2240.46,
+        "reversals": 54,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 125,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 125,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 125,
+        "n": 8,
+        "solved": 8,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 216.82,
+        "reversals": 0,
+        "crossings": 0
+      }
+    ],
+    "candidate": [
+      {
+        "kind": "ring8",
+        "ms": 31.25,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1667.66,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 31.25,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1874.49,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 31.25,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 31.25,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 31.25,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 37.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1667.83,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 37.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1874.69,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 37.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 37.5,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 37.5,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 50,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1667.96,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 50,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1874.84,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 50,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 50,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 50,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 60,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1668.01,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 60,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1874.9,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 60,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 60,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 60,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 62.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1668.01,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 62.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1874.9,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 62.5,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 62.5,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 62.5,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 64,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1668.03,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 64,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1874.92,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 64,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 64,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 64,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 75,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1668.06,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 75,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1874.95,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 75,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 75,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 75,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 100,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1668.11,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 100,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 16,
+        "meanMm": 1875.01,
+        "reversals": 8,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 100,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 100,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 100,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 581.15,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "ring8",
+        "ms": 125,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 1969.1,
+        "reversals": 46,
+        "crossings": 0
+      },
+      {
+        "kind": "ring9",
+        "ms": 125,
+        "n": 16,
+        "solved": 16,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 2240.46,
+        "reversals": 54,
+        "crossings": 0
+      },
+      {
+        "kind": "adjacent",
+        "ms": 125,
+        "n": 16,
+        "solved": 16,
+        "alternating": 16,
+        "continuous": 0,
+        "meanMm": 530.6,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "opposite",
+        "ms": 125,
+        "n": 8,
+        "solved": 8,
+        "alternating": 8,
+        "continuous": 0,
+        "meanMm": 433.63,
+        "reversals": 0,
+        "crossings": 0
+      },
+      {
+        "kind": "jack",
+        "ms": 125,
+        "n": 8,
+        "solved": 8,
+        "alternating": 0,
+        "continuous": 0,
+        "meanMm": 216.82,
+        "reversals": 0,
+        "crossings": 0
+      }
+    ]
+  },
+  "excerpts": {
+    "baseline": [
+      {
+        "kind": "adjacent",
+        "samples": 116,
+        "solved": 116,
+        "stable": 0,
+        "solvedAndStable": 0,
+        "crossings": 188,
+        "reversals": 679
+      },
+      {
+        "kind": "distant",
+        "samples": 51,
+        "solved": 51,
+        "stable": 51,
+        "solvedAndStable": 51,
+        "crossings": 0,
+        "reversals": 0
+      },
+      {
+        "kind": "ring",
+        "samples": 274,
+        "solved": 274,
+        "stable": 0,
+        "solvedAndStable": 0,
+        "crossings": 0,
+        "reversals": 872
+      }
+    ],
+    "candidate": [
+      {
+        "kind": "adjacent",
+        "samples": 116,
+        "solved": 116,
+        "stable": 116,
+        "solvedAndStable": 116,
+        "crossings": 0,
+        "reversals": 0
+      },
+      {
+        "kind": "distant",
+        "samples": 51,
+        "solved": 51,
+        "stable": 51,
+        "solvedAndStable": 51,
+        "crossings": 0,
+        "reversals": 0
+      },
+      {
+        "kind": "ring",
+        "samples": 274,
+        "solved": 274,
+        "stable": 272,
+        "solvedAndStable": 272,
+        "crossings": 0,
+        "reversals": 77
+      }
+    ]
+  },
+  "charts": [
+    {
+      "key": "000143-5",
+      "Title": "Fragrance",
+      "chartHash": "F97650D56CC7A377626616AA99791789918FAD933A7C2952E8667F310520477A",
+      "baseline": {
+        "notes": 655,
+        "dxScore": 1965,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 6,
+        "reversals": 266,
+        "mm": 115616.8,
+        "peakMmPerSecond": 3763.64,
+        "seconds": 3.159,
+        "arms": {
+          "sampleTicks": 19184,
+          "longest": {
+            "start": 79.541667,
+            "endExclusive": 81.179167,
+            "ticks": 393,
+            "both": 0,
+            "one": 333,
+            "airborne": 60,
+            "pairs": [
+              "finger/forearm",
+              "finger/wrist",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/forearm",
+              "palm/wrist",
+              "wrist/forearm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 601,
+          "limbTicks": 601,
+          "bothTouchingTicks": 9,
+          "oneTouchingTicks": 524,
+          "airborneTicks": 68,
+          "palmDistance": 694.4574,
+          "peakPalmSpeed": 16.7364,
+          "peakVelocityChange": 27.112,
+          "windows": 3
+        }
+      },
+      "candidate": {
+        "notes": 655,
+        "dxScore": 1965,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 6,
+        "reversals": 266,
+        "mm": 115616.8,
+        "peakMmPerSecond": 3763.64,
+        "seconds": 2.578,
+        "arms": {
+          "sampleTicks": 19184,
+          "longest": {
+            "start": 75.3,
+            "endExclusive": 75.383333,
+            "ticks": 20,
+            "both": 9,
+            "one": 3,
+            "airborne": 8,
+            "pairs": [
+              "elbow/elbow",
+              "elbow/forearm",
+              "forearm/elbow",
+              "forearm/forearm"
+            ]
+          },
+          "intersectionTicks": 20,
+          "limbTicks": 20,
+          "bothTouchingTicks": 9,
+          "oneTouchingTicks": 3,
+          "airborneTicks": 8,
+          "palmDistance": 695.7379,
+          "peakPalmSpeed": 16.7364,
+          "peakVelocityChange": 27.112,
+          "windows": 1
+        }
+      },
+      "windows": [
+        {
+          "Kind": "adjacent",
+          "Start": 43.916666666681984,
+          "End": 44.33333333334699,
+          "Ids": [
+            317,
+            318,
+            319,
+            320,
+            321,
+            322
+          ],
+          "MaxMs": 83.33333333300175,
+          "baseline": {
+            "hands": "LLLRLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLRLR",
+            "stable": false,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 19184,
+        "longest": {
+          "start": 75.3,
+          "endExclusive": 75.383333,
+          "ticks": 20,
+          "both": 9,
+          "one": 3,
+          "airborne": 8,
+          "pairs": [
+            "elbow/elbow",
+            "elbow/forearm",
+            "forearm/elbow",
+            "forearm/forearm"
+          ]
+        },
+        "intersectionTicks": 20,
+        "limbTicks": 20,
+        "bothTouchingTicks": 9,
+        "oneTouchingTicks": 3,
+        "airborneTicks": 8,
+        "palmDistance": 695.7379,
+        "peakPalmSpeed": 16.7364,
+        "peakVelocityChange": 27.112,
+        "windows": 1
+      }
+    },
+    {
+      "key": "000363-5",
+      "Title": "Oshama Scramble!",
+      "chartHash": "BBDD56199E5171A963A6C1D116C3BCEE9D204C88E17C8E1CDA9DCCE6BFEF6949",
+      "baseline": {
+        "notes": 1111,
+        "dxScore": 3279,
+        "isSolved": false,
+        "achievement": 99.90444309190505,
+        "nonCP": {
+          "553": "Miss",
+          "554": "Miss",
+          "557": "Miss",
+          "559": "Miss",
+          "560": "Miss",
+          "562": "Miss",
+          "838": "Miss",
+          "839": "Miss",
+          "842": "Miss",
+          "844": "Miss",
+          "845": "Miss",
+          "847": "Miss",
+          "1097": "Miss",
+          "1098": "Miss",
+          "1101": "Miss",
+          "1103": "Miss",
+          "1104": "Miss",
+          "1106": "Miss"
+        },
+        "gaps": 18,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 27,
+        "reversals": 563,
+        "mm": 268365.1,
+        "peakMmPerSecond": 6906.28,
+        "seconds": 44.29,
+        "arms": {
+          "sampleTicks": 28868,
+          "longest": {
+            "start": 119.966667,
+            "endExclusive": 120.691667,
+            "ticks": 174,
+            "both": 0,
+            "one": 82,
+            "airborne": 92,
+            "pairs": [
+              "elbow/finger",
+              "elbow/palm",
+              "elbow/wrist",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist"
+            ]
+          },
+          "intersectionTicks": 1003,
+          "limbTicks": 774,
+          "bothTouchingTicks": 22,
+          "oneTouchingTicks": 388,
+          "airborneTicks": 593,
+          "palmDistance": 1368.2383,
+          "peakPalmSpeed": 29.619,
+          "peakVelocityChange": 29.3636,
+          "windows": 32
+        }
+      },
+      "candidate": {
+        "notes": 1111,
+        "dxScore": 3333,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 18,
+        "reversals": 558,
+        "mm": 266033.6,
+        "peakMmPerSecond": 6351.17,
+        "seconds": 28.091,
+        "arms": {
+          "sampleTicks": 28868,
+          "longest": {
+            "start": 78.045833,
+            "endExclusive": 78.291667,
+            "ticks": 59,
+            "both": 0,
+            "one": 18,
+            "airborne": 41,
+            "pairs": [
+              "finger/finger",
+              "finger/palm",
+              "finger/wrist",
+              "palm/finger",
+              "palm/palm",
+              "palm/wrist",
+              "wrist/finger",
+              "wrist/palm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 377,
+          "limbTicks": 286,
+          "bothTouchingTicks": 22,
+          "oneTouchingTicks": 173,
+          "airborneTicks": 182,
+          "palmDistance": 1360.9811,
+          "peakPalmSpeed": 26.9975,
+          "peakVelocityChange": 36.4203,
+          "windows": 19
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 9.394736842099991,
+          "End": 10.06578947368599,
+          "Ids": [
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            67,
+            68,
+            69,
+            70,
+            71,
+            72,
+            73
+          ],
+          "MaxMs": 78.94736842099981,
+          "baseline": {
+            "hands": "LLRRRLLLLRRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLRRRRRRRRRRRRRRR",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 60.94736842101913,
+          "End": 61.89473684207713,
+          "Ids": [
+            538,
+            539,
+            540,
+            541,
+            542,
+            543,
+            544,
+            545,
+            546,
+            547,
+            548,
+            549,
+            550,
+            551,
+            552,
+            553,
+            554,
+            555,
+            556,
+            557,
+            558,
+            559,
+            560,
+            561,
+            562,
+            563,
+            564
+          ],
+          "MaxMs": 52.631578947000435,
+          "baseline": {
+            "hands": "RRLLLRRLRLRLLRR--LR-L--R-LR",
+            "stable": false,
+            "cp": false
+          },
+          "candidate": {
+            "hands": "RRLLLLRRRRLLLLRRRRLLLLRRRRL",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 92.52631578942484,
+          "End": 93.47368421048284,
+          "Ids": [
+            823,
+            824,
+            825,
+            826,
+            827,
+            828,
+            829,
+            830,
+            831,
+            832,
+            833,
+            834,
+            835,
+            836,
+            837,
+            838,
+            839,
+            840,
+            841,
+            842,
+            843,
+            844,
+            845,
+            846,
+            847,
+            848,
+            849
+          ],
+          "MaxMs": 52.631578947000435,
+          "baseline": {
+            "hands": "RRLLLRRLRLRLLRR--LR-L--R-LR",
+            "stable": false,
+            "cp": false
+          },
+          "candidate": {
+            "hands": "RRLLLLRRRRLLLLRRRRLLLLRRRRL",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 114.31578947363069,
+          "End": 115.10526315785076,
+          "Ids": [
+            1062,
+            1063,
+            1064,
+            1065,
+            1066,
+            1067,
+            1068,
+            1069,
+            1070,
+            1071,
+            1072,
+            1073,
+            1074,
+            1075,
+            1076,
+            1077,
+            1078,
+            1079,
+            1080,
+            1081,
+            1082
+          ],
+          "MaxMs": 39.4736842110035,
+          "baseline": {
+            "hands": "RRRRLLLLRRRRLLLLRRRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRLLLLRRRRLLLLRRRRL",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 115.57894736837876,
+          "End": 116.21052631575476,
+          "Ids": [
+            1088,
+            1089,
+            1090,
+            1091,
+            1092,
+            1093,
+            1094,
+            1095,
+            1096,
+            1097,
+            1098,
+            1099,
+            1100,
+            1101,
+            1102,
+            1103,
+            1104,
+            1105,
+            1106,
+            1107,
+            1108
+          ],
+          "MaxMs": 39.4736842110035,
+          "baseline": {
+            "hands": "RLRLLRLRR--LR-L--R-LR",
+            "stable": false,
+            "cp": false
+          },
+          "candidate": {
+            "hands": "RRRRLLLLRRRRLLLLRRRRL",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 8.842105263152993,
+          "End": 9.473684210520991,
+          "Ids": [
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58
+          ],
+          "MaxMs": 78.94736842099981,
+          "baseline": {
+            "hands": "RLRLRLRLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLRLL",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 77.21052631575115,
+          "End": 77.68421052627714,
+          "Ids": [
+            668,
+            669,
+            670,
+            671,
+            672,
+            673,
+            674
+          ],
+          "MaxMs": 78.94736842099803,
+          "baseline": {
+            "hands": "LRLRLRL",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LRLRLRL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 82.26315789469508,
+          "End": 82.73684210522107,
+          "Ids": [
+            720,
+            721,
+            722,
+            723,
+            724,
+            725,
+            726
+          ],
+          "MaxMs": 78.94736842099803,
+          "baseline": {
+            "hands": "RLRLRLR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLR",
+            "stable": true,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [
+        553,
+        554,
+        557,
+        559,
+        560,
+        562,
+        838,
+        839,
+        842,
+        844,
+        845,
+        847,
+        1097,
+        1098,
+        1101,
+        1103,
+        1104,
+        1106
+      ],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 28868,
+        "longest": {
+          "start": 116.2,
+          "endExclusive": 116.45,
+          "ticks": 60,
+          "both": 0,
+          "one": 12,
+          "airborne": 48,
+          "pairs": [
+            "finger/finger",
+            "finger/forearm",
+            "finger/palm",
+            "finger/wrist",
+            "forearm/finger",
+            "forearm/forearm",
+            "forearm/palm",
+            "forearm/wrist",
+            "palm/finger",
+            "palm/forearm",
+            "palm/palm",
+            "palm/wrist",
+            "wrist/finger",
+            "wrist/forearm",
+            "wrist/palm",
+            "wrist/wrist"
+          ]
+        },
+        "intersectionTicks": 657,
+        "limbTicks": 453,
+        "bothTouchingTicks": 22,
+        "oneTouchingTicks": 227,
+        "airborneTicks": 408,
+        "palmDistance": 1372.083,
+        "peakPalmSpeed": 29.619,
+        "peakVelocityChange": 29.3636,
+        "windows": 32
+      }
+    },
+    {
+      "key": "000462-5",
+      "Title": "7thSense",
+      "chartHash": "CF264444641A46FDE725BCD7728824E7D1B1A83C074DCFC066451E39C3146746",
+      "baseline": {
+        "notes": 859,
+        "dxScore": 2574,
+        "isSolved": false,
+        "achievement": 100.7864768683274,
+        "nonCP": {
+          "40": "Miss"
+        },
+        "gaps": 1,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 40,
+        "reversals": 430,
+        "mm": 225412.2,
+        "peakMmPerSecond": 5540.11,
+        "seconds": 29.801,
+        "arms": {
+          "sampleTicks": 30243,
+          "longest": {
+            "start": 3.470833,
+            "endExclusive": 3.758333,
+            "ticks": 69,
+            "both": 6,
+            "one": 63,
+            "airborne": 0,
+            "pairs": [
+              "finger/elbow",
+              "finger/forearm",
+              "forearm/forearm",
+              "forearm/wrist",
+              "palm/elbow",
+              "palm/forearm",
+              "wrist/elbow",
+              "wrist/forearm"
+            ]
+          },
+          "intersectionTicks": 950,
+          "limbTicks": 673,
+          "bothTouchingTicks": 98,
+          "oneTouchingTicks": 416,
+          "airborneTicks": 436,
+          "palmDistance": 1166.0501,
+          "peakPalmSpeed": 23.5525,
+          "peakVelocityChange": 26.6606,
+          "windows": 47
+        }
+      },
+      "candidate": {
+        "notes": 859,
+        "dxScore": 2574,
+        "isSolved": false,
+        "achievement": 100.7864768683274,
+        "nonCP": {
+          "40": "Miss"
+        },
+        "gaps": 1,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 42,
+        "reversals": 420,
+        "mm": 223761.5,
+        "peakMmPerSecond": 5540.11,
+        "seconds": 22.371,
+        "arms": {
+          "sampleTicks": 30243,
+          "longest": {
+            "start": 3.470833,
+            "endExclusive": 3.758333,
+            "ticks": 69,
+            "both": 6,
+            "one": 63,
+            "airborne": 0,
+            "pairs": [
+              "finger/elbow",
+              "finger/forearm",
+              "forearm/forearm",
+              "forearm/wrist",
+              "palm/elbow",
+              "palm/forearm",
+              "wrist/elbow",
+              "wrist/forearm"
+            ]
+          },
+          "intersectionTicks": 693,
+          "limbTicks": 537,
+          "bothTouchingTicks": 98,
+          "oneTouchingTicks": 360,
+          "airborneTicks": 235,
+          "palmDistance": 1166.6109,
+          "peakPalmSpeed": 23.5525,
+          "peakVelocityChange": 26.6606,
+          "windows": 44
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 2.8,
+          "End": 3.549999999999997,
+          "Ids": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15
+          ],
+          "MaxMs": 49.99999999999982,
+          "baseline": {
+            "hands": "RRRRRRRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 21.99999999999798,
+          "End": 22.349999999997983,
+          "Ids": [
+            76,
+            77,
+            78,
+            79,
+            80,
+            81,
+            82,
+            83
+          ],
+          "MaxMs": 50.00000000000071,
+          "baseline": {
+            "hands": "RRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 93.80000000000194,
+          "End": 94.15000000000192,
+          "Ids": [
+            633,
+            634,
+            635,
+            636,
+            637,
+            638,
+            639,
+            640
+          ],
+          "MaxMs": 49.99999999999716,
+          "baseline": {
+            "hands": "RRLLLLRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 119.50000000000287,
+          "End": 119.85000000000285,
+          "Ids": [
+            771,
+            772,
+            773,
+            774,
+            775,
+            776,
+            777,
+            778
+          ],
+          "MaxMs": 49.99999999999716,
+          "baseline": {
+            "hands": "LRRRRLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LRRRRLLL",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 122.30000000000277,
+          "End": 122.65000000000275,
+          "Ids": [
+            799,
+            800,
+            801,
+            802,
+            803,
+            804,
+            805,
+            806
+          ],
+          "MaxMs": 49.99999999999716,
+          "baseline": {
+            "hands": "RLLLLRRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLLLLRRR",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 125.10000000000267,
+          "End": 125.45000000000265,
+          "Ids": [
+            827,
+            828,
+            829,
+            830,
+            831,
+            832,
+            833,
+            834
+          ],
+          "MaxMs": 49.99999999999716,
+          "baseline": {
+            "hands": "RRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRLLLL",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 127.70000000000266,
+          "End": 128.2000000000027,
+          "Ids": [
+            850,
+            851,
+            852,
+            853,
+            854,
+            855,
+            856,
+            857,
+            858
+          ],
+          "MaxMs": 99.99999999999432,
+          "baseline": {
+            "hands": "LRRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 30243,
+        "longest": {
+          "start": 3.470833,
+          "endExclusive": 3.758333,
+          "ticks": 69,
+          "both": 6,
+          "one": 63,
+          "airborne": 0,
+          "pairs": [
+            "finger/elbow",
+            "finger/forearm",
+            "forearm/forearm",
+            "forearm/wrist",
+            "palm/elbow",
+            "palm/forearm",
+            "wrist/elbow",
+            "wrist/forearm"
+          ]
+        },
+        "intersectionTicks": 680,
+        "limbTicks": 525,
+        "bothTouchingTicks": 98,
+        "oneTouchingTicks": 347,
+        "airborneTicks": 235,
+        "palmDistance": 1173.0598,
+        "peakPalmSpeed": 23.5525,
+        "peakVelocityChange": 26.6606,
+        "windows": 40
+      }
+    },
+    {
+      "key": "000746-5",
+      "Title": "larva",
+      "chartHash": "CC663C8110586DF72092A2FDB4A0C22FCE2EF6864F32193B9E965398F41E184D",
+      "baseline": {
+        "notes": 1173,
+        "dxScore": 3516,
+        "isSolved": false,
+        "achievement": 100.9415546464056,
+        "nonCP": {
+          "791": "Miss"
+        },
+        "gaps": 1,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 52,
+        "reversals": 530,
+        "mm": 274649.1,
+        "peakMmPerSecond": 6184.76,
+        "seconds": 45.261,
+        "arms": {
+          "sampleTicks": 34310,
+          "longest": {
+            "start": 31.579167,
+            "endExclusive": 31.895833,
+            "ticks": 76,
+            "both": 76,
+            "one": 0,
+            "airborne": 0,
+            "pairs": [
+              "finger/finger",
+              "finger/palm",
+              "palm/finger"
+            ]
+          },
+          "intersectionTicks": 1164,
+          "limbTicks": 601,
+          "bothTouchingTicks": 150,
+          "oneTouchingTicks": 434,
+          "airborneTicks": 580,
+          "palmDistance": 1392.165,
+          "peakPalmSpeed": 26.6957,
+          "peakVelocityChange": 24.1922,
+          "windows": 56
+        }
+      },
+      "candidate": {
+        "notes": 1173,
+        "dxScore": 3516,
+        "isSolved": false,
+        "achievement": 100.9415546464056,
+        "nonCP": {
+          "791": "Miss"
+        },
+        "gaps": 1,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 52,
+        "reversals": 519,
+        "mm": 273741.2,
+        "peakMmPerSecond": 6184.76,
+        "seconds": 32.336,
+        "arms": {
+          "sampleTicks": 34310,
+          "longest": {
+            "start": 31.579167,
+            "endExclusive": 31.895833,
+            "ticks": 76,
+            "both": 76,
+            "one": 0,
+            "airborne": 0,
+            "pairs": [
+              "finger/finger",
+              "finger/palm",
+              "palm/finger"
+            ]
+          },
+          "intersectionTicks": 772,
+          "limbTicks": 370,
+          "bothTouchingTicks": 150,
+          "oneTouchingTicks": 272,
+          "airborneTicks": 350,
+          "palmDistance": 1400.4899,
+          "peakPalmSpeed": 26.6957,
+          "peakVelocityChange": 26.1017,
+          "windows": 51
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 40.99009900990591,
+          "End": 41.50990099010691,
+          "Ids": [
+            253,
+            254,
+            255,
+            256,
+            257,
+            258,
+            259,
+            260
+          ],
+          "MaxMs": 74.25742574299932,
+          "baseline": {
+            "hands": "LLLRRRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 42.846534653480894,
+          "End": 43.36633663368189,
+          "Ids": [
+            281,
+            282,
+            283,
+            284,
+            285,
+            286,
+            287,
+            288
+          ],
+          "MaxMs": 74.25742574299932,
+          "baseline": {
+            "hands": "RRLLLLRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 95.9405940594598,
+          "End": 96.20049504955676,
+          "Ids": [
+            699,
+            700,
+            701,
+            702,
+            703,
+            704,
+            705,
+            706
+          ],
+          "MaxMs": 37.12871287099517,
+          "baseline": {
+            "hands": "RRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 108.11881188124588,
+          "End": 108.63861386144687,
+          "Ids": [
+            824,
+            825,
+            826,
+            827,
+            828,
+            829,
+            830,
+            831
+          ],
+          "MaxMs": 74.25742574299932,
+          "baseline": {
+            "hands": "RRRLLLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRLLLLR",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 109.00990099015986,
+          "End": 109.52970297036086,
+          "Ids": [
+            835,
+            836,
+            837,
+            838,
+            839,
+            840,
+            841,
+            842
+          ],
+          "MaxMs": 74.25742574299932,
+          "baseline": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 51.23762376239879,
+          "End": 51.60891089111379,
+          "Ids": [
+            369,
+            370,
+            371,
+            372,
+            373,
+            374
+          ],
+          "MaxMs": 74.25742574299932,
+          "baseline": {
+            "hands": "LRLRLR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LRLRLR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 52.42574257428178,
+          "End": 52.797029702996774,
+          "Ids": [
+            383,
+            384,
+            385,
+            386,
+            387,
+            388
+          ],
+          "MaxMs": 74.25742574299932,
+          "baseline": {
+            "hands": "RLRLRL",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 53.613861386164764,
+          "End": 53.98514851487976,
+          "Ids": [
+            397,
+            398,
+            399,
+            400,
+            401,
+            402
+          ],
+          "MaxMs": 74.25742574299932,
+          "baseline": {
+            "hands": "LRLRLR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LRLRLR",
+            "stable": true,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 34310,
+        "longest": {
+          "start": 31.579167,
+          "endExclusive": 31.895833,
+          "ticks": 76,
+          "both": 76,
+          "one": 0,
+          "airborne": 0,
+          "pairs": [
+            "finger/finger",
+            "finger/palm",
+            "palm/finger"
+          ]
+        },
+        "intersectionTicks": 748,
+        "limbTicks": 346,
+        "bothTouchingTicks": 150,
+        "oneTouchingTicks": 248,
+        "airborneTicks": 350,
+        "palmDistance": 1402.5318,
+        "peakPalmSpeed": 26.6957,
+        "peakVelocityChange": 26.1017,
+        "windows": 49
+      }
+    },
+    {
+      "key": "000756-6",
+      "Title": "CYBER Sparks",
+      "chartHash": "685EC3CF8C01A713D33F904F371E39D412E1DDF22A011DFD6277FF95F089EAAD",
+      "baseline": {
+        "notes": 945,
+        "dxScore": 2835,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 33,
+        "reversals": 460,
+        "mm": 227492.5,
+        "peakMmPerSecond": 5419.37,
+        "seconds": 20.303,
+        "arms": {
+          "sampleTicks": 31113,
+          "longest": {
+            "start": 59.1,
+            "endExclusive": 59.9,
+            "ticks": 192,
+            "both": 57,
+            "one": 19,
+            "airborne": 116,
+            "pairs": [
+              "forearm/elbow",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/forearm",
+              "wrist/elbow",
+              "wrist/finger",
+              "wrist/forearm",
+              "wrist/palm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 634,
+          "limbTicks": 354,
+          "bothTouchingTicks": 136,
+          "oneTouchingTicks": 124,
+          "airborneTicks": 374,
+          "palmDistance": 1203.8612,
+          "peakPalmSpeed": 23.5182,
+          "peakVelocityChange": 28.4992,
+          "windows": 21
+        }
+      },
+      "candidate": {
+        "notes": 945,
+        "dxScore": 2835,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 37,
+        "reversals": 445,
+        "mm": 227072.9,
+        "peakMmPerSecond": 5295.63,
+        "seconds": 13.365,
+        "arms": {
+          "sampleTicks": 31113,
+          "longest": {
+            "start": 59.1,
+            "endExclusive": 59.4625,
+            "ticks": 87,
+            "both": 57,
+            "one": 19,
+            "airborne": 11,
+            "pairs": [
+              "forearm/elbow",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "wrist/elbow",
+              "wrist/finger",
+              "wrist/forearm",
+              "wrist/palm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 302,
+          "limbTicks": 174,
+          "bothTouchingTicks": 136,
+          "oneTouchingTicks": 106,
+          "airborneTicks": 60,
+          "palmDistance": 1206.5855,
+          "peakPalmSpeed": 22.5091,
+          "peakVelocityChange": 28.4992,
+          "windows": 17
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 100.62499999999702,
+          "End": 101.17187499999702,
+          "Ids": [
+            632,
+            633,
+            634,
+            635,
+            636,
+            637,
+            638,
+            639
+          ],
+          "MaxMs": 78.125,
+          "baseline": {
+            "hands": "LLLLLLLL",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 103.12499999999702,
+          "End": 103.67187499999702,
+          "Ids": [
+            664,
+            665,
+            666,
+            667,
+            668,
+            669,
+            670,
+            671
+          ],
+          "MaxMs": 78.125,
+          "baseline": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 105.62499999999702,
+          "End": 106.17187499999702,
+          "Ids": [
+            696,
+            697,
+            698,
+            699,
+            700,
+            701,
+            702,
+            703
+          ],
+          "MaxMs": 78.125,
+          "baseline": {
+            "hands": "LLLLRRRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 108.12499999999702,
+          "End": 108.67187499999702,
+          "Ids": [
+            728,
+            729,
+            730,
+            731,
+            732,
+            733,
+            734,
+            735
+          ],
+          "MaxMs": 78.125,
+          "baseline": {
+            "hands": "RRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 110.62499999999702,
+          "End": 111.17187499999702,
+          "Ids": [
+            760,
+            761,
+            762,
+            763,
+            764,
+            765,
+            766,
+            767
+          ],
+          "MaxMs": 78.125,
+          "baseline": {
+            "hands": "LLLLRRRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 113.12499999999702,
+          "End": 113.67187499999702,
+          "Ids": [
+            792,
+            793,
+            794,
+            795,
+            796,
+            797,
+            798,
+            799
+          ],
+          "MaxMs": 78.125,
+          "baseline": {
+            "hands": "RRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 115.62499999999702,
+          "End": 115.89843749999702,
+          "Ids": [
+            824,
+            825,
+            826,
+            827,
+            828,
+            829,
+            830,
+            831
+          ],
+          "MaxMs": 39.0625,
+          "baseline": {
+            "hands": "LLLRRRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLRRRRL",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 125.62499999999702,
+          "End": 126.21093749999702,
+          "Ids": [
+            924,
+            925,
+            926,
+            927,
+            928,
+            929,
+            930,
+            931,
+            932,
+            933,
+            934,
+            935,
+            936,
+            937,
+            938,
+            939
+          ],
+          "MaxMs": 39.0625,
+          "baseline": {
+            "hands": "LLLLRRRRLLLLRRRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLRRRRLLLLRRRR",
+            "stable": false,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 31113,
+        "longest": {
+          "start": 59.1,
+          "endExclusive": 59.4625,
+          "ticks": 87,
+          "both": 57,
+          "one": 19,
+          "airborne": 11,
+          "pairs": [
+            "forearm/elbow",
+            "forearm/finger",
+            "forearm/forearm",
+            "forearm/palm",
+            "forearm/wrist",
+            "wrist/elbow",
+            "wrist/finger",
+            "wrist/forearm",
+            "wrist/palm",
+            "wrist/wrist"
+          ]
+        },
+        "intersectionTicks": 302,
+        "limbTicks": 174,
+        "bothTouchingTicks": 136,
+        "oneTouchingTicks": 106,
+        "airborneTicks": 60,
+        "palmDistance": 1209.6597,
+        "peakPalmSpeed": 23.5182,
+        "peakVelocityChange": 28.4992,
+        "windows": 17
+      }
+    },
+    {
+      "key": "000799-5",
+      "Title": "QZKago Requiem",
+      "chartHash": "BC93470BF069F7B02D292B411E0B26153C4827E8B145A62B4673335E5EA9EEC6",
+      "baseline": {
+        "notes": 1105,
+        "dxScore": 3308,
+        "isSolved": false,
+        "achievement": 100.76068376068376,
+        "nonCP": {
+          "37": "Miss",
+          "413": "LateGreat",
+          "425": "LateGreat"
+        },
+        "gaps": 1,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 59,
+        "reversals": 576,
+        "mm": 257934.1,
+        "peakMmPerSecond": 7049.67,
+        "seconds": 47.475,
+        "arms": {
+          "sampleTicks": 32692,
+          "longest": {
+            "start": 57.295833,
+            "endExclusive": 57.8625,
+            "ticks": 136,
+            "both": 14,
+            "one": 0,
+            "airborne": 122,
+            "pairs": [
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "wrist/forearm"
+            ]
+          },
+          "intersectionTicks": 1080,
+          "limbTicks": 531,
+          "bothTouchingTicks": 42,
+          "oneTouchingTicks": 158,
+          "airborneTicks": 880,
+          "palmDistance": 1368.1203,
+          "peakPalmSpeed": 29.97,
+          "peakVelocityChange": 31.9425,
+          "windows": 53
+        }
+      },
+      "candidate": {
+        "notes": 1105,
+        "dxScore": 3312,
+        "isSolved": false,
+        "achievement": 100.82905982905983,
+        "nonCP": {
+          "37": "Miss"
+        },
+        "gaps": 1,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 65,
+        "reversals": 536,
+        "mm": 252160.7,
+        "peakMmPerSecond": 7049.67,
+        "seconds": 27.631,
+        "arms": {
+          "sampleTicks": 32692,
+          "longest": {
+            "start": 55.429167,
+            "endExclusive": 55.808333,
+            "ticks": 91,
+            "both": 14,
+            "one": 0,
+            "airborne": 77,
+            "pairs": [
+              "finger/forearm",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/forearm",
+              "wrist/finger",
+              "wrist/forearm",
+              "wrist/palm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 613,
+          "limbTicks": 337,
+          "bothTouchingTicks": 42,
+          "oneTouchingTicks": 153,
+          "airborneTicks": 418,
+          "palmDistance": 1356.6835,
+          "peakPalmSpeed": 29.97,
+          "peakVelocityChange": 27.5628,
+          "windows": 41
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 58.42412451359299,
+          "End": 58.83268482487801,
+          "Ids": [
+            416,
+            417,
+            418,
+            419,
+            420,
+            421,
+            422,
+            423
+          ],
+          "MaxMs": 58.36575875500216,
+          "baseline": {
+            "hands": "LLLL---L",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 59.35797665367101,
+          "End": 59.766536964956025,
+          "Ids": [
+            428,
+            429,
+            430,
+            431,
+            432,
+            433,
+            434,
+            435
+          ],
+          "MaxMs": 58.36575875500216,
+          "baseline": {
+            "hands": "RRRR---R",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 75.17509727623515,
+          "End": 77.91828793772025,
+          "Ids": [
+            554,
+            555,
+            556,
+            557,
+            558,
+            559,
+            560,
+            561,
+            562,
+            563,
+            564,
+            565,
+            566,
+            567,
+            568,
+            569,
+            570,
+            571,
+            572,
+            573,
+            574,
+            575,
+            576,
+            577,
+            578,
+            579,
+            580,
+            581,
+            582,
+            583,
+            584,
+            585,
+            586,
+            587,
+            588,
+            589,
+            590,
+            591,
+            592,
+            593,
+            594,
+            595,
+            596,
+            597,
+            598,
+            599,
+            600,
+            601
+          ],
+          "MaxMs": 58.36575875500216,
+          "baseline": {
+            "hands": "LLLLRRRRLLLLRRRRLLLLRRRRLLLLRRRRLLLLRRRRLLLLRRRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 98.9883268482103,
+          "End": 99.39688715949532,
+          "Ids": [
+            691,
+            692,
+            693,
+            694,
+            695,
+            696,
+            697,
+            698
+          ],
+          "MaxMs": 58.36575875500216,
+          "baseline": {
+            "hands": "RLLLLRRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLLLLRRR",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 133.44402664009496,
+          "End": 134.27160999325517,
+          "Ids": [
+            1072,
+            1073,
+            1074,
+            1075,
+            1076,
+            1077,
+            1078,
+            1079,
+            1080,
+            1081,
+            1082,
+            1083,
+            1084,
+            1085,
+            1086,
+            1087,
+            1088,
+            1089,
+            1090,
+            1091,
+            1092,
+            1093,
+            1094,
+            1095,
+            1096
+          ],
+          "MaxMs": 34.482639715008645,
+          "baseline": {
+            "hands": "RRRRLLLLRRRRLLLLRRRRLLLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRRRRRRRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 131.67315175094288,
+          "End": 132.06937816603795,
+          "Ids": [
+            1040,
+            1041,
+            1042,
+            1043,
+            1044,
+            1045,
+            1046,
+            1047
+          ],
+          "MaxMs": 56.60377358501023,
+          "baseline": {
+            "hands": "RRRLLRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLRL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 133.019215375323,
+          "End": 133.39139506114796,
+          "Ids": [
+            1064,
+            1065,
+            1066,
+            1067,
+            1068,
+            1069,
+            1070,
+            1071
+          ],
+          "MaxMs": 53.57123724598978,
+          "baseline": {
+            "hands": "RLLLRRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLRL",
+            "stable": true,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [
+        413,
+        425
+      ],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 32692,
+        "longest": {
+          "start": 55.429167,
+          "endExclusive": 55.808333,
+          "ticks": 91,
+          "both": 14,
+          "one": 0,
+          "airborne": 77,
+          "pairs": [
+            "finger/forearm",
+            "forearm/finger",
+            "forearm/forearm",
+            "forearm/palm",
+            "forearm/wrist",
+            "palm/forearm",
+            "wrist/finger",
+            "wrist/forearm",
+            "wrist/palm",
+            "wrist/wrist"
+          ]
+        },
+        "intersectionTicks": 667,
+        "limbTicks": 340,
+        "bothTouchingTicks": 42,
+        "oneTouchingTicks": 131,
+        "airborneTicks": 494,
+        "palmDistance": 1381.6849,
+        "peakPalmSpeed": 29.97,
+        "peakVelocityChange": 31.9425,
+        "windows": 42
+      }
+    },
+    {
+      "key": "000834-5",
+      "Title": "PANDORA PARADOXXX",
+      "chartHash": "4FF9884959DF176C3DCF74F1A6BCEBBFD7FF7BAE882F542577097853D2A882EB",
+      "baseline": {
+        "notes": 1309,
+        "dxScore": 3918,
+        "isSolved": false,
+        "achievement": 100.69214982042072,
+        "nonCP": {
+          "877": "Miss",
+          "889": "LateGood",
+          "1304": "LateGood"
+        },
+        "gaps": 3,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 38,
+        "reversals": 530,
+        "mm": 281148.6,
+        "peakMmPerSecond": 6272.74,
+        "seconds": 49.185,
+        "arms": {
+          "sampleTicks": 33922,
+          "longest": {
+            "start": 34.829167,
+            "endExclusive": 35.35,
+            "ticks": 125,
+            "both": 32,
+            "one": 37,
+            "airborne": 56,
+            "pairs": [
+              "finger/finger",
+              "finger/forearm",
+              "finger/palm",
+              "finger/wrist",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/finger",
+              "palm/forearm",
+              "palm/palm",
+              "palm/wrist",
+              "wrist/finger",
+              "wrist/forearm",
+              "wrist/palm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 832,
+          "limbTicks": 387,
+          "bothTouchingTicks": 146,
+          "oneTouchingTicks": 345,
+          "airborneTicks": 341,
+          "palmDistance": 1491.6942,
+          "peakPalmSpeed": 26.922,
+          "peakVelocityChange": 43.8527,
+          "windows": 58
+        }
+      },
+      "candidate": {
+        "notes": 1309,
+        "dxScore": 3918,
+        "isSolved": false,
+        "achievement": 100.69214982042072,
+        "nonCP": {
+          "877": "Miss",
+          "889": "LateGood",
+          "1304": "LateGood"
+        },
+        "gaps": 3,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 38,
+        "reversals": 520,
+        "mm": 278988.5,
+        "peakMmPerSecond": 6272.74,
+        "seconds": 34.016,
+        "arms": {
+          "sampleTicks": 33922,
+          "longest": {
+            "start": 3.85,
+            "endExclusive": 4.258333,
+            "ticks": 98,
+            "both": 62,
+            "one": 36,
+            "airborne": 0,
+            "pairs": [
+              "finger/forearm",
+              "forearm/forearm",
+              "palm/forearm",
+              "wrist/forearm"
+            ]
+          },
+          "intersectionTicks": 581,
+          "limbTicks": 276,
+          "bothTouchingTicks": 146,
+          "oneTouchingTicks": 292,
+          "airborneTicks": 143,
+          "palmDistance": 1488.2638,
+          "peakPalmSpeed": 26.922,
+          "peakVelocityChange": 43.8527,
+          "windows": 51
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 110.00000000001813,
+          "End": 110.33333333335112,
+          "Ids": [
+            1002,
+            1003,
+            1004,
+            1005,
+            1006,
+            1007,
+            1008,
+            1009
+          ],
+          "MaxMs": 49.99999999999716,
+          "baseline": {
+            "hands": "LLLRRRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 140.66666666667115,
+          "End": 140.97777777777912,
+          "Ids": [
+            1280,
+            1281,
+            1282,
+            1283,
+            1284,
+            1285,
+            1286,
+            1287
+          ],
+          "MaxMs": 44.444444443996645,
+          "baseline": {
+            "hands": "LLLRRRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 54.40000000000111,
+          "End": 54.65000000000109,
+          "Ids": [
+            376,
+            377,
+            378,
+            379,
+            380,
+            381
+          ],
+          "MaxMs": 49.99999999999716,
+          "baseline": {
+            "hands": "RLLRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 55.60000000000109,
+          "End": 55.850000000001074,
+          "Ids": [
+            388,
+            389,
+            390,
+            391,
+            392,
+            393
+          ],
+          "MaxMs": 49.99999999999716,
+          "baseline": {
+            "hands": "LRRLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LRLRLR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 61.600000000001046,
+          "End": 61.93333333333603,
+          "Ids": [
+            439,
+            440,
+            441,
+            442,
+            443,
+            444
+          ],
+          "MaxMs": 66.66666666699683,
+          "baseline": {
+            "hands": "RLRLRL",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRL",
+            "stable": true,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 33922,
+        "longest": {
+          "start": 3.85,
+          "endExclusive": 4.258333,
+          "ticks": 98,
+          "both": 62,
+          "one": 36,
+          "airborne": 0,
+          "pairs": [
+            "finger/forearm",
+            "forearm/forearm",
+            "palm/forearm",
+            "wrist/forearm"
+          ]
+        },
+        "intersectionTicks": 611,
+        "limbTicks": 285,
+        "bothTouchingTicks": 146,
+        "oneTouchingTicks": 285,
+        "airborneTicks": 180,
+        "palmDistance": 1496.5744,
+        "peakPalmSpeed": 26.922,
+        "peakVelocityChange": 43.8527,
+        "windows": 55
+      }
+    },
+    {
+      "key": "011167-5",
+      "Title": "BIRTH",
+      "chartHash": "C769243969C07A464429EA175C319DF4332D0ADA0D736462470FF8B19108582D",
+      "baseline": {
+        "notes": 888,
+        "dxScore": 2658,
+        "isSolved": false,
+        "achievement": 100.88170347003154,
+        "nonCP": {
+          "491": "Miss",
+          "655": "FastGood"
+        },
+        "gaps": 1,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 39,
+        "reversals": 423,
+        "mm": 210581.4,
+        "peakMmPerSecond": 5968.08,
+        "seconds": 32.57,
+        "arms": {
+          "sampleTicks": 32211,
+          "longest": {
+            "start": 135.633333,
+            "endExclusive": 136.7,
+            "ticks": 256,
+            "both": 256,
+            "one": 0,
+            "airborne": 0,
+            "pairs": [
+              "finger/forearm",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/forearm",
+              "wrist/forearm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 1536,
+          "limbTicks": 1125,
+          "bothTouchingTicks": 314,
+          "oneTouchingTicks": 662,
+          "airborneTicks": 560,
+          "palmDistance": 1134.7309,
+          "peakPalmSpeed": 25.3648,
+          "peakVelocityChange": 33.5716,
+          "windows": 47
+        }
+      },
+      "candidate": {
+        "notes": 888,
+        "dxScore": 2658,
+        "isSolved": false,
+        "achievement": 100.88170347003154,
+        "nonCP": {
+          "491": "Miss",
+          "655": "FastGood"
+        },
+        "gaps": 1,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 41,
+        "reversals": 421,
+        "mm": 210531.7,
+        "peakMmPerSecond": 5968.08,
+        "seconds": 25.628,
+        "arms": {
+          "sampleTicks": 32211,
+          "longest": {
+            "start": 135.633333,
+            "endExclusive": 136.7,
+            "ticks": 256,
+            "both": 256,
+            "one": 0,
+            "airborne": 0,
+            "pairs": [
+              "finger/forearm",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/forearm",
+              "wrist/forearm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 845,
+          "limbTicks": 628,
+          "bothTouchingTicks": 314,
+          "oneTouchingTicks": 366,
+          "airborneTicks": 165,
+          "palmDistance": 1154.6678,
+          "peakPalmSpeed": 25.3648,
+          "peakVelocityChange": 33.5716,
+          "windows": 35
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 68.86363636365442,
+          "End": 69.16193181820239,
+          "Ids": [
+            398,
+            399,
+            400,
+            401,
+            402,
+            403,
+            404,
+            405
+          ],
+          "MaxMs": 42.61363636399551,
+          "baseline": {
+            "hands": "RRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 131.5909090909064,
+          "End": 131.88920454545436,
+          "Ids": [
+            848,
+            849,
+            850,
+            851,
+            852,
+            853,
+            854,
+            855
+          ],
+          "MaxMs": 42.61363636399551,
+          "baseline": {
+            "hands": "RRRLLLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 32211,
+        "longest": {
+          "start": 135.633333,
+          "endExclusive": 136.7,
+          "ticks": 256,
+          "both": 256,
+          "one": 0,
+          "airborne": 0,
+          "pairs": [
+            "finger/forearm",
+            "forearm/finger",
+            "forearm/forearm",
+            "forearm/palm",
+            "forearm/wrist",
+            "palm/forearm",
+            "wrist/forearm",
+            "wrist/wrist"
+          ]
+        },
+        "intersectionTicks": 804,
+        "limbTicks": 599,
+        "bothTouchingTicks": 314,
+        "oneTouchingTicks": 337,
+        "airborneTicks": 153,
+        "palmDistance": 1154.3941,
+        "peakPalmSpeed": 25.3648,
+        "peakVelocityChange": 33.5716,
+        "windows": 32
+      }
+    },
+    {
+      "key": "011175-4",
+      "Title": "宛城、炎上！！",
+      "chartHash": "B11D2ED6D66485853C2D29E1AD4723D2922A4FE1DA55A8733AC10E28EA3F97D0",
+      "baseline": {
+        "notes": 725,
+        "dxScore": 2175,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 14,
+        "reversals": 369,
+        "mm": 171829.5,
+        "peakMmPerSecond": 3995.67,
+        "seconds": 4.836,
+        "arms": {
+          "sampleTicks": 40404,
+          "longest": {
+            "start": 114.466667,
+            "endExclusive": 115.7875,
+            "ticks": 317,
+            "both": 0,
+            "one": 24,
+            "airborne": 293,
+            "pairs": [
+              "finger/finger",
+              "finger/palm",
+              "palm/finger",
+              "palm/palm",
+              "wrist/finger",
+              "wrist/palm"
+            ]
+          },
+          "intersectionTicks": 1541,
+          "limbTicks": 172,
+          "bothTouchingTicks": 12,
+          "oneTouchingTicks": 93,
+          "airborneTicks": 1436,
+          "palmDistance": 989.4458,
+          "peakPalmSpeed": 16.9867,
+          "peakVelocityChange": 17.457,
+          "windows": 28
+        }
+      },
+      "candidate": {
+        "notes": 725,
+        "dxScore": 2175,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 17,
+        "reversals": 353,
+        "mm": 168742.5,
+        "peakMmPerSecond": 3995.67,
+        "seconds": 3.314,
+        "arms": {
+          "sampleTicks": 40404,
+          "longest": {
+            "start": 117.7875,
+            "endExclusive": 118.079167,
+            "ticks": 70,
+            "both": 0,
+            "one": 12,
+            "airborne": 58,
+            "pairs": [
+              "finger/finger",
+              "finger/palm",
+              "finger/wrist",
+              "forearm/finger",
+              "palm/finger",
+              "palm/palm",
+              "wrist/finger",
+              "wrist/palm"
+            ]
+          },
+          "intersectionTicks": 389,
+          "limbTicks": 87,
+          "bothTouchingTicks": 12,
+          "oneTouchingTicks": 99,
+          "airborneTicks": 278,
+          "palmDistance": 992.7439,
+          "peakPalmSpeed": 16.9867,
+          "peakVelocityChange": 16.9962,
+          "windows": 16
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 164.76923076924373,
+          "End": 166.557692307696,
+          "Ids": [
+            689,
+            690,
+            691,
+            692,
+            693,
+            694,
+            695,
+            696,
+            697,
+            698,
+            699,
+            700,
+            701,
+            702,
+            703,
+            704,
+            705,
+            706,
+            707,
+            708,
+            709,
+            710,
+            711,
+            712,
+            713,
+            714,
+            715,
+            716,
+            717,
+            718,
+            719,
+            720
+          ],
+          "MaxMs": 57.69230769200817,
+          "baseline": {
+            "hands": "RRRLLLLRRRRLLLLRRRRLLLLRRRRLLLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 50.742857142868864,
+          "End": 51.94285714286483,
+          "Ids": [
+            111,
+            112,
+            113,
+            114,
+            115,
+            116,
+            117,
+            118,
+            119,
+            120,
+            121,
+            122,
+            123,
+            124,
+            125
+          ],
+          "MaxMs": 85.71428571399764,
+          "baseline": {
+            "hands": "RLRLRLRLRLRLRLR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLRLRLRLRLR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 159.00000000000657,
+          "End": 159.34615384615861,
+          "Ids": [
+            634,
+            635,
+            636,
+            637,
+            638,
+            639,
+            640
+          ],
+          "MaxMs": 57.69230769200817,
+          "baseline": {
+            "hands": "RLLRRLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLR",
+            "stable": true,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 40404,
+        "longest": {
+          "start": 117.7875,
+          "endExclusive": 118.079167,
+          "ticks": 70,
+          "both": 0,
+          "one": 12,
+          "airborne": 58,
+          "pairs": [
+            "finger/finger",
+            "finger/palm",
+            "finger/wrist",
+            "forearm/finger",
+            "palm/finger",
+            "palm/palm",
+            "wrist/finger",
+            "wrist/palm"
+          ]
+        },
+        "intersectionTicks": 399,
+        "limbTicks": 90,
+        "bothTouchingTicks": 12,
+        "oneTouchingTicks": 89,
+        "airborneTicks": 298,
+        "palmDistance": 1005.9462,
+        "peakPalmSpeed": 16.9867,
+        "peakVelocityChange": 17.457,
+        "windows": 16
+      }
+    },
+    {
+      "key": "011223-4",
+      "Title": "Heavenly Blast",
+      "chartHash": "A0CBDCA090C36AC6E23CE93FB7E966780E0CC9BE2CEC427A47BAE690AEB3D7DB",
+      "baseline": {
+        "notes": 761,
+        "dxScore": 2283,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 19,
+        "reversals": 355,
+        "mm": 168787.7,
+        "peakMmPerSecond": 5159.94,
+        "seconds": 4.53,
+        "arms": {
+          "sampleTicks": 31614,
+          "longest": {
+            "start": 27.1625,
+            "endExclusive": 27.641667,
+            "ticks": 115,
+            "both": 115,
+            "one": 0,
+            "airborne": 0,
+            "pairs": [
+              "finger/finger",
+              "finger/forearm",
+              "finger/palm",
+              "finger/wrist",
+              "palm/forearm",
+              "palm/wrist"
+            ]
+          },
+          "intersectionTicks": 672,
+          "limbTicks": 89,
+          "bothTouchingTicks": 123,
+          "oneTouchingTicks": 57,
+          "airborneTicks": 492,
+          "palmDistance": 968.2187,
+          "peakPalmSpeed": 21.9294,
+          "peakVelocityChange": 18.5614,
+          "windows": 17
+        }
+      },
+      "candidate": {
+        "notes": 761,
+        "dxScore": 2283,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 21,
+        "reversals": 346,
+        "mm": 167193.9,
+        "peakMmPerSecond": 5159.94,
+        "seconds": 3.15,
+        "arms": {
+          "sampleTicks": 31614,
+          "longest": {
+            "start": 27.1625,
+            "endExclusive": 27.641667,
+            "ticks": 115,
+            "both": 115,
+            "one": 0,
+            "airborne": 0,
+            "pairs": [
+              "finger/finger",
+              "finger/forearm",
+              "finger/palm",
+              "finger/wrist",
+              "palm/forearm",
+              "palm/wrist"
+            ]
+          },
+          "intersectionTicks": 276,
+          "limbTicks": 108,
+          "bothTouchingTicks": 123,
+          "oneTouchingTicks": 76,
+          "airborneTicks": 77,
+          "palmDistance": 971.0036,
+          "peakPalmSpeed": 21.9294,
+          "peakVelocityChange": 18.5614,
+          "windows": 10
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 117.43589743585758,
+          "End": 117.94871794868155,
+          "Ids": [
+            652,
+            653,
+            654,
+            655,
+            656,
+            657,
+            658,
+            659,
+            660
+          ],
+          "MaxMs": 64.10256410299553,
+          "baseline": {
+            "hands": "LLLLRRRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 131.3461538461175,
+          "End": 132.24358974355943,
+          "Ids": [
+            742,
+            743,
+            744,
+            745,
+            746,
+            747,
+            748,
+            749,
+            750,
+            751,
+            752,
+            753,
+            754,
+            755,
+            756
+          ],
+          "MaxMs": 64.10256410299553,
+          "baseline": {
+            "hands": "RRRLLLLRRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 76.92307692304328,
+          "End": 77.43589743586332,
+          "Ids": [
+            356,
+            357,
+            358,
+            359,
+            360,
+            361,
+            362
+          ],
+          "MaxMs": 85.470085470007,
+          "baseline": {
+            "hands": "RLRLRLR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 95.89743589739263,
+          "End": 96.2820512820106,
+          "Ids": [
+            488,
+            489,
+            490,
+            491,
+            492,
+            493,
+            494
+          ],
+          "MaxMs": 64.10256410299553,
+          "baseline": {
+            "hands": "RLRLRLR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 111.79487179482564,
+          "End": 112.56410256406159,
+          "Ids": [
+            594,
+            595,
+            596,
+            597,
+            598,
+            599,
+            600,
+            601,
+            602,
+            603,
+            604,
+            605,
+            606
+          ],
+          "MaxMs": 64.10256410299553,
+          "baseline": {
+            "hands": "LRLRLRLRLRLRL",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LRLRLRLRLRLRL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 112.82051282047159,
+          "End": 113.58974358970754,
+          "Ids": [
+            607,
+            608,
+            609,
+            610,
+            611,
+            612,
+            613,
+            614,
+            615,
+            616,
+            617,
+            618,
+            619
+          ],
+          "MaxMs": 64.10256410299553,
+          "baseline": {
+            "hands": "RLRLRLRLRLRLR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLRLRLRLR",
+            "stable": true,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 31614,
+        "longest": {
+          "start": 27.1625,
+          "endExclusive": 27.641667,
+          "ticks": 115,
+          "both": 115,
+          "one": 0,
+          "airborne": 0,
+          "pairs": [
+            "finger/finger",
+            "finger/forearm",
+            "finger/palm",
+            "finger/wrist",
+            "palm/forearm",
+            "palm/wrist"
+          ]
+        },
+        "intersectionTicks": 263,
+        "limbTicks": 87,
+        "bothTouchingTicks": 123,
+        "oneTouchingTicks": 55,
+        "airborneTicks": 85,
+        "palmDistance": 976.6236,
+        "peakPalmSpeed": 21.9294,
+        "peakVelocityChange": 18.5614,
+        "windows": 9
+      }
+    },
+    {
+      "key": "011255-5",
+      "Title": "タケモトピアノCMソング",
+      "chartHash": "007D3EA68CFE020BEF103F3F1AF56302726EA7D4AD39DF9365A8BFE309E6EBE8",
+      "baseline": {
+        "notes": 310,
+        "dxScore": 930,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 13,
+        "reversals": 164,
+        "mm": 72593.3,
+        "peakMmPerSecond": 5604.81,
+        "seconds": 6.57,
+        "arms": {
+          "sampleTicks": 13680,
+          "longest": {
+            "start": 14.4375,
+            "endExclusive": 15.575,
+            "ticks": 273,
+            "both": 0,
+            "one": 12,
+            "airborne": 261,
+            "pairs": [
+              "finger/finger",
+              "finger/palm",
+              "palm/finger",
+              "palm/palm"
+            ]
+          },
+          "intersectionTicks": 1453,
+          "limbTicks": 888,
+          "bothTouchingTicks": 261,
+          "oneTouchingTicks": 173,
+          "airborneTicks": 1019,
+          "palmDistance": 410.3115,
+          "peakPalmSpeed": 23.9693,
+          "peakVelocityChange": 27.018,
+          "windows": 28
+        }
+      },
+      "candidate": {
+        "notes": 310,
+        "dxScore": 930,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 14,
+        "reversals": 144,
+        "mm": 68616.0,
+        "peakMmPerSecond": 5088.77,
+        "seconds": 4.586,
+        "arms": {
+          "sampleTicks": 13692,
+          "longest": {
+            "start": 50.791667,
+            "endExclusive": 51.216667,
+            "ticks": 102,
+            "both": 52,
+            "one": 9,
+            "airborne": 41,
+            "pairs": [
+              "elbow/forearm",
+              "finger/finger",
+              "finger/forearm",
+              "finger/palm",
+              "finger/wrist",
+              "forearm/elbow",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/finger",
+              "palm/forearm",
+              "palm/palm",
+              "palm/wrist",
+              "wrist/finger",
+              "wrist/forearm",
+              "wrist/palm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 645,
+          "limbTicks": 406,
+          "bothTouchingTicks": 260,
+          "oneTouchingTicks": 141,
+          "airborneTicks": 244,
+          "palmDistance": 406.7046,
+          "peakPalmSpeed": 21.6321,
+          "peakVelocityChange": 17.6759,
+          "windows": 23
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 28.52046997246102,
+          "End": 29.45542932205301,
+          "Ids": [
+            112,
+            113,
+            114,
+            115,
+            116,
+            117,
+            118,
+            119,
+            120,
+            121,
+            122,
+            123,
+            124,
+            125,
+            126,
+            127,
+            128,
+            129,
+            130,
+            131,
+            132,
+            133,
+            134,
+            135
+          ],
+          "MaxMs": 40.65040650399965,
+          "baseline": {
+            "hands": "RRRRLLLLRRRRLLLLRRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLLLLLLLLLLLLLLLLLLLLLLL",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 57.814699406658946,
+          "End": 58.79030916275494,
+          "Ids": [
+            291,
+            292,
+            293,
+            294,
+            295,
+            296,
+            297,
+            298,
+            299,
+            301,
+            302,
+            303,
+            304,
+            305,
+            306,
+            307,
+            308
+          ],
+          "MaxMs": 60.97560975599947,
+          "baseline": {
+            "hands": "LLRRRLLLRRLLRRLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLRLRLRLRLRLRLRLL",
+            "stable": false,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 13680,
+        "longest": {
+          "start": 50.791667,
+          "endExclusive": 51.216667,
+          "ticks": 102,
+          "both": 52,
+          "one": 9,
+          "airborne": 41,
+          "pairs": [
+            "elbow/forearm",
+            "finger/finger",
+            "finger/forearm",
+            "finger/palm",
+            "finger/wrist",
+            "forearm/elbow",
+            "forearm/finger",
+            "forearm/forearm",
+            "forearm/palm",
+            "forearm/wrist",
+            "palm/finger",
+            "palm/forearm",
+            "palm/palm",
+            "palm/wrist",
+            "wrist/finger",
+            "wrist/forearm",
+            "wrist/palm",
+            "wrist/wrist"
+          ]
+        },
+        "intersectionTicks": 688,
+        "limbTicks": 441,
+        "bothTouchingTicks": 261,
+        "oneTouchingTicks": 153,
+        "airborneTicks": 274,
+        "palmDistance": 421.4165,
+        "peakPalmSpeed": 23.9693,
+        "peakVelocityChange": 27.018,
+        "windows": 25
+      }
+    },
+    {
+      "key": "011379-5",
+      "Title": "sølips",
+      "chartHash": "49EDC3DC7B78971EC757E741AEB84C6A449BE463E9B02E312FD65B85C7D58B2A",
+      "baseline": {
+        "notes": 973,
+        "dxScore": 2906,
+        "isSolved": false,
+        "achievement": 100.40809968847353,
+        "nonCP": {
+          "6": "Miss",
+          "13": "Miss",
+          "140": "FastPerfect2nd",
+          "142": "FastGood",
+          "472": "Miss"
+        },
+        "gaps": 3,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 59,
+        "reversals": 531,
+        "mm": 222627.6,
+        "peakMmPerSecond": 6737.95,
+        "seconds": 43.162,
+        "arms": {
+          "sampleTicks": 33162,
+          "longest": {
+            "start": 75.025,
+            "endExclusive": 76.7875,
+            "ticks": 423,
+            "both": 0,
+            "one": 283,
+            "airborne": 140,
+            "pairs": [
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist"
+            ]
+          },
+          "intersectionTicks": 2805,
+          "limbTicks": 1708,
+          "bothTouchingTicks": 175,
+          "oneTouchingTicks": 1549,
+          "airborneTicks": 1081,
+          "palmDistance": 1185.3528,
+          "peakPalmSpeed": 28.6136,
+          "peakVelocityChange": 36.4691,
+          "windows": 78
+        }
+      },
+      "candidate": {
+        "notes": 973,
+        "dxScore": 2906,
+        "isSolved": false,
+        "achievement": 100.40809968847353,
+        "nonCP": {
+          "6": "Miss",
+          "13": "Miss",
+          "140": "FastPerfect2nd",
+          "142": "FastGood",
+          "472": "Miss"
+        },
+        "gaps": 3,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 60,
+        "reversals": 510,
+        "mm": 218229.2,
+        "peakMmPerSecond": 6737.95,
+        "seconds": 34.733,
+        "arms": {
+          "sampleTicks": 33162,
+          "longest": {
+            "start": 97.579167,
+            "endExclusive": 98.3625,
+            "ticks": 188,
+            "both": 0,
+            "one": 86,
+            "airborne": 102,
+            "pairs": [
+              "finger/finger",
+              "finger/forearm",
+              "finger/palm",
+              "finger/wrist",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/finger",
+              "palm/forearm",
+              "palm/palm",
+              "palm/wrist",
+              "wrist/finger",
+              "wrist/forearm",
+              "wrist/palm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 1656,
+          "limbTicks": 773,
+          "bothTouchingTicks": 176,
+          "oneTouchingTicks": 858,
+          "airborneTicks": 622,
+          "palmDistance": 1184.4833,
+          "peakPalmSpeed": 28.6136,
+          "peakVelocityChange": 36.4691,
+          "windows": 75
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 97.08540895431997,
+          "End": 97.68842402969597,
+          "Ids": [
+            499,
+            500,
+            501,
+            502,
+            503,
+            504,
+            505,
+            506,
+            507
+          ],
+          "MaxMs": 75.37688442199908,
+          "baseline": {
+            "hands": "RRRRLLLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 136.28138885376706,
+          "End": 136.83415267285807,
+          "Ids": [
+            885,
+            886,
+            887,
+            888,
+            889,
+            890,
+            891,
+            892,
+            893,
+            894,
+            895,
+            896
+          ],
+          "MaxMs": 50.25125628100113,
+          "baseline": {
+            "hands": "LLLRRRRLLLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 60.30148935635111,
+          "End": 60.904504431727105,
+          "Ids": [
+            304,
+            305,
+            306,
+            307,
+            308,
+            309,
+            310,
+            311,
+            312
+          ],
+          "MaxMs": 75.37688442199908,
+          "baseline": {
+            "hands": "RLRLRLRLR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLRLR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 65.12560995936109,
+          "End": 65.65324815031508,
+          "Ids": [
+            375,
+            376,
+            377,
+            378,
+            379,
+            380,
+            381,
+            382
+          ],
+          "MaxMs": 75.37688442199908,
+          "baseline": {
+            "hands": "RLRLRLRL",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLRL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 138.0401828236062,
+          "End": 138.6934491552592,
+          "Ids": [
+            921,
+            922,
+            923,
+            924,
+            925,
+            926,
+            927,
+            928,
+            930,
+            931,
+            932,
+            933,
+            934,
+            935
+          ],
+          "MaxMs": 50.25125628100113,
+          "baseline": {
+            "hands": "LLLRRLLRRLLRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LRLRLRLRLRLRLL",
+            "stable": false,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 33162,
+        "longest": {
+          "start": 47.354167,
+          "endExclusive": 48.0125,
+          "ticks": 158,
+          "both": 12,
+          "one": 136,
+          "airborne": 10,
+          "pairs": [
+            "elbow/finger",
+            "finger/forearm",
+            "forearm/finger",
+            "forearm/forearm",
+            "forearm/palm",
+            "forearm/wrist",
+            "palm/forearm",
+            "wrist/forearm",
+            "wrist/wrist"
+          ]
+        },
+        "intersectionTicks": 1662,
+        "limbTicks": 747,
+        "bothTouchingTicks": 175,
+        "oneTouchingTicks": 821,
+        "airborneTicks": 666,
+        "palmDistance": 1200.9614,
+        "peakPalmSpeed": 28.6136,
+        "peakVelocityChange": 36.4691,
+        "windows": 79
+      }
+    },
+    {
+      "key": "011663-4",
+      "Title": "系ぎて",
+      "chartHash": "92A2CBD772BC3C107D93F28F713DF0B3E9358A844491ACC3C2C698E5A552691A",
+      "baseline": {
+        "notes": 742,
+        "dxScore": 2226,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 24,
+        "reversals": 377,
+        "mm": 164830.6,
+        "peakMmPerSecond": 4636.13,
+        "seconds": 13.918,
+        "arms": {
+          "sampleTicks": 38876,
+          "longest": {
+            "start": 6.7125,
+            "endExclusive": 11.208333,
+            "ticks": 1079,
+            "both": 721,
+            "one": 26,
+            "airborne": 332,
+            "pairs": [
+              "finger/finger",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/finger",
+              "wrist/finger",
+              "wrist/forearm",
+              "wrist/palm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 2361,
+          "limbTicks": 1679,
+          "bothTouchingTicks": 864,
+          "oneTouchingTicks": 401,
+          "airborneTicks": 1096,
+          "palmDistance": 941.9208,
+          "peakPalmSpeed": 20.3459,
+          "peakVelocityChange": 19.6875,
+          "windows": 50
+        }
+      },
+      "candidate": {
+        "notes": 742,
+        "dxScore": 2226,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 26,
+        "reversals": 364,
+        "mm": 160645.6,
+        "peakMmPerSecond": 4636.13,
+        "seconds": 8.08,
+        "arms": {
+          "sampleTicks": 38876,
+          "longest": {
+            "start": 72.020833,
+            "endExclusive": 72.475,
+            "ticks": 109,
+            "both": 45,
+            "one": 27,
+            "airborne": 37,
+            "pairs": [
+              "finger/finger",
+              "finger/forearm",
+              "finger/palm",
+              "finger/wrist",
+              "palm/finger",
+              "palm/forearm",
+              "palm/palm",
+              "palm/wrist",
+              "wrist/finger",
+              "wrist/palm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 639,
+          "limbTicks": 256,
+          "bothTouchingTicks": 143,
+          "oneTouchingTicks": 216,
+          "airborneTicks": 280,
+          "palmDistance": 939.7725,
+          "peakPalmSpeed": 20.3459,
+          "peakVelocityChange": 19.6875,
+          "windows": 35
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 142.05748637599578,
+          "End": 144.02820709670573,
+          "Ids": [
+            599,
+            600,
+            601,
+            602,
+            603,
+            604,
+            605,
+            606,
+            607,
+            608,
+            609,
+            610,
+            611,
+            612,
+            613,
+            614,
+            615,
+            616,
+            617,
+            618,
+            619,
+            620,
+            621,
+            622,
+            623,
+            624,
+            625,
+            626,
+            627,
+            628,
+            629,
+            630,
+            631,
+            632,
+            633,
+            634
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RRRLLLLRRRRLLLLRRRRLLLLRRRRLLLLRRRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 155.17685574535247,
+          "End": 155.79622511471845,
+          "Ids": [
+            709,
+            710,
+            711,
+            712,
+            713,
+            714,
+            715,
+            716,
+            717,
+            718,
+            719,
+            720
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RLLLRRRLLRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLRLRLRL",
+            "stable": true,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 38876,
+        "longest": {
+          "start": 6.7125,
+          "endExclusive": 10,
+          "ticks": 789,
+          "both": 721,
+          "one": 26,
+          "airborne": 42,
+          "pairs": [
+            "finger/finger",
+            "finger/forearm",
+            "finger/palm",
+            "finger/wrist",
+            "forearm/finger",
+            "forearm/forearm",
+            "forearm/palm",
+            "forearm/wrist",
+            "palm/finger",
+            "palm/forearm",
+            "palm/palm",
+            "palm/wrist",
+            "wrist/finger",
+            "wrist/forearm",
+            "wrist/palm",
+            "wrist/wrist"
+          ]
+        },
+        "intersectionTicks": 1463,
+        "limbTicks": 1007,
+        "bothTouchingTicks": 864,
+        "oneTouchingTicks": 254,
+        "airborneTicks": 345,
+        "palmDistance": 959.734,
+        "peakPalmSpeed": 20.3459,
+        "peakVelocityChange": 19.6875,
+        "windows": 37
+      }
+    },
+    {
+      "key": "011663-6",
+      "Title": "系ぎて",
+      "chartHash": "92A2CBD772BC3C107D93F28F713DF0B3E9358A844491ACC3C2C698E5A552691A",
+      "baseline": {
+        "notes": 1400,
+        "dxScore": 4158,
+        "isSolved": false,
+        "achievement": 100.14141414141415,
+        "nonCP": {
+          "856": "Miss",
+          "1134": "Miss",
+          "1135": "Miss",
+          "1140": "Miss",
+          "1141": "Miss",
+          "1146": "Miss",
+          "1133": "Miss",
+          "1147": "Miss",
+          "1149": "Miss",
+          "1154": "Miss",
+          "1155": "Miss",
+          "1158": "Miss",
+          "1161": "Miss",
+          "1387": "Miss"
+        },
+        "gaps": 14,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 65,
+        "reversals": 657,
+        "mm": 326579.6,
+        "peakMmPerSecond": 7014.82,
+        "seconds": 64.213,
+        "arms": {
+          "sampleTicks": 38951,
+          "longest": {
+            "start": 50.5125,
+            "endExclusive": 51.695833,
+            "ticks": 284,
+            "both": 136,
+            "one": 9,
+            "airborne": 139,
+            "pairs": [
+              "finger/finger",
+              "finger/forearm",
+              "finger/palm",
+              "finger/wrist",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/finger",
+              "palm/forearm",
+              "palm/palm",
+              "palm/wrist",
+              "wrist/finger",
+              "wrist/forearm",
+              "wrist/palm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 2172,
+          "limbTicks": 1044,
+          "bothTouchingTicks": 189,
+          "oneTouchingTicks": 825,
+          "airborneTicks": 1158,
+          "palmDistance": 1616.2713,
+          "peakPalmSpeed": 30.193,
+          "peakVelocityChange": 29.405,
+          "windows": 83
+        }
+      },
+      "candidate": {
+        "notes": 1400,
+        "dxScore": 4158,
+        "isSolved": false,
+        "achievement": 100.14141414141415,
+        "nonCP": {
+          "856": "Miss",
+          "1134": "Miss",
+          "1135": "Miss",
+          "1140": "Miss",
+          "1141": "Miss",
+          "1146": "Miss",
+          "1133": "Miss",
+          "1147": "Miss",
+          "1149": "Miss",
+          "1154": "Miss",
+          "1155": "Miss",
+          "1158": "Miss",
+          "1161": "Miss",
+          "1387": "Miss"
+        },
+        "gaps": 14,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 80,
+        "reversals": 597,
+        "mm": 322058.6,
+        "peakMmPerSecond": 7014.82,
+        "seconds": 50.847,
+        "arms": {
+          "sampleTicks": 38951,
+          "longest": {
+            "start": 50.5125,
+            "endExclusive": 51.679167,
+            "ticks": 280,
+            "both": 136,
+            "one": 9,
+            "airborne": 135,
+            "pairs": [
+              "finger/finger",
+              "finger/palm",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/finger",
+              "palm/palm",
+              "palm/wrist",
+              "wrist/finger",
+              "wrist/forearm",
+              "wrist/palm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 2020,
+          "limbTicks": 1164,
+          "bothTouchingTicks": 189,
+          "oneTouchingTicks": 981,
+          "airborneTicks": 850,
+          "palmDistance": 1616.1721,
+          "peakPalmSpeed": 30.193,
+          "peakVelocityChange": 29.405,
+          "windows": 89
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 71.44937826784279,
+          "End": 72.01244133090277,
+          "Ids": [
+            462,
+            463,
+            464,
+            465,
+            466,
+            467,
+            468,
+            469,
+            470,
+            471,
+            472
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RRLLLLRRRLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 72.12505394351477,
+          "End": 72.68811700657476,
+          "Ids": [
+            475,
+            476,
+            477,
+            478,
+            479,
+            480,
+            481,
+            482,
+            483,
+            484,
+            485
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "LLLRRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 72.80072961918675,
+          "End": 73.36379268224674,
+          "Ids": [
+            488,
+            489,
+            490,
+            491,
+            492,
+            493,
+            494,
+            495,
+            496,
+            497,
+            498
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "LLLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 73.47640529485874,
+          "End": 74.03946835791872,
+          "Ids": [
+            501,
+            502,
+            503,
+            504,
+            505,
+            506,
+            507,
+            508,
+            509,
+            510,
+            511
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "LLLRRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 74.15208097053072,
+          "End": 74.7151440335907,
+          "Ids": [
+            514,
+            515,
+            516,
+            517,
+            518,
+            519,
+            520,
+            521,
+            522,
+            523,
+            524
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "LLLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 74.8277566462027,
+          "End": 75.39081970926269,
+          "Ids": [
+            527,
+            528,
+            529,
+            530,
+            531,
+            532,
+            533,
+            534,
+            535,
+            536,
+            537
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "LLLRRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 76.91108997953266,
+          "End": 77.41784673628665,
+          "Ids": [
+            549,
+            550,
+            551,
+            552,
+            553,
+            554,
+            555,
+            556,
+            557,
+            558
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "LLRRRLLLRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 77.58676565520464,
+          "End": 78.09352241195863,
+          "Ids": [
+            563,
+            564,
+            565,
+            566,
+            567,
+            568,
+            569,
+            570,
+            571,
+            572
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RRLLLLRRRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 78.26244133087663,
+          "End": 78.76919808763061,
+          "Ids": [
+            577,
+            578,
+            579,
+            580,
+            581,
+            582,
+            583,
+            584,
+            585,
+            586
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 78.93811700654861,
+          "End": 79.4448737633026,
+          "Ids": [
+            591,
+            592,
+            593,
+            594,
+            595,
+            596,
+            597,
+            598,
+            599,
+            600
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RRLLLLRRRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 79.61379268222059,
+          "End": 80.12054943897458,
+          "Ids": [
+            605,
+            606,
+            607,
+            608,
+            609,
+            610,
+            611,
+            612,
+            613,
+            614
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 80.28946835789257,
+          "End": 80.79622511464656,
+          "Ids": [
+            619,
+            620,
+            621,
+            622,
+            623,
+            624,
+            625,
+            626,
+            627,
+            628
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RRLLLLRRRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 82.26018907861258,
+          "End": 82.65433322275457,
+          "Ids": [
+            642,
+            643,
+            644,
+            645,
+            646,
+            647,
+            648,
+            649
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RRRLLLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 82.76694583536657,
+          "End": 83.16108997950856,
+          "Ids": [
+            652,
+            653,
+            654,
+            655,
+            656,
+            657,
+            658,
+            659
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RRLLLLRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 83.61154042995655,
+          "End": 84.00568457409854,
+          "Ids": [
+            669,
+            670,
+            671,
+            672,
+            673,
+            674,
+            675,
+            676
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "LLLRRRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 84.11829718671054,
+          "End": 84.51244133085252,
+          "Ids": [
+            679,
+            680,
+            681,
+            682,
+            683,
+            684,
+            685,
+            686
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "LLRRRRLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 84.96289178130051,
+          "End": 85.3570359254425,
+          "Ids": [
+            696,
+            697,
+            698,
+            699,
+            700,
+            701,
+            702,
+            703
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RRRLLLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 85.4696485380545,
+          "End": 85.86379268219649,
+          "Ids": [
+            706,
+            707,
+            708,
+            709,
+            710,
+            711,
+            712,
+            713
+          ],
+          "MaxMs": 56.30630630599853,
+          "baseline": {
+            "hands": "RRLLLLRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 124.77145033986136,
+          "End": 125.06705844797133,
+          "Ids": [
+            910,
+            911,
+            912,
+            913,
+            914,
+            915,
+            916,
+            917
+          ],
+          "MaxMs": 42.22972972999628,
+          "baseline": {
+            "hands": "LRRRLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LRRRLLLL",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 142.70500889841466,
+          "End": 142.98654042994465,
+          "Ids": [
+            1152,
+            1153,
+            1154,
+            1155,
+            1156,
+            1157,
+            1158,
+            1159,
+            1160,
+            1161,
+            1162
+          ],
+          "MaxMs": 28.153153152999266,
+          "baseline": {
+            "hands": "RL--RL-LR-R",
+            "stable": false,
+            "cp": false
+          },
+          "candidate": {
+            "hands": "RL--RL-LR-R",
+            "stable": false,
+            "cp": false
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 152.47415304255034,
+          "End": 152.9386800695803,
+          "Ids": [
+            1287,
+            1288,
+            1289,
+            1290,
+            1291,
+            1292,
+            1293,
+            1294,
+            1295,
+            1296,
+            1297,
+            1298
+          ],
+          "MaxMs": 42.22972972999628,
+          "baseline": {
+            "hands": "RLLLLLLLLLLL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRRR",
+            "stable": false,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 153.14982871823028,
+          "End": 153.61435574526024,
+          "Ids": [
+            1303,
+            1304,
+            1305,
+            1306,
+            1307,
+            1308,
+            1309,
+            1310,
+            1311,
+            1312,
+            1313,
+            1314
+          ],
+          "MaxMs": 42.22972972999628,
+          "baseline": {
+            "hands": "LLLRRRRLLLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "ring",
+          "Start": 153.82550439391022,
+          "End": 154.50118006959016,
+          "Ids": [
+            1319,
+            1320,
+            1321,
+            1322,
+            1323,
+            1324,
+            1325,
+            1326,
+            1327,
+            1328,
+            1329,
+            1330,
+            1331,
+            1332,
+            1333,
+            1334,
+            1335
+          ],
+          "MaxMs": 42.22972972999628,
+          "baseline": {
+            "hands": "RRRLLLLRRRRLLLLRR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RRRRRRRRRRRRRRRRR",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 26.298248874546033,
+          "End": 26.72054617184104,
+          "Ids": [
+            84,
+            85,
+            86,
+            87,
+            88,
+            89
+          ],
+          "MaxMs": 84.45945945900135,
+          "baseline": {
+            "hands": "RLRLRL",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 155.85253142094209,
+          "End": 156.14813952905206,
+          "Ids": [
+            1363,
+            1364,
+            1365,
+            1366,
+            1367,
+            1368,
+            1369,
+            1370
+          ],
+          "MaxMs": 42.22972972999628,
+          "baseline": {
+            "hands": "RLLRRLRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLLRRLRL",
+            "stable": false,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 38951,
+        "longest": {
+          "start": 50.5125,
+          "endExclusive": 51.679167,
+          "ticks": 280,
+          "both": 136,
+          "one": 9,
+          "airborne": 135,
+          "pairs": [
+            "finger/finger",
+            "finger/palm",
+            "forearm/finger",
+            "forearm/forearm",
+            "forearm/palm",
+            "forearm/wrist",
+            "palm/finger",
+            "palm/palm",
+            "palm/wrist",
+            "wrist/finger",
+            "wrist/forearm",
+            "wrist/palm",
+            "wrist/wrist"
+          ]
+        },
+        "intersectionTicks": 1702,
+        "limbTicks": 843,
+        "bothTouchingTicks": 189,
+        "oneTouchingTicks": 664,
+        "airborneTicks": 849,
+        "palmDistance": 1633.5727,
+        "peakPalmSpeed": 30.193,
+        "peakVelocityChange": 29.405,
+        "windows": 72
+      }
+    },
+    {
+      "key": "011752-4",
+      "Title": "雨露霜雪",
+      "chartHash": "131497DB80F90EC6C78E4C79D9B4425773DC9B5D1675F946D7DE210DCBD2DE5C",
+      "baseline": {
+        "notes": 915,
+        "dxScore": 2745,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 29,
+        "reversals": 352,
+        "mm": 173912.6,
+        "peakMmPerSecond": 5159.56,
+        "seconds": 3.852,
+        "arms": {
+          "sampleTicks": 36985,
+          "longest": {
+            "start": 46.6125,
+            "endExclusive": 46.9375,
+            "ticks": 78,
+            "both": 0,
+            "one": 45,
+            "airborne": 33,
+            "pairs": [
+              "finger/finger",
+              "finger/forearm",
+              "finger/palm",
+              "finger/wrist",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/finger",
+              "palm/forearm",
+              "palm/palm",
+              "palm/wrist",
+              "wrist/forearm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 1132,
+          "limbTicks": 613,
+          "bothTouchingTicks": 54,
+          "oneTouchingTicks": 300,
+          "airborneTicks": 778,
+          "palmDistance": 1050.0236,
+          "peakPalmSpeed": 21.923,
+          "peakVelocityChange": 20.1288,
+          "windows": 67
+        }
+      },
+      "candidate": {
+        "notes": 915,
+        "dxScore": 2745,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 29,
+        "reversals": 350,
+        "mm": 173106.0,
+        "peakMmPerSecond": 5159.56,
+        "seconds": 2.23,
+        "arms": {
+          "sampleTicks": 36985,
+          "longest": {
+            "start": 46.645833,
+            "endExclusive": 46.895833,
+            "ticks": 60,
+            "both": 0,
+            "one": 37,
+            "airborne": 23,
+            "pairs": [
+              "finger/forearm",
+              "finger/wrist",
+              "forearm/finger",
+              "forearm/forearm",
+              "forearm/palm",
+              "forearm/wrist",
+              "palm/forearm",
+              "wrist/forearm",
+              "wrist/wrist"
+            ]
+          },
+          "intersectionTicks": 634,
+          "limbTicks": 305,
+          "bothTouchingTicks": 54,
+          "oneTouchingTicks": 111,
+          "airborneTicks": 469,
+          "palmDistance": 1059.3508,
+          "peakPalmSpeed": 21.923,
+          "peakVelocityChange": 20.1288,
+          "windows": 53
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 45.119999999999955,
+          "End": 46.01999999999999,
+          "Ids": [
+            206,
+            207,
+            208,
+            209,
+            210,
+            211,
+            212,
+            213,
+            214,
+            215,
+            216,
+            217,
+            218,
+            219,
+            220,
+            221
+          ],
+          "MaxMs": 60.000000000002274,
+          "baseline": {
+            "hands": "LLLLLLLLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 148.3200000000009,
+          "End": 148.74000000000092,
+          "Ids": [
+            896,
+            897,
+            898,
+            899,
+            900,
+            901,
+            902,
+            903
+          ],
+          "MaxMs": 60.000000000002274,
+          "baseline": {
+            "hands": "RLLLRRRL",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLRL",
+            "stable": true,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 36985,
+        "longest": {
+          "start": 46.645833,
+          "endExclusive": 46.895833,
+          "ticks": 60,
+          "both": 0,
+          "one": 37,
+          "airborne": 23,
+          "pairs": [
+            "finger/forearm",
+            "finger/wrist",
+            "forearm/finger",
+            "forearm/forearm",
+            "forearm/palm",
+            "forearm/wrist",
+            "palm/forearm",
+            "wrist/forearm",
+            "wrist/wrist"
+          ]
+        },
+        "intersectionTicks": 634,
+        "limbTicks": 305,
+        "bothTouchingTicks": 54,
+        "oneTouchingTicks": 111,
+        "airborneTicks": 469,
+        "palmDistance": 1062.3463,
+        "peakPalmSpeed": 21.923,
+        "peakVelocityChange": 20.1288,
+        "windows": 53
+      }
+    },
+    {
+      "key": "011882-4",
+      "Title": "殿ッ！？ご乱心！？",
+      "chartHash": "251A449EA97D57D7C006ACE4BCC61BEA89E4F70A3AD4B9F7C6F9AA45C629A114",
+      "baseline": {
+        "notes": 633,
+        "dxScore": 1899,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 23,
+        "reversals": 368,
+        "mm": 169461.1,
+        "peakMmPerSecond": 4616.76,
+        "seconds": 3.91,
+        "arms": {
+          "sampleTicks": 30410,
+          "longest": {
+            "start": 80.525,
+            "endExclusive": 81.1,
+            "ticks": 138,
+            "both": 0,
+            "one": 0,
+            "airborne": 138,
+            "pairs": [
+              "finger/finger",
+              "finger/palm",
+              "palm/finger",
+              "palm/palm"
+            ]
+          },
+          "intersectionTicks": 897,
+          "limbTicks": 423,
+          "bothTouchingTicks": 112,
+          "oneTouchingTicks": 194,
+          "airborneTicks": 591,
+          "palmDistance": 923.1623,
+          "peakPalmSpeed": 19.6187,
+          "peakVelocityChange": 19.6089,
+          "windows": 36
+        }
+      },
+      "candidate": {
+        "notes": 633,
+        "dxScore": 1899,
+        "isSolved": true,
+        "achievement": 101,
+        "nonCP": {},
+        "gaps": 0,
+        "collisions": 0,
+        "speedViolations": 0,
+        "projected": 32,
+        "reversals": 332,
+        "mm": 164726.2,
+        "peakMmPerSecond": 4616.76,
+        "seconds": 2.55,
+        "arms": {
+          "sampleTicks": 30410,
+          "longest": {
+            "start": 79.404167,
+            "endExclusive": 79.625,
+            "ticks": 53,
+            "both": 53,
+            "one": 0,
+            "airborne": 0,
+            "pairs": [
+              "finger/forearm",
+              "finger/wrist",
+              "palm/forearm",
+              "palm/wrist"
+            ]
+          },
+          "intersectionTicks": 419,
+          "limbTicks": 281,
+          "bothTouchingTicks": 112,
+          "oneTouchingTicks": 120,
+          "airborneTicks": 187,
+          "palmDistance": 912.2447,
+          "peakPalmSpeed": 19.6187,
+          "peakVelocityChange": 19.6089,
+          "windows": 25
+        }
+      },
+      "windows": [
+        {
+          "Kind": "ring",
+          "Start": 122.53608695650432,
+          "End": 126.85608695650448,
+          "Ids": [
+            554,
+            555,
+            556,
+            557,
+            558,
+            559,
+            560,
+            561,
+            562,
+            563,
+            564,
+            565,
+            566,
+            567,
+            568,
+            569,
+            570,
+            571,
+            572,
+            573,
+            574,
+            575,
+            576,
+            577,
+            578,
+            579,
+            580,
+            581,
+            582,
+            583,
+            584,
+            585,
+            586,
+            587,
+            588,
+            589,
+            590,
+            591,
+            592,
+            593,
+            594,
+            595,
+            596,
+            597,
+            598,
+            599,
+            600,
+            601,
+            602,
+            603,
+            604,
+            605,
+            606,
+            607,
+            608,
+            609,
+            610,
+            611,
+            612,
+            613,
+            614,
+            615,
+            616,
+            617,
+            618,
+            619,
+            620,
+            621,
+            622,
+            623,
+            624,
+            625,
+            626
+          ],
+          "MaxMs": 60.000000000002274,
+          "baseline": {
+            "hands": "RRRRLLLLRRRRLLLLRRRRLLLLRRRRLLLLRRRRLLLLRRRRLLLLRRRRLLLLRRRRLLLLRRRRLLLLR",
+            "stable": false,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+            "stable": true,
+            "cp": true
+          }
+        },
+        {
+          "Kind": "adjacent",
+          "Start": 57.59999999999989,
+          "End": 58.19999999999991,
+          "Ids": [
+            205,
+            206,
+            207,
+            208,
+            209,
+            210,
+            211,
+            212,
+            213
+          ],
+          "MaxMs": 75.00000000000284,
+          "baseline": {
+            "hands": "RLRLRLRLR",
+            "stable": true,
+            "cp": true
+          },
+          "candidate": {
+            "hands": "RLRLRLRLR",
+            "stable": true,
+            "cp": true
+          }
+        }
+      ],
+      "lostCP": [],
+      "gainedCP": [],
+      "newMiss": [],
+      "oldHandsNewModel": {
+        "sampleTicks": 30410,
+        "longest": {
+          "start": 79.404167,
+          "endExclusive": 79.625,
+          "ticks": 53,
+          "both": 53,
+          "one": 0,
+          "airborne": 0,
+          "pairs": [
+            "finger/forearm",
+            "finger/wrist",
+            "palm/forearm",
+            "palm/wrist"
+          ]
+        },
+        "intersectionTicks": 419,
+        "limbTicks": 281,
+        "bothTouchingTicks": 112,
+        "oneTouchingTicks": 120,
+        "airborneTicks": 187,
+        "palmDistance": 935.3657,
+        "peakPalmSpeed": 19.6187,
+        "peakVelocityChange": 19.6089,
+        "windows": 25
+      }
+    }
+  ]
+}
