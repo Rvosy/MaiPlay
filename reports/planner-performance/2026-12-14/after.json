@@ -1,0 +1,348 @@
+{
+  "createdAtUtc": "2026-12-13T22:50:42.5765309+00:00",
+  "planner": "human",
+  "assemblyHash": "F8A7CB84736EBAED8867EA5BFA4E73D6C07CBD14BE9F04D6A8394D5828C95E88",
+  "currentRuleVersion": "majdata-dc19722-240-v1",
+  "framework": ".NET 10.0.5",
+  "os": "Microsoft Windows 10.0.22631",
+  "processorCount": 16,
+  "repetitions": 1,
+  "charts": [
+    {
+      "path": "01_maimaiPLUS/000143_Fragrance/maidata.txt",
+      "title": "Fragrance",
+      "difficulty": 6,
+      "level": "14.6",
+      "notes": 655,
+      "chartSha256": "F97650D56CC7A377626616AA99791789918FAD933A7C2952E8667F310520477A",
+      "runs": [
+        {
+          "seconds": 3.7599085,
+          "cpuSeconds": 0.8125,
+          "allocatedBytes": 1567836776,
+          "fingerprint": "DC2E546A5DA1D88B71D8EE72FE7669B9E90928F6B3248F8DD43219067F57F496",
+          "cp": 655,
+          "achievement": 101,
+          "dxScore": 1965,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "20_FESTiVALPLUS/011596_Vallista/maidata.txt",
+      "title": "Vallista",
+      "difficulty": 5,
+      "level": "14.0",
+      "notes": 765,
+      "chartSha256": "D6D8584BC99BCA5B32CCFC8B402E1A6B54EEDED716AE857DA58E47F846614FD7",
+      "runs": [
+        {
+          "seconds": 1.9094713,
+          "cpuSeconds": 0.53125,
+          "allocatedBytes": 486642840,
+          "fingerprint": "116DA5565515CD3090DDB475FB92CC1803F6775304A70811B33E8911D46EB2D4",
+          "cp": 765,
+          "achievement": 101,
+          "dxScore": 2295,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "25_CiRCLE/011889_Get U ♭ack/maidata.txt",
+      "title": "Get U ♭ack",
+      "difficulty": 5,
+      "level": "14.6",
+      "notes": 999,
+      "chartSha256": "351B5A604F1A78F2282C06C48CD2C9E27D00ACB8AF766132B20951DF1CC79EC0",
+      "runs": [
+        {
+          "seconds": 1.1771984,
+          "cpuSeconds": 0.421875,
+          "allocatedBytes": 626089888,
+          "fingerprint": "21FAFF5C6BDC16B5803A04A1191FF4C2A0E3C0306EA92DE650ECA1FD55503FA1",
+          "cp": 999,
+          "achievement": 101,
+          "dxScore": 2997,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "16_SplashPLUS/011223_Heavenly Blast/maidata.txt",
+      "title": "Heavenly Blast",
+      "difficulty": 5,
+      "level": "14.8",
+      "notes": 1169,
+      "chartSha256": "A0CBDCA090C36AC6E23CE93FB7E966780E0CC9BE2CEC427A47BAE690AEB3D7DB",
+      "runs": [
+        {
+          "seconds": 1.2532941,
+          "cpuSeconds": 0.328125,
+          "allocatedBytes": 802494608,
+          "fingerprint": "9EAC9CB4EBE4C6174795C0A8A7FF18033CD45364CA2D0CC35FB9C8F74DA7C3FE",
+          "cp": 1169,
+          "achievement": 101,
+          "dxScore": 3507,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "20_FESTiVALPLUS/011554_LAMIA/maidata.txt",
+      "title": "LAMIA",
+      "difficulty": 5,
+      "level": "14.7",
+      "notes": 999,
+      "chartSha256": "13ED757DB4FB9137B8221BE54E9E64D5BD727F4A07253444672E5470A2714954",
+      "runs": [
+        {
+          "seconds": 1.6307709,
+          "cpuSeconds": 0.46875,
+          "allocatedBytes": 745115760,
+          "fingerprint": "AD57AD4FB11636B6A5C896BDE0F82404636E45B278C5B88EE511C298E2792052",
+          "cp": 999,
+          "achievement": 101,
+          "dxScore": 2997,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "12_FiNALE/000799_QZKago Requiem/maidata.txt",
+      "title": "QZKago Requiem",
+      "difficulty": 6,
+      "level": "14.9",
+      "notes": 1181,
+      "chartSha256": "BC93470BF069F7B02D292B411E0B26153C4827E8B145A62B4673335E5EA9EEC6",
+      "runs": [
+        {
+          "seconds": 3.035823,
+          "cpuSeconds": 0.734375,
+          "allocatedBytes": 2227160472,
+          "fingerprint": "C9CF97CF9EF1013AE46705B0EF73EE1F2C021E46DCD89DF59069980230D0D06E",
+          "cp": 1181,
+          "achievement": 101,
+          "dxScore": 3543,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "24_PRiSMPLUS/011821_Ref_rain (for 7th Heaven)/maidata.txt",
+      "title": "Ref:rain (for 7th Heaven)",
+      "difficulty": 5,
+      "level": "14.0",
+      "notes": 1225,
+      "chartSha256": "C1878017BF786DCAE78CF3F6CAE19195B907277230199DCFF1285CB842F19077",
+      "runs": [
+        {
+          "seconds": 4.9616087,
+          "cpuSeconds": 1.546875,
+          "allocatedBytes": 1214444368,
+          "fingerprint": "DB5A75E5417AF2870D3C5FCFB88E4BBA5F716ADA3D22AF05B74D52BC18ABF4D4",
+          "cp": 1225,
+          "achievement": 101,
+          "dxScore": 3675,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "25_CiRCLE/011897_Sky Trails/maidata.txt",
+      "title": "Sky Trails",
+      "difficulty": 5,
+      "level": "14.7",
+      "notes": 1052,
+      "chartSha256": "5F7D69521C340C317E9B670264A7408D8F1E09900DF5646BDB11FDBB8987A66A",
+      "runs": [
+        {
+          "seconds": 3.6915198,
+          "cpuSeconds": 0.921875,
+          "allocatedBytes": 1783459008,
+          "fingerprint": "61EE354439C9DAA5F63CD9DB598412E84BBCF4ACC18BF5DEA2B67382C4B2E154",
+          "cp": 1052,
+          "achievement": 101,
+          "dxScore": 3156,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "24_PRiSMPLUS/011809_Åntinomiε/maidata.txt",
+      "title": "Åntinomiε",
+      "difficulty": 5,
+      "level": "14.6",
+      "notes": 1039,
+      "chartSha256": "9561926FC5FF5186659588FEFBE47239B09AEEBEB6AA2629FD4CAC0A65D042F5",
+      "runs": [
+        {
+          "seconds": 3.2765287,
+          "cpuSeconds": 0.984375,
+          "allocatedBytes": 1794392904,
+          "fingerprint": "4CBC9636D0A8DD43AEABBC404FE170923D069BC44D91B0D673D3327720455C7B",
+          "cp": 1039,
+          "achievement": 101,
+          "dxScore": 3117,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "17_UNiVERSE/011318_スピカの天秤/maidata.txt",
+      "title": "スピカの天秤",
+      "difficulty": 5,
+      "level": "14.4",
+      "notes": 1011,
+      "chartSha256": "DC4868585A8B8900288D95792D544F12A752E474BABDD9B2A23CBEE57CAB153A",
+      "runs": [
+        {
+          "seconds": 1.2603773,
+          "cpuSeconds": 0.40625,
+          "allocatedBytes": 341389944,
+          "fingerprint": "0A4CB8B17493BF117CE7729E578B7F3931A303524BF470489D59387BF8293B3E",
+          "cp": 1011,
+          "achievement": 101,
+          "dxScore": 3033,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "21_BUDDiES/011663_系ぎて/maidata.txt",
+      "title": "系ぎて",
+      "difficulty": 5,
+      "level": "14.7",
+      "notes": 1200,
+      "chartSha256": "92A2CBD772BC3C107D93F28F713DF0B3E9358A844491ACC3C2C698E5A552691A",
+      "runs": [
+        {
+          "seconds": 1.4692282,
+          "cpuSeconds": 0.359375,
+          "allocatedBytes": 991759464,
+          "fingerprint": "3F605B99BD97D99DE897AAF5A524FE6B0248805F724D9DE9750DB59D41480F98",
+          "cp": 1200,
+          "achievement": 101,
+          "dxScore": 3600,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "07_PiNKPLUS/000531_Prophesy One/maidata.txt",
+      "title": "Prophesy One",
+      "difficulty": 5,
+      "level": "14.6",
+      "notes": 1068,
+      "chartSha256": "74CA7AC00539D8D1292EE45914FC13404E199CF25C0391EF0B139086877C746C",
+      "runs": [
+        {
+          "seconds": 5.552052,
+          "cpuSeconds": 1.328125,
+          "allocatedBytes": 3689695808,
+          "fingerprint": "FA1B899C4E92314CD1EEDEBBAE69FBD53C31EC91168B17B5A0A7875F3E07913E",
+          "cp": 1068,
+          "achievement": 101,
+          "dxScore": 3204,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "12_FiNALE/000834_PANDORA PARADOXXX/maidata.txt",
+      "title": "PANDORA PARADOXXX",
+      "difficulty": 5,
+      "level": "14.9",
+      "notes": 1309,
+      "chartSha256": "4FF9884959DF176C3DCF74F1A6BCEBBFD7FF7BAE882F542577097853D2A882EB",
+      "runs": [
+        {
+          "seconds": 2.7196802,
+          "cpuSeconds": 0.921875,
+          "allocatedBytes": 1281032328,
+          "fingerprint": "28351EBCFC1CB7ECDF78FE91A40F7267F603FC08F713D3C7FF909F6C90FE2CCF",
+          "cp": 1309,
+          "achievement": 101,
+          "dxScore": 3927,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "07_PiNKPLUS/000496_AMAZING MIGHTYYYY!!!!/maidata.txt",
+      "title": "AMAZING MIGHTYYYY!!!!",
+      "difficulty": 5,
+      "level": "14.7",
+      "notes": 1126,
+      "chartSha256": "D30A23587168E0AFFFF1026267981CE2FE59C9C36A3A8B2368120C2A0DBF2B1E",
+      "runs": [
+        {
+          "seconds": 2.4801089,
+          "cpuSeconds": 0.390625,
+          "allocatedBytes": 1739358776,
+          "fingerprint": "B844717A329566C30E35F31BD11CC212F6508868EE779A89DB31CF3A64F7BEC9",
+          "cp": 1126,
+          "achievement": 101,
+          "dxScore": 3378,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "16_SplashPLUS/011227_Xenovcipher/maidata.txt",
+      "title": "Xenovcipher",
+      "difficulty": 5,
+      "level": "14.3",
+      "notes": 982,
+      "chartSha256": "17BEECD47C6E08D73800D2088914F853E5A7D3D62E7F9A919D2E788AA35220A6",
+      "runs": [
+        {
+          "seconds": 2.029427,
+          "cpuSeconds": 0.40625,
+          "allocatedBytes": 759421832,
+          "fingerprint": "20F350673E313EC4BE96B729EAE5402AFF9450621ACBC2183AF2E71ACC1743E0",
+          "cp": 982,
+          "achievement": 101,
+          "dxScore": 2946,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "07_PiNKPLUS/000534_Nitrous Fury/maidata.txt",
+      "title": "Nitrous Fury",
+      "difficulty": 5,
+      "level": "14.0",
+      "notes": 752,
+      "chartSha256": "CF129056034256C2927A212BCDC2BD23F10D14F1B4B6189A34BF78FF3BCB1111",
+      "runs": [
+        {
+          "seconds": 0.268216,
+          "cpuSeconds": 0.046875,
+          "allocatedBytes": 162325504,
+          "fingerprint": "E1EA5F1715411C30868BCF2509A53D74DDDB3B0F50B8B0189EC2E6114FC092A2",
+          "cp": 752,
+          "achievement": 101,
+          "dxScore": 2256,
+          "gaps": 0,
+          "speedLimitViolations": 0
+        }
+      ]
+    }
+  ]
+}

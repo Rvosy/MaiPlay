@@ -1,0 +1,54 @@
+{
+  "createdAtUtc": "2026-12-13T22:46:35.7271457+00:00",
+  "planner": "human",
+  "assemblyHash": "B99D9AEA9DB958789652E104C215E8A41521FFCA46E61ACF3B60C3EF3087D89E",
+  "currentRuleVersion": "majdata-dc19722-240-v1",
+  "framework": ".NET 10.0.5",
+  "os": "Microsoft Windows 10.0.22631",
+  "processorCount": 16,
+  "repetitions": 1,
+  "charts": [
+    {
+      "path": "12_FiNALE/000825_雷切-RAIKIRI-/maidata.txt",
+      "title": "雷切-RAIKIRI-",
+      "difficulty": 6,
+      "level": "14.8",
+      "notes": 1167,
+      "chartSha256": "3F234E7A1ACC12BAC85E08D8121CAD7AC98E4FCFA7567D95231FD13A8B9151E6",
+      "runs": [
+        {
+          "seconds": 29.5196012,
+          "cpuSeconds": 6.28125,
+          "allocatedBytes": 46281553024,
+          "fingerprint": "0208A800B7DF41FEFCD170CCA8E133033B22429A79159CA7C3697550F2A7DE1C",
+          "cp": 1165,
+          "achievement": 100.765625,
+          "dxScore": 3496,
+          "gaps": 1,
+          "speedLimitViolations": 0
+        }
+      ]
+    },
+    {
+      "path": "05_ORANGEPLUS/000365_ガラテアの螺旋/maidata.txt",
+      "title": "ガラテアの螺旋",
+      "difficulty": 6,
+      "level": "14.7",
+      "notes": 899,
+      "chartSha256": "7CC2EF9C2563278A1078C398DC8ECF75B56F844C3CE28CFC49CD15FF6AB5F1CB",
+      "runs": [
+        {
+          "seconds": 7.7578732,
+          "cpuSeconds": 2.046875,
+          "allocatedBytes": 9370033432,
+          "fingerprint": "E47BE4601FD63A07B41DDC2C4FAE244CB95CC6163E3A70774C29C88AECFE0DCB",
+          "cp": 896,
+          "achievement": 100.46987951807228915662650602,
+          "dxScore": 2689,
+          "gaps": 3,
+          "speedLimitViolations": 0
+        }
+      ]
+    }
+  ]
+}
