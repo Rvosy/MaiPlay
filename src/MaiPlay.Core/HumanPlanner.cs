@@ -88,6 +88,7 @@ public static partial class HumanPlanner
         HumanMotionModel Model, IReadOnlyDictionary<int, HandContinuity> Continuity)
     {
         public List<PassResult> Passes { get; } = [];
+        public (PassResult Pass, List<State>[] Beams)? Previous { get; set; }
         public IReadOnlySet<int>? CompactChords { get; init; }
         public IReadOnlySet<int>? TimedStrikes { get; init; }
         public TechniquePhrase[] Phrases { get; } = Patterns.Select(p => new TechniquePhrase(p, Model, Continuity)).ToArray();
@@ -420,7 +421,28 @@ public static partial class HumanPlanner
         var offsets = new List<double>();
         var pruning = new BeamPruning(options.BeamWidth, prepared);
         var beam = new List<State> { new(null, null, false, 0, 0, null, null, null) };
-        for (var patternIndex = 0; patternIndex < patterns.Count; patternIndex++)
+        // 时移和禁扫提示只在处理该需求所在配置时读取。保留上一轮各段的完整候选和顺序，
+        // 从第一个提示变化的配置重搜。换接触方案、搜索模式或动作集合时从头开始。
+        var first = 0;
+        List<State>[] beams;
+        if (prepared.Previous is { Pass: var last, Beams: var previousBeams } && ReferenceEquals(last.Search, prepared) &&
+            last.Refine == refineSweepTiming && last.Recovery == includeRecoveryTechniques)
+        {
+            beams = previousBeams;
+            while (first < patterns.Count && patterns[first].Demands.All(Unchanged)) first++;
+            if (first > 0) beam = beams[first - 1];
+
+            bool Unchanged(GameplayDemand d)
+            {
+                if ((last.StrikeOnly?.Contains(d.Id) == true) != (strikeOnly?.Contains(d.Id) == true)) return false;
+                // 显式 null 要求按原拍打，缺省则允许尝试不同的时移。
+                if (last.Hints != null && last.Hints.TryGetValue(d.Id, out var start))
+                    return shiftHints != null && shiftHints.TryGetValue(d.Id, out var next) && start == next;
+                return shiftHints?.ContainsKey(d.Id) != true;
+            }
+        }
+        else beams = new List<State>[patterns.Count];
+        for (var patternIndex = first; patternIndex < patterns.Count; patternIndex++)
         {
             var pattern = patterns[patternIndex];
             var alternatives = new List<State>();
@@ -524,6 +546,7 @@ public static partial class HumanPlanner
                 alternatives.AddRange(local);
             }
             beam = pruning.Select(alternatives);
+            beams[patternIndex] = beam;
             coverageCache.Clear();
             prepared.SweepCache.Clear();
         }
@@ -533,16 +556,18 @@ public static partial class HumanPlanner
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (best is { IsSolved: true } && state.Cost >= best.Diagnostics!.MovementCost) continue;
-            var plan = Verify(chart, state, patterns, model, cancellationToken, true, out var retimed);
+            var plan = Verify(chart, state, patterns, model, cancellationToken, best?.Replay, true, out var retimed);
             // 提前收手可能改变另一条轨的判定。未解时保留这一分工未经调整的轨迹参与比较。
             if (retimed && !plan.IsSolved)
             {
-                var original = Verify(chart, state, patterns, model, cancellationToken, false, out _);
+                var original = Verify(chart, state, patterns, model, cancellationToken, plan.Replay, false, out _);
                 if (Better(original, plan)) plan = original;
             }
             if (best is null || Better(plan, best)) best = plan;
         }
-        prepared.Passes.Add(new(prepared, shiftHints, strikeOnly, refineSweepTiming, includeRecoveryTechniques, best!));
+        var result = new PassResult(prepared, shiftHints, strikeOnly, refineSweepTiming, includeRecoveryTechniques, best!);
+        prepared.Passes.Add(result);
+        prepared.Previous = (result, beams);
         return best!;
     }
 
@@ -982,7 +1007,7 @@ public static partial class HumanPlanner
     }
 
     private static HandPlan Verify(Chart chart, State state, IReadOnlyList<PatternSegment> patterns,
-        HumanMotionModel model, CancellationToken token, bool allowTransfers, out bool retimed)
+        HumanMotionModel model, CancellationToken token, HandReplay? baseline, bool allowTransfers, out bool retimed)
     {
         var actions = new List<Action>();
         var skipped = new List<GameplayDemand>();
@@ -996,7 +1021,8 @@ public static partial class HumanPlanner
         actions.Reverse();
         var tracks = BuildTracks(actions, allowTransfers ? model : null, out var releases);
         retimed = releases.Count > 0;
-        var replay = new HandReplay(tracks);
+        // 同一轮的候选常共享前半段关键帧。只重建变化区间的输入，判定仍从头完整回放。
+        var replay = new HandReplay(tracks, baseline);
         var (results, achievement, dxScore) = PlanVerification.Replay(chart, replay, token);
         var failed = results.Where(e => e.Grade != AchievementGrade.Perfect).Select(e => e.Note.Id).ToHashSet();
         var strokes = actions.Select(a => new PlannedStroke(a.DemandId, a.Hand, a.Start, releases.GetValueOrDefault(a.DemandId, a.End), a.Channel,

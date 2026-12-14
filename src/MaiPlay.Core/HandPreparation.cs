@@ -38,12 +38,15 @@ internal static class HandPreparation
             if (before != null)
             {
                 var after = PlayerMotion.ForReplay(replay);
-                // 同时考虑另一只手的避让，撤销会新增穿臂的区间，再核验留下的组合。
+                // 各段只读取同一对完整姿态。并行检查后按原顺序撤销新增穿臂的区间，再核验组合。
+                var conflicts = new bool[changes.Count];
+                Parallel.For(0, changes.Count, new ParallelOptions { CancellationToken = token },
+                    i => conflicts[i] = Interferes(changes[i], before, after));
                 var retry = false;
                 for (var i = changes.Count - 1; i >= 0; i--)
                 {
+                    if (!conflicts[i]) continue;
                     var c = changes[i];
-                    if (!Interferes(c, before, after)) continue;
                     // 绕行不合适时仍可按原计划直达下一拍。
                     if (c.Detour && Prepare(plan.Replay.TrackFor(c.Hand)!, c.Release, c.Next, model, false) is { } direct)
                         changes[i] = direct;

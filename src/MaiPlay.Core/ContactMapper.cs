@@ -14,11 +14,21 @@ public static partial class ContactMapper
     private sealed class ContactPolygon(ulong bit, IReadOnlyList<ChartPoint> points)
     {
         public ulong Bit { get; } = bit;
-        public IReadOnlyList<ChartPoint> Points { get; } = points;
+        public Edge[] Edges { get; } = points.Select((a, i) => new Edge(a, points[(i + 1) % points.Count])).ToArray();
         public double MinX { get; } = points.Min(p => p.X);
         public double MaxX { get; } = points.Max(p => p.X);
         public double MinY { get; } = points.Min(p => p.Y);
         public double MaxY { get; } = points.Max(p => p.Y);
+    }
+
+    // 每个触点都会测试多条边。边向量和长度只随机台几何变化。
+    private readonly struct Edge(ChartPoint a, ChartPoint b)
+    {
+        public readonly ChartPoint A = a;
+        public readonly ChartPoint B = b;
+        public readonly double Dx = b.X - a.X;
+        public readonly double Dy = b.Y - a.Y;
+        public readonly double LengthSquared = (b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y);
     }
 
     // 延迟到首次映射时读取另一 partial 文件中的传感器数据。
@@ -45,7 +55,7 @@ public static partial class ContactMapper
         return areas;
     }
 
-    private static ulong AreaMaskAt(InputChannel channel, ChartPoint position, double radius)
+    internal static ulong AreaMaskAt(InputChannel channel, ChartPoint position, double radius)
     {
         ulong mask = 0;
         foreach (var polygon in channel == InputChannel.Button ? Geometry.Buttons : Geometry.Sensors)
@@ -54,7 +64,7 @@ public static partial class ContactMapper
             var reach = radius + 2e-12;
             if (position.X < polygon.MinX - reach || position.X > polygon.MaxX + reach ||
                 position.Y < polygon.MinY - reach || position.Y > polygon.MaxY + reach) continue;
-            if (Intersects(polygon.Points, position, radius)) mask |= polygon.Bit;
+            if (Intersects(polygon.Edges, position, radius)) mask |= polygon.Bit;
         }
         return mask;
     }
@@ -73,32 +83,38 @@ public static partial class ContactMapper
             var key = (c.Source, c.Channel);
             var before = states.GetValueOrDefault(key);
             var after = c.IsDown ? AreaMaskAt(c.Channel, c.Position, c.Radius) : 0;
-            // Releases precede presses within one contact update; independent sources are kept intact.
-            AppendChanges(before & ~after, false);
-            AppendChanges(after & ~before, true);
+            AppendChanges(result, c.Time, c.Source, c.Channel, before, after);
             states[key] = after;
             previousTime = c.Time;
-
-            void AppendChanges(ulong changed, bool isDown)
-            {
-                // 区域编号与原有字符串排序一致；C 的两块多边形共用一位。
-                var names = c.Channel == InputChannel.Button ? ButtonNames : SensorNames;
-                for (; changed != 0; changed &= changed - 1)
-                    result.Add(new(c.Time, c.Channel, names[BitOperations.TrailingZeroCount(changed)], isDown, c.Source));
-            }
         }
         return result;
     }
 
-    private static bool Intersects(IReadOnlyList<ChartPoint> polygon, ChartPoint centre, double radius)
+    internal static void AppendChanges(List<InputEvent> result, double time, string source, InputChannel channel,
+        ulong before, ulong after)
+    {
+        if (before == after) return;
+        // 同一触点先释放再按下。区域编号与原有字符串排序一致，C 的两块多边形共用一位。
+        var names = channel == InputChannel.Button ? ButtonNames : SensorNames;
+        Append(before & ~after, false);
+        Append(after & ~before, true);
+
+        void Append(ulong changed, bool isDown)
+        {
+            for (; changed != 0; changed &= changed - 1)
+                result.Add(new(time, channel, names[BitOperations.TrailingZeroCount(changed)], isDown, source));
+        }
+    }
+
+    private static bool Intersects(Edge[] edges, ChartPoint centre, double radius)
     {
         var inside = false;
-        for (var i = 0; i < polygon.Count; i++)
+        foreach (ref readonly var edge in edges.AsSpan())
         {
-            var a = polygon[i];
-            var b = polygon[(i + 1) % polygon.Count];
-            var dx = b.X - a.X; var dy = b.Y - a.Y;
-            var lengthSquared = dx * dx + dy * dy;
+            var a = edge.A;
+            var b = edge.B;
+            var dx = edge.Dx; var dy = edge.Dy;
+            var lengthSquared = edge.LengthSquared;
             var t = lengthSquared == 0 ? 0 : Math.Clamp(((centre.X - a.X) * dx + (centre.Y - a.Y) * dy) / lengthSquared, 0, 1);
             if (centre.DistanceTo(ChartPoint.Lerp(a, b, t)) <= radius + 1e-12) return true;
             if ((a.Y > centre.Y) != (b.Y > centre.Y) && centre.X < dx * (centre.Y - a.Y) / dy + a.X) inside = !inside;

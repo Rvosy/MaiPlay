@@ -59,7 +59,7 @@ public sealed class HandReplay
                 _sources.Add(key, source);
                 _sourceHands[source] = track.Hand;
             }
-        _rawEvents = baseline == null ? ContactMapper.Convert(GenerateContacts()) : UpdateEvents(baseline);
+        _rawEvents = baseline == null ? GenerateInputs() : UpdateEvents(baseline);
         Events = delays.Count == 0 ? _rawEvents : _rawEvents.Select(e => delays.TryGetValue(e.Source, out var delay)
             ? e with { Time = e.Time + delay } : e).OrderBy(e => e.Time).ToArray();
     }
@@ -100,8 +100,9 @@ public sealed class HandReplay
 
     internal static (ChartPoint Offset, double Radius) ContactGeometryAt(HandContact part, HandFrame before, HandFrame after, double t)
     {
-        foreach (var next in after.Contacts)
+        for (var i = 0; i < after.Contacts.Count; i++)
         {
+            var next = after.Contacts[i];
             if (next.Id == part.Id && next.Channel == part.Channel)
             {
                 if (t == 0) return (part.Offset, part.Radius);
@@ -110,11 +111,13 @@ public sealed class HandReplay
                 if (part.RigidGroup is { } group && next.RigidGroup == group && part.Offset != next.Offset)
                 {
                     double dot = 0, cross = 0;
-                    foreach (var source in before.Contacts)
+                    for (var j = 0; j < before.Contacts.Count; j++)
                     {
+                        var source = before.Contacts[j];
                         if (source.RigidGroup != group || source.Channel != part.Channel) continue;
-                        foreach (var target in after.Contacts)
+                        for (var k = 0; k < after.Contacts.Count; k++)
                         {
+                            var target = after.Contacts[k];
                             if (target.Id != source.Id || target.Channel != source.Channel || target.RigidGroup != group) continue;
                             dot += source.Offset.X * target.Offset.X + source.Offset.Y * target.Offset.Y;
                             cross += source.Offset.X * target.Offset.Y - source.Offset.Y * target.Offset.X;
@@ -141,7 +144,7 @@ public sealed class HandReplay
 
     private IReadOnlyList<InputEvent> UpdateEvents(HandReplay baseline)
     {
-        if (!Hands.SequenceEqual(baseline.Hands)) return ContactMapper.Convert(GenerateContacts());
+        if (!Hands.SequenceEqual(baseline.Hands)) return GenerateInputs();
         var from = double.PositiveInfinity;
         var until = double.NegativeInfinity;
         foreach (var hand in Hands)
@@ -183,7 +186,7 @@ public sealed class HandReplay
                 }
             }
         } while (moved);
-        var changed = ContactMapper.Convert(GenerateContacts(from, until));
+        var changed = GenerateInputs(from, until);
         if (double.IsNegativeInfinity(from) && double.IsPositiveInfinity(until)) return changed;
         // 在延迟排序之前拼接，触屏边沿可以跨过本次替换的时间边界。
         var previous = baseline._rawEvents;
@@ -196,7 +199,9 @@ public sealed class HandReplay
         return result;
     }
 
-    private IEnumerable<ContactEvent> GenerateContacts(double from = double.NegativeInfinity, double until = double.PositiveInfinity)
+    private readonly record struct Sample(ChartPoint Position, double Radius, ulong Areas, ulong PreviousAreas);
+
+    private List<InputEvent> GenerateInputs(double from = double.NegativeInfinity, double until = double.PositiveInfinity)
     {
         // 两条轨迹的关键帧已升序。与逻辑采样时刻直接归并，同刻仍先释放后按下。
         var tracks = Hands.Select(hand => _tracks[hand]).ToArray();
@@ -205,8 +210,9 @@ public sealed class HandReplay
             indices[h] = FrameIndexAt(tracks[h].Frames, Math.BitDecrement(from));
         var moving = false;
         var time = double.NegativeInfinity;
-        var previous = new Dictionary<(string Source, InputChannel Channel), ContactEvent>();
-        var current = new Dictionary<(string Source, InputChannel Channel), ContactEvent>();
+        var result = new List<InputEvent>();
+        var previous = new Dictionary<(string Source, InputChannel Channel), Sample>();
+        var current = new Dictionary<(string Source, InputChannel Channel), Sample>();
         while (true)
         {
             var nextTime = double.PositiveInfinity;
@@ -240,25 +246,30 @@ public sealed class HandReplay
                     after.Contacts.Count != 0 && !ReferenceEquals(before.Contacts, after.Contacts))) moving = true;
                 var t = after is null ? 0 : (time - before.Time) / (after.Time - before.Time);
                 var position = after is null ? before.Position : ChartPoint.Lerp(before.Position, after.Position, t);
-                foreach (var part in before.Contacts)
+                for (var i = 0; i < before.Contacts.Count; i++)
                 {
+                    var part = before.Contacts[i];
                     if (before.ButtonGlide && part.Channel == InputChannel.Button) continue;
                     var source = _sources[(hand, part.Id)];
                     var key = (source, part.Channel);
                     var (offset, radius) = after is null ? (part.Offset, part.Radius) : ContactGeometryAt(part, before, after, t);
                     var centre = new ChartPoint(position.X + offset.X, position.Y + offset.Y);
-                    current[key] = previous.TryGetValue(key, out var old) && old.Position == centre && old.Radius == radius
-                        ? old : new(time, source, part.Channel, centre, radius, true);
+                    if (!Finite(centre) || !double.IsFinite(radius) || radius < 0)
+                        throw new InvalidDataException("插值后的接触位置和半径必须有限且半径非负。");
+                    // 直接保留触区，避免每个逻辑帧为每根手指构造一次中间接触事件。
+                    var areas = previous.TryGetValue(key, out var old) && old.Position == centre && old.Radius == radius
+                        ? old.Areas : ContactMapper.AreaMaskAt(part.Channel, centre, radius);
+                    current[key] = new(centre, radius, areas, old.Areas);
                 }
             }
             foreach (var (key, old) in previous)
-                if (!current.ContainsKey(key)) yield return old with { Time = time, IsDown = false };
+                if (!current.ContainsKey(key)) ContactMapper.AppendChanges(result, time, key.Source, key.Channel, old.Areas, 0);
             foreach (var (key, contact) in current)
-                if (!previous.TryGetValue(key, out var old) || old.Position != contact.Position || old.Radius != contact.Radius)
-                    yield return contact;
+                ContactMapper.AppendChanges(result, time, key.Source, key.Channel, contact.PreviousAreas, contact.Areas);
             previous.Clear();
             (previous, current) = (current, previous);
         }
+        return result;
     }
 
     private static string Source(HandSide hand, string part) => $"hand/{hand}/{part}";

@@ -9,6 +9,29 @@ public sealed class HumanRepetitionPlanningTests
     private const int StrikeCount = 16;
 
     [Theory]
+    [InlineData("14.0", "0.084", true)]
+    [InlineData("14+", "0.084", true)]
+    [InlineData("14.0", "0.168", false)]
+    [InlineData("15.0", "0.168", false)]
+    public void MovingPairsFollowTempoRegardlessOfLevel(string level, string step, bool fast)
+    {
+        var chart = SimaiParser.ParseChart($"(120){{#{step}}}8,8,2,2,4,4,6,6,E", first: 1.003, level: level);
+        var plan = HumanPlanner.Plan(chart);
+        Verify(plan);
+        if (fast)
+        {
+            var hands = TapHands(plan, 8);
+            for (var i = 1; i < hands.Length; i++)
+                Assert.Equal(i % 2 == 1, hands[i] == hands[i - 1]);
+        }
+        else
+        {
+            Assert.DoesNotContain(plan.Strokes, s => s.Method == "alternating-pairs");
+            Assert.All(plan.Strokes, s => Assert.Equal(HandTechnique.Strike, s.Technique));
+        }
+    }
+
+    [Theory]
     [InlineData("6,6,8,8,1,1,3,3,5,5,4,4", HandSide.Left)]
     [InlineData("3,3,1,1,8,8,6,6,4,4,5,5", HandSide.Right)]
     public void FastMovingPairsAlternateAsWholeGroups(string notes, HandSide first)

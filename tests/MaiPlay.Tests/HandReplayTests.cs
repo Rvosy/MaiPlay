@@ -10,6 +10,35 @@ public sealed class HandReplayTests
     private static Chart EmptyChart => SimaiParser.ParseChart("(120)E");
 
     [Fact]
+    public void SampledInputsMatchContactEventsAcrossSensorAndChannelChanges()
+    {
+        var key = SlidePath.ButtonPosition(3, CabinetGeometry.ButtonRadius);
+        var a = new ChartPoint(-.8, 0);
+        var b = new ChartPoint(.8, 0);
+        var button = Finger with { Channel = InputChannel.Button };
+        var replay = new HandReplay([new(HandSide.Left,
+        [
+            new(0, a, [Finger]), new(1, b, [Finger]), new(1.5, b, []),
+            new(2, key, [button]), new(2.5, key, [button]) { ButtonGlide = true },
+            new(3, key, [button]), new(3.5, key, [])
+        ])]);
+        const string source = "hand/Left/fingers";
+        var contacts = new List<ContactEvent>();
+        for (var i = 0; i <= PlaybackSession.LogicHz; i++)
+        {
+            var t = i / (double)PlaybackSession.LogicHz;
+            contacts.Add(new(t, source, InputChannel.Touch, ChartPoint.Lerp(a, b, t), Finger.Radius, true));
+        }
+        contacts.Add(new(1.5, source, InputChannel.Touch, b, Finger.Radius, false));
+        foreach (var t in new[] { 2d, 3d })
+        {
+            contacts.Add(new(t, source, InputChannel.Button, key, button.Radius, true));
+            contacts.Add(new(t + .5, source, InputChannel.Button, key, button.Radius, false));
+        }
+        Assert.Equal(ContactMapper.Convert(contacts), replay.Events);
+    }
+
+    [Fact]
     public void LocalChangesMatchFullReplayAcrossOverlappingHoldsAndDelayedEdges()
     {
         var thumb = Finger with { Id = "thumb", DelaySeconds = 2d / 60 };
