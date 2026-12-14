@@ -36,7 +36,7 @@ internal static class StrikeAlternation
         }
         // 双手各自在同一键上重复起落才分区。三连换键时，过路的一只手按原手序直达下一键。
         strokes = plan.Strokes;
-        var limit = Math.Min(model.PreferredStrikeIntervalSeconds, HumanMotionModel.FastSweepIntervalSeconds);
+        var limit = model.PreferredStrikeIntervalSeconds;
         for (var i = 0; i + 3 < strokes.Count; i++)
         {
             if (!Single(strokes[i])) continue;
@@ -64,7 +64,7 @@ internal static class StrikeAlternation
         if (!movement.SatisfiesMotionConstraints || movement.PeakSpeedMillimetersPerSecond >
             plan.Diagnostics!.Movement.PeakSpeedMillimetersPerSecond + 1e-8) return null;
         // 只换落点。每根手指触发的按下和松开都须与原解逐条相同。
-        var replay = new HandReplay(tracks);
+        var replay = new HandReplay(tracks, plan.Replay);
         if (!plan.Replay.Events.SequenceEqual(replay.Events)) return null;
         if (Interferes(plan.Replay, replay, run[0].Start, run[^1].End)) return null;
         return plan with { Tracks = tracks, Replay = replay, Diagnostics = plan.Diagnostics with { Movement = movement } };

@@ -91,12 +91,10 @@ public sealed class HumanSweepPlanningTests
         VerifyContinuousCircle(HumanPlanner.Plan(chart));
     }
 
-    [Theory]
-    [InlineData("0.02840909", "1,2,3,4,5,6,7")]
-    [InlineData("0.125", "1,2,3,4,5,6,7,8,1")]
-    public void NeitherAnUnreachableButtonArcNorASlowCircleForcesOneHand(string interval, string keys)
+    [Fact]
+    public void SlowCircleCanRelayAcrossTheButtons()
     {
-        var chart = SimaiParser.ParseChart($"(120){{#{interval}}}{keys},E", first: 1.003);
+        var chart = SimaiParser.ParseChart("(120){#0.125}1,2,3,4,5,6,7,8,1,E", first: 1.003);
         var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.IsSolved);
         Assert.All(plan.Strokes, s => Assert.Equal(InputChannel.Button, s.Channel));
@@ -104,7 +102,6 @@ public sealed class HumanSweepPlanningTests
         foreach (var pair in plan.Strokes.Zip(plan.Strokes.Skip(1)))
         {
             if (pair.First.Hand != pair.Second.Hand) Assert.Null(pair.Second.SweepFromNoteId);
-            if (pair.Second.SweepFromNoteId is { } from && interval != "0.125") Assert.Equal(pair.First.NoteId, from);
         }
     }
 

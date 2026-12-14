@@ -95,6 +95,31 @@ public sealed class HumanRepetitionPlanningTests
     }
 
     [Theory]
+    [InlineData("0.111111111", "3,3,3,1,1,1,7,7,7,5,5,5,3,3,3", 3)]
+    [InlineData("0.109489051", "1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5", 4)]
+    [InlineData("0.109489051", "1,1,8,8,2,2,7,7,5,5,2,2,4,4", 2)]
+    public void NeighbouringJacksKeepEachColumnOnOneHand(string interval, string notes, int length)
+    {
+        var chart = SimaiParser.ParseChart($"(120){{#{interval}}}{notes},E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Verify(plan);
+        foreach (var column in TapHands(plan, chart.Notes.Count).Chunk(length))
+            Assert.Single(column.Distinct());
+    }
+
+    [Theory]
+    [InlineData("4/6", true)]
+    [InlineData("2/8", false)]
+    public void EightRepeatedNotesCanSplitWhenBothHandsAreAlreadyNextToTheKey(string chord, bool split)
+    {
+        var chart = SimaiParser.ParseChart($"(137){{16}}{chord},,5,5,5,5,5,5,5,5,{chord},E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Verify(plan);
+        var hands = TapHands(plan, 12).Skip(2).Take(8).ToArray();
+        Assert.All(hands.Zip(hands.Skip(1)), pair => Assert.Equal(split, pair.First != pair.Second));
+    }
+
+    [Theory]
     [MemberData(nameof(FastRepeatCases))]
     public void FastSameKeyRepeatsAlternateHandsWhenBothAreAvailable(double interval, int key, int strikeCount)
     {
@@ -116,7 +141,7 @@ public sealed class HumanRepetitionPlanningTests
     [InlineData(8)]
     public void AlternatingHandsStayOnSeparatePartsOfOneButton(int key)
     {
-        var plan = HumanPlanner.Plan(RepeatedNotes(.042, key, 17));
+        var plan = HumanPlanner.Plan(RepeatedNotes(.042, key, 17), new HumanPlannerOptions { PinchDelaySeconds = 0 });
         Verify(plan);
         var motion = new PlayerMotion(plan.Replay);
         var axis = SlidePath.ButtonPosition(key);

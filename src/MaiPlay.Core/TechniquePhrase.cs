@@ -66,7 +66,7 @@ internal readonly record struct ButtonStep(bool Alternating, GameplayDemand? Swe
         var interval = Math.Min(start - previousStart, nominal);
         // 相邻两拍都需要双手各落一次，交换键位无法让任何一只手多休息。
         // 共同的击打负荷不影响分手排序，实际横移、时移和姿态仍逐手计价。
-        if (Beat.PreviousPairedTime == previous.Time) return cost;
+        if (Beat.PreviousPairedTime == previous.Time || Beat.KeepKeyFrom == previous.Id) return cost;
         // 交互和跨段快速折返都要重新抬手。连续扫过的键不额外计一次击打。
         var rapidReturn = !continues && Beat.ReturnFrom == previous.Id &&
             2 * nominal <= model.PreferredStrikeIntervalSeconds + 1e-8;

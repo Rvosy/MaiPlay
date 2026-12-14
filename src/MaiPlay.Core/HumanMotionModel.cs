@@ -177,16 +177,14 @@ public sealed class HumanMotionModel
         var start = Math.Max(left[0].Time, right[0].Time);
         var end = Math.Max(left[^1].Time, right[^1].Time);
         if (end <= start) return (0, 0);
-        var times = left.Select(f => f.Time).Concat(right.Select(f => f.Time))
-            .Where(t => t >= start && t <= end).Append(start).Append(end).Distinct().Order().ToArray();
         var count = 0;
         double seconds = 0, previousEnd = double.NegativeInfinity;
-        for (var i = 1; i < times.Length; i++)
+        var separation = PositionAt(left, start).X - PositionAt(right, start).X;
+        foreach (var (a, b, l, r) in HandCollisionAnalyzer.Intervals(left, right, end))
         {
-            var a = times[i - 1];
-            var b = times[i];
-            var separationA = PositionAt(left, a).X - PositionAt(right, a).X;
-            var separationB = PositionAt(left, b).X - PositionAt(right, b).X;
+            var separationA = separation;
+            var separationB = AtEnd(left, l, b) - AtEnd(right, r, b);
+            separation = separationB;
             if (separationA <= 0 && separationB <= 0) continue;
             var crossedStart = a;
             var crossedEnd = b;
@@ -200,6 +198,9 @@ public sealed class HumanMotionModel
             previousEnd = crossedEnd;
         }
         return (count, seconds);
+
+        static double AtEnd(IReadOnlyList<HandFrame> frames, int index, double time) =>
+            time >= frames[^1].Time ? frames[^1].Position.X : HandCollisionAnalyzer.At(frames, index, time).X;
     }
 
     // A half-open one-second window counts simultaneous shared contacts as one action per hand.

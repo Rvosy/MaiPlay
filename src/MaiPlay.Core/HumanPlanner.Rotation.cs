@@ -159,6 +159,14 @@ public static partial class HumanPlanner
         }
         var arc = CabinetGeometry.ButtonFaceRadius * Math.PI / 4 * model.Geometry.JudgementRadiusMillimeters;
         var limit = (arc + model.HandBodyRadiusMillimeters) / model.MaxSpeedMillimetersPerSecond;
+        // 普通连续楼梯也优先平扫。跨空键和紧接长按、滑轨的段落仍按原衔接余量切换。
+        var fast = Math.Min(HumanMotionModel.FastSweepIntervalSeconds, model.PreferredStrikeIntervalSeconds / 2);
+        var freeArc = notes.All(d => d.Note is { Kind: NoteKind.Tap, IsStar: false }) &&
+            notes.Zip(notes.Skip(1)).All(pair =>
+                PatternAnalyzer.ButtonStep(pair.First.Note.StartPosition, pair.Second.Note.StartPosition) == pattern.Direction) &&
+            (next == null || next.Start - notes[^1].Start > fast ||
+                next.Demands.All(d => d.Note is { Kind: NoteKind.Tap, IsStar: false }));
+        if (freeArc) limit = Math.Max(limit, fast);
         // 另一手在外键定轴时，从其内侧跨过空缺的扇区，整段同手走同一半径。
         bool AroundHold(Action? held) => held is { Note.Kind: NoteKind.Hold, Channel: InputChannel.Button } &&
             PassesHold(pattern, held.Note.StartPosition, held.End);
@@ -181,12 +189,11 @@ public static partial class HumanPlanner
                 if (steps is not (1 or 2) || notes[end].Start - notes[end - 1].Start > steps * limit + Epsilon) break;
                 end++;
             }
-            // 不满一圈的急加速也可能超过外键速度上限。计入首尾 CP 窗口，不把之前的慢拍接进来。
             var outside = (end - first - 1) * CabinetGeometry.ButtonRadius * Math.PI / 4 *
                 model.Geometry.JudgementRadiusMillimeters;
             if (end - first >= 8 || end - first >= 3 &&
-                outside > (notes[end - 1].Start - notes[first].Start + 2 * HeadJudgements.TapCriticalWindow) *
-                model.MaxSpeedMillimetersPerSecond)
+                (freeArc || outside > (notes[end - 1].Start - notes[first].Start + 2 * HeadJudgements.TapCriticalWindow) *
+                model.MaxSpeedMillimetersPerSecond))
                 for (var i = first; i < end; i++)
                     screen[i] = ScreenStep(notes[i], pattern.Direction, model);
             first = end;
@@ -229,9 +236,11 @@ public static partial class HumanPlanner
     }
 
     // 入屏前决定整个动作的相位。每颗键独立改时会产生瞬时急停与再加速。
-    private static IEnumerable<double> InheritRotationShift(State state, HandSide hand)
+    private static List<double> InheritRotationShift(List<double> offsets, State state, HandSide hand)
     {
+        offsets.Clear();
         if ((hand == HandSide.Left ? state.Left : state.Right) is { Channel: InputChannel.Touch } before)
-            yield return before.Start - before.Note.Time;
+            offsets.Add(before.Start - before.Note.Time);
+        return offsets;
     }
 }

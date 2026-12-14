@@ -22,7 +22,7 @@ public sealed class ContactProfilePlannerTests
     [InlineData("E2", "1h[#0.5]")]
     public void TouchContactAvoidsEarlyHitsAndUnrelatedTouchKeepsPalm(string touch, string next)
     {
-        var chart = SimaiParser.ParseChart($"(120){{#0.1}}{touch},{next},{{#1}}C,E", first: 1);
+        var chart = SimaiParser.ParseChart($"(120){{#0.1}}{touch},{{#1}}{next},C,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.AllCriticalPerfect, Explain(plan));
         Assert.Empty(plan.Gaps);

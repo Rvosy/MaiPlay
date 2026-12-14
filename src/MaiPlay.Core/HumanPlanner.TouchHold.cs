@@ -14,22 +14,9 @@ public static partial class HumanPlanner
         {
             var targets = group.ToArray();
             if (targets.Length < 2) continue;
-            var centres = targets.Select(n => TouchCentre(n.TouchArea)).ToArray();
             var choices = new Dictionary<int, List<Motion>>();
-            for (var i = 0; i < targets.Length; i++)
-            for (var j = i + 1; j < targets.Length; j++)
+            foreach (var (mid, palm, covered) in PalmGroups.Placements(targets))
             {
-                var a = centres[i];
-                var b = centres[j];
-                var distance = a.DistanceTo(b);
-                if (distance < Epsilon || distance > 2 * PalmHalfLength) continue;
-                var mid = ChartPoint.Lerp(a, b, .5);
-                var axis = new ChartPoint((b.X - a.X) / distance, (b.Y - a.Y) / distance);
-                var palm = Contacts(mid, InputChannel.Touch, ContactProfile.Palm, axis);
-                var areas = palm.SelectMany(c => ContactMapper.AreasAt(c.Channel,
-                    new(mid.X + c.Offset.X, mid.Y + c.Offset.Y), c.Radius)).ToHashSet();
-                var covered = targets.Where(n => areas.Contains(n.TouchArea)).ToArray();
-                if (covered.Length < 2) continue;
                 var end = Math.Max(group.Key.Time + Pulse, covered.Max(n => n.EndTime));
                 var motion = Prepare([new(group.Key.Time, mid, palm), new(end, mid, [])], model)
                     with { Profile = ContactProfile.Palm, Technique = group.Key.Kind == NoteKind.Touch ? "cluster-touch" : "cluster-hold" };

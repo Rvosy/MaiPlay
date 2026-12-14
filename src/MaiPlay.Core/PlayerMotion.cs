@@ -21,6 +21,7 @@ internal readonly record struct ArmPose(Vector3 Shoulder, Vector3 Elbow, Vector3
     public float Button { get; init; }
     public Vector3 ShoulderAxis { get; init; } = Vector3.UnitX;
     public Vector3 PalmAxis { get; init; }
+    public FingerTargets Targets { get; init; }
     public float FingerDrop => float.Lerp(.032f, ContactDepth + ButtonLift - FingerRadius * PlayerMotion.Unit, Button);
     public static float Lift(float depth) => Math.Clamp((depth - ContactDepth) / LiftHeight, 0, 1);
 
@@ -34,6 +35,44 @@ internal readonly record struct ArmPose(Vector3 Shoulder, Vector3 Elbow, Vector3
             // 落掌时指尖沿着面板，抬起后顺着手腕向前放松。
             return Vector3.Normalize(hand - n * Vector3.Dot(hand, n) * (1 - .8f * Lift(depth)));
         }
+    }
+}
+
+// 掐键只描述整只手的形状。内外落点确定虎口的方向和跨度，离开面板时一同跟随手腕。
+internal readonly record struct PinchGrip(ChartPoint Key, ChartPoint Glass, bool Reverse, float Weight);
+
+// XYZ 是指腹在面板上的目标，W 是由自然手型过渡到该落点的权重。
+internal readonly record struct FingerTargets(Vector4 Thumb, Vector4 Index, Vector4 Middle, Vector4 Ring, Vector4 Little)
+{
+    public float Inward { get; init; }
+    public PinchGrip Grip { get; init; }
+    public static FingerTargets From(HandFrame frame)
+    {
+        var result = new FingerTargets { Inward = frame.Contacts[0].RigidGroup == "spread-inward" ? 1 : 0 };
+        if (frame.Contacts is [var first, _, _, var last, { Id: "outer-thumb" or "pinch-thumb" } thumb])
+        {
+            var reverse = thumb.Id == "outer-thumb";
+            var offset = reverse ? ChartPoint.Lerp(first.Offset, last.Offset, .5) : thumb.Offset;
+            var glass = new ChartPoint(frame.Position.X + offset.X, frame.Position.Y + offset.Y);
+            return result with { Grip = new(CabinetGeometry.ButtonFace(frame.Position), glass, reverse, 1) };
+        }
+        foreach (var c in frame.Contacts)
+        {
+            if (c.RigidGroup is not ("spread" or "spread-inward" or "slide-tips")) continue;
+            var point = new Vector3((float)(frame.Position.X + c.Offset.X), (float)-(frame.Position.Y + c.Offset.Y),
+                (float)c.Radius);
+            var pad = new Vector4(PanelSpace.World(point), 1);
+            result = c.Id switch
+            {
+                "thumb" => result with { Thumb = pad },
+                "index" or "finger1" => result with { Index = pad },
+                "middle" or "finger2" => result with { Middle = pad },
+                "finger3" => result with { Ring = pad },
+                "finger4" => result with { Little = pad },
+                _ => result
+            };
+        }
+        return result;
     }
 }
 
@@ -81,57 +120,93 @@ internal sealed partial class PlayerMotion
             return;
         }
 
-        // 优先让时间充裕的一侧退开。整段离屏只做一次选择，避免逐帧避让引起抖动。
-        foreach (var gap in _left.Gaps.Concat(_right.Gaps).OrderByDescending(g => g.End - g.Start))
-        {
-            var other = gap.Hand == _left ? _right : _left;
-            var start = Math.Max(gap.Start, other.First);
-            var end = Math.Min(gap.End, other.Settled);
-            if (start >= end || !gap.CanMove || end < from || start > until) continue;
-
-            var samples = (int)Math.Ceiling((end - start) * AvoidanceHz);
-            int lift = 0, half = 0, full = 0, up = 0, down = 0, outside = 0;
-            for (var i = 0; i < samples; i++)
-            {
-                var time = start + (i + .5) * (end - start) / samples;
-                var left = _left.At(time, out var leftButton);
-                var right = _right.At(time, out var rightButton);
-                var a = gap.Hand == _left ? gap.Retreat(time, left, Vector3.One) : left;
-                var b = gap.Hand == _right ? gap.Retreat(time, right, Vector3.One) : right;
-                const float clearance = 2 * (PalmLength + 21 * PlayerMotion.Unit);
-                if (right.X - left.X > clearance && b.X - a.X > clearance) continue;
-
-                var focus = FocusAt(time);
-                bool Hits(Vector3 l, Vector3 r) => Overlap(Pose(focus.Center, l, r, leftButton, rightButton));
-                var original = Hits(left, right);
-                lift += Score(Hits(left with { Z = a.Z }, right with { Z = b.Z }));
-                half += Score(Hits((left + a) / 2, (right + b) / 2));
-                full += Score(Hits(a, b));
-                // 掌缘擦过另一只手时，朝自己一侧让出指宽，比整只手退回身体前方更快。
-                var outwards = gap.Outward(time);
-                outside += Score(gap.Hand == _left ? Hits(left + outwards, right) : Hits(left, right + outwards));
-                // 空档不够来回时，可沿面板向上或向下绕开另一只手，方向整段固定。
-                if (!gap.CanArc) continue;
-                var offset = gap.Arc(time) * Vector3.UnitY;
-                up += Score(gap.Hand == _left ? Hits(left + offset, right) : Hits(left, right + offset));
-                down += Score(gap.Hand == _left ? Hits(left - offset, right) : Hits(left, right - offset));
-                // 移除一帧旧冲突不足以抵消在另一处制造的冲突。
-                int Score(bool collision) => collision == original ? 0 : collision ? -2 : 1;
-            }
-            var best = Math.Max(lift, Math.Max(half, full));
-            if (outside > 0 && outside >= Math.Max(best, Math.Max(up, down))) gap.StepAside = true;
-            else if (Math.Max(up, down) > Math.Max(best, 0)) gap.Vertical = up > down ? 1 : -1;
-            else if (best > 0) gap.Amount = best == lift ? Vector3.UnitZ : best == half ? new(.5f) : Vector3.One;
-        }
+        // 两手空档在时间上不相交时，任一空档的采样都读不到另一段的避让结果。
+        // 每段内部仍先让时间充裕的一侧退开，相同长度保持左手在先。
+        var flights = FlightGroups(from, until);
+        ForEachFlight(flights, PlanRetreat);
         PlanClearance(_left.First < _right.First ? [_left, _right] : [_right, _left], from, until);
-        ClearFlights(from, until);
+        ClearFlights(flights);
+    }
+
+    private List<Gap[]> FlightGroups(double from, double until)
+    {
+        var groups = new List<Gap[]>();
+        var current = new List<Gap>();
+        var last = double.NegativeInfinity;
+        foreach (var gap in _left.Gaps.Concat(_right.Gaps).Where(g => g.CanMove && g.End >= from && g.Start <= until)
+                     .OrderBy(g => g.Start))
+        {
+            if (gap.Start >= last && current.Count > 0) Flush();
+            last = Math.Max(last, gap.End);
+            current.Add(gap);
+        }
+        if (current.Count > 0) Flush();
+        return groups;
+
+        void Flush()
+        {
+            groups.Add(current.OrderByDescending(g => g.End - g.Start).ThenBy(g => g.Hand == _left ? 0 : 1).ToArray());
+            current.Clear();
+        }
+    }
+
+    private static void ForEachFlight(List<Gap[]> groups, Action<Gap> action)
+    {
+        void Run(Gap[] group)
+        {
+            foreach (var gap in group) action(gap);
+        }
+        if (groups.Count < 2) groups.ForEach(Run);
+        else Parallel.ForEach(groups, Run);
+    }
+
+    private void PlanRetreat(Gap gap)
+    {
+        var other = gap.Hand == _left ? _right : _left;
+        var start = Math.Max(gap.Start, other.First);
+        var end = Math.Min(gap.End, other.Settled);
+        if (start >= end) return;
+
+        var samples = (int)Math.Ceiling((end - start) * AvoidanceHz);
+        int lift = 0, half = 0, full = 0, up = 0, down = 0, outside = 0;
+        for (var i = 0; i < samples; i++)
+        {
+            var time = start + (i + .5) * (end - start) / samples;
+            var left = _left.At(time, out var leftButton);
+            var right = _right.At(time, out var rightButton);
+            var a = gap.Hand == _left ? gap.Retreat(time, left, Vector3.One) : left;
+            var b = gap.Hand == _right ? gap.Retreat(time, right, Vector3.One) : right;
+            const float clearance = 2 * (PalmLength + 21 * PlayerMotion.Unit);
+            if (right.X - left.X > clearance && b.X - a.X > clearance) continue;
+
+            var focus = FocusAt(time);
+            bool Hits(Vector3 l, Vector3 r) => Overlap(Pose(focus.Center, l, r, leftButton, rightButton));
+            var original = Hits(left, right);
+            lift += Score(Hits(left with { Z = a.Z }, right with { Z = b.Z }));
+            half += Score(Hits((left + a) / 2, (right + b) / 2));
+            full += Score(Hits(a, b));
+            // 掌缘擦过另一只手时，朝自己一侧让出指宽，比整只手退回身体前方更快。
+            var outwards = gap.Outward(time);
+            outside += Score(gap.Hand == _left ? Hits(left + outwards, right) : Hits(left, right + outwards));
+            // 空档不够来回时，可沿面板向上或向下绕开另一只手，方向整段固定。
+            if (!gap.CanArc) continue;
+            var offset = gap.Arc(time) * Vector3.UnitY;
+            up += Score(gap.Hand == _left ? Hits(left + offset, right) : Hits(left, right + offset));
+            down += Score(gap.Hand == _left ? Hits(left - offset, right) : Hits(left, right - offset));
+            // 移除一帧旧冲突不足以抵消在另一处制造的冲突。
+            int Score(bool collision) => collision == original ? 0 : collision ? -2 : 1;
+        }
+        var best = Math.Max(lift, Math.Max(half, full));
+        if (outside > 0 && outside >= Math.Max(best, Math.Max(up, down))) gap.StepAside = true;
+        else if (Math.Max(up, down) > Math.Max(best, 0)) gap.Vertical = up > down ? 1 : -1;
+        else if (best > 0) gap.Amount = best == lift ? Vector3.UnitZ : best == half ? new(.5f) : Vector3.One;
     }
 
     public PlayerPose At(double time)
     {
         var focus = FocusAt(time);
         var pose = Pose(focus.Center, _left.At(time, out var leftButton), _right.At(time, out var rightButton), leftButton, rightButton);
-        return Apply(Attach(pose, focus, time), ClearanceAt(time));
+        return Apply(Attach(pose, focus, time, fingers: true), ClearanceAt(time));
     }
 
     // 以同一时间轴上的独立落手和屏上行程估计繁忙程度。长按、加密关键帧都不会增加击打次数。
@@ -161,7 +236,7 @@ internal sealed partial class PlayerMotion
         Right = Adjust(pose.Right, 1, adjust.Z, adjust.W)
     };
 
-    private PlayerPose Attach(PlayerPose pose, Focus target, double time)
+    private PlayerPose Attach(PlayerPose pose, Focus target, double time, bool fingers = false)
     {
         var (focus, reach, turn, height, support, cross, effort) = target;
         // 脚下站位不变，髋部小幅跟随。出张手的肩向机台送出，保留正对屏幕的视野。
@@ -181,8 +256,8 @@ internal sealed partial class PlayerMotion
         ArmPose Place(ArmPose arm, int side)
         {
             var shoulder = center + axis * (side * 1.04f);
-            var palm = (side < 0 ? _left : _right).PalmAxisAt(time);
-            return arm with { Shoulder = shoulder, ShoulderAxis = axis, PalmAxis = palm };
+            var path = side < 0 ? _left : _right;
+            return arm with { Shoulder = shoulder, ShoulderAxis = axis, PalmAxis = path.PalmAxisAt(time), Targets = fingers ? path.TargetsAt(time) : default };
         }
         return new(chest, hip, Place(pose.Left, -1), Place(pose.Right, 1))
         {
@@ -327,6 +402,9 @@ internal sealed partial class PlayerMotion
         private readonly List<double> _edges = [];
         private readonly List<double> _contactTimes = [];
         private readonly List<bool> _buttons = [];
+        private readonly List<bool> _pads = [];
+        private readonly Dictionary<int, FingerTargets> _targets = new();
+        private readonly List<double> _presses = [];
         private readonly List<Vector3> _palms = [];
         private const double LiftTime = .095;
         private readonly Vector4[] _focus = [];
@@ -350,6 +428,11 @@ internal sealed partial class PlayerMotion
                 // 离屏沿用释放前的手型。外部轨迹也允许在相邻帧直接切换触屏和外键。
                 _contactTimes.Add(frame.Time);
                 _buttons.Add(active ? frame.Contacts.Any(c => c.Channel == InputChannel.Button) : _buttons[^1]);
+                _pads.Add(active ? _buttons[^1] || frame.Contacts[0].RigidGroup == "slide-tips" : _pads[^1]);
+                var targets = active ? FingerTargets.From(frame) : _targets.GetValueOrDefault(_contactTimes.Count - 2);
+                if (targets != default) _targets.Add(_contactTimes.Count - 1, targets);
+                if (active && frame.Contacts[0].RigidGroup is "spread" or "spread-inward" && _edges.Count % 2 == 1)
+                    _presses.Add(frame.Time);
                 // 横掌可以先由掌缘落下。仅一侧有偏移时也能确定长轴，轴的两个方向等价。
                 var palm = active ? Vector3.Zero : _palms[^1];
                 if (active)
@@ -358,7 +441,10 @@ internal sealed partial class PlayerMotion
                         {
                             var (sin, cos) = Math.SinCos(Math.Atan2(-part.Offset.Y, part.Offset.X));
                             palm = PanelSpace.World(new((float)cos, (float)sin, 0));
-                            if (_palms.Count > 0 && Vector3.Dot(_palms[^1], palm) < 0) palm = -palm;
+                            // 落掌时沿前臂来向选定指尖所在端，连拍时保持朝向连续。
+                            var guide = _palms.Count > 0 && _palms[^1] != default && frame.Time - _contactTimes[^2] < 2 * LiftTime
+                                ? _palms[^1] : PanelSpace.World(new((float)frame.Position.X - side * 1.2f, 1, 0));
+                            if (Vector3.Dot(guide, palm) < 0) palm = -palm;
                             break;
                         }
                 _palms.Add(palm);
@@ -464,17 +550,66 @@ internal sealed partial class PlayerMotion
             return from * Smooth(1 - since / LiftTime) + to * Smooth(1 - until / LiftTime);
         }
 
-        private float ButtonAt(double time)
+        // 换手型只在抬手靠近最高点时进行，半程之前完成预备，最后半程整手下落。
+        private static float GripWeight(double away, double gap) =>
+            Smooth(2 - 2 * away / Math.Min(LiftTime, gap / 2));
+
+        public FingerTargets TargetsAt(double time)
         {
+            if (_targets.Count == 0) return default;
             var index = _contactTimes.BinarySearch(time);
-            if (index >= 0) return _buttons[index] ? 1 : 0;
+            if (index >= 0) return _targets.GetValueOrDefault(index);
             var next = ~index;
-            var from = next > 0 && _buttons[next - 1];
-            var to = next < _buttons.Count && _buttons[next];
+            var from = _targets.GetValueOrDefault(next - 1);
+            var to = _targets.GetValueOrDefault(next);
+            if (from == default && to == default) return default;
+            var since = next == 0 ? double.PositiveInfinity : time - _contactTimes[next - 1];
+            var until = next == _contactTimes.Count ? double.PositiveInfinity : _contactTimes[next] - time;
+            var gap = (~_edges.BinarySearch(time) & 1) == 0;
+            var grip = since < until ? from.Grip : to.Grip;
+            if (from.Grip.Weight > 0 && to.Grip.Weight > 0 && from.Grip.Reverse == to.Grip.Reverse &&
+                since + until < 2 * LiftTime)
+            {
+                // 同手连掐保持虎口张开。移到下一键时沿手路转腕，不在空中收指再伸指。
+                var t = Smooth(since / (since + until));
+                grip = new(ChartPoint.Lerp(from.Grip.Key, to.Grip.Key, t),
+                    ChartPoint.Lerp(from.Grip.Glass, to.Grip.Glass, t), from.Grip.Reverse, 1);
+            }
+            else if (gap && grip.Weight > 0)
+                grip = grip with { Weight = GripWeight(Math.Min(since, until), since + until) };
+
+            Vector4 Blend(Vector4 a, Vector4 b)
+            {
+                if (gap)
+                {
+                    var rise = Math.Min(LiftTime, (since + until) / 2);
+                    return since < until ? a with { W = a.W * Smooth(1 - since / rise) }
+                        : b with { W = b.W * Smooth(1 - until / rise) };
+                }
+                if (a.W == 0) return b with { W = b.W * Smooth(1 - until / Math.Min(LiftTime, since + until)) };
+                if (b.W == 0) return a with { W = Smooth(1 - since / Math.Min(LiftTime, since + until)) };
+                return Vector4.Lerp(a, b, (float)(since / (since + until)));
+            }
+            return new(Blend(from.Thumb, to.Thumb), Blend(from.Index, to.Index), Blend(from.Middle, to.Middle),
+                Blend(from.Ring, to.Ring), Blend(from.Little, to.Little))
+                {
+                    Grip = grip,
+                    Inward = Blend(new(0, 0, 0, from.Inward), new(0, 0, 0, to.Inward)).W
+                };
+        }
+
+        private float ContactWeight(double time, int index, List<bool> states)
+        {
+            if (index >= 0) return states[index] ? 1 : 0;
+            var next = ~index;
+            var from = next > 0 && states[next - 1];
+            var to = next < states.Count && states[next];
             if (from == to) return from ? 1 : 0;
             var since = next == 0 ? double.PositiveInfinity : time - _contactTimes[next - 1];
-            var until = next == _buttons.Count ? double.PositiveInfinity : _contactTimes[next] - time;
+            var until = next == states.Count ? double.PositiveInfinity : _contactTimes[next] - time;
             var away = from ? since : until;
+            if (_targets.GetValueOrDefault(from ? next - 1 : next).Grip.Weight > 0)
+                return GripWeight(away, since + until);
             // 换面时指腹和掌心一起缓动。空档越短，加减速段越短，尽量用足离屏的时间。
             var travel = Math.Min(since + until, LiftTime);
             return (float)Ease(1 - away / travel, .5 * travel / LiftTime);
@@ -501,8 +636,17 @@ internal sealed partial class PlayerMotion
                 var rise = Math.Min(LiftTime, (since + until) / 2);
                 lift = ArmPose.LiftHeight * Smooth(rise / LiftTime) * Smooth(Math.Min(since, until) / rise);
             }
-            button = ButtonAt(time) * approach;
-            var scale = float.Lerp(1, (float)(CabinetGeometry.ButtonFaceRadius / CabinetGeometry.ButtonRadius), button);
+            // 已落下的指腹保持原位，下一指按下前掌心微抬再落回。
+            var press = _presses.BinarySearch(time);
+            if (press < 0 && ~press < _presses.Count)
+            {
+                var remaining = _presses[~press] - time;
+                lift += .035f * Smooth(1 - Math.Abs(remaining / LiftTime - 1));
+            }
+            var contactIndex = _contactTimes.BinarySearch(time);
+            button = ContactWeight(time, contactIndex, _pads) * approach;
+            var outer = ContactWeight(time, contactIndex, _buttons) * approach;
+            var scale = float.Lerp(1, (float)(CabinetGeometry.ButtonFaceRadius / CabinetGeometry.ButtonRadius), outer);
             // 外部日志可以包含远离机台的坐标，仅在显示时限制到场景范围。
             var palm = new Vector3(Math.Clamp((float)point.X * scale, -2, 2),
                 -Math.Clamp((float)point.Y * scale, -2, 2), ArmPose.ContactDepth + lift);

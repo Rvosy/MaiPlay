@@ -9,6 +9,7 @@ internal sealed class HeadJudgements
     private const double Frame = 1.0 / 60;
     internal const double TapCriticalWindow = Frame;
     internal const double EarlyInputWindow = 9 * Frame;
+    internal const double TouchCriticalWindow = 9 * Frame;
     internal const double BoundaryTolerance = 1e-10;
     private readonly Runtime[] _notes;
     private readonly Runtime?[] _byId;
@@ -40,13 +41,13 @@ internal sealed class HeadJudgements
         var bodyGroups = new List<BodyGroup>();
         foreach (var timing in _notes.Where(n => n.IsTouch).GroupBy(n => n.Note.Time))
         {
-            foreach (var members in ConnectedGroups(timing))
+            foreach (var members in ConnectedGroups(timing, n => n.Area))
             {
                 var group = new Group(members.Length);
                 groups.Add(group);
                 foreach (var note in members) note.Group = group;
             }
-            foreach (var members in ConnectedGroups(timing.Where(n => n.Note.Kind == NoteKind.TouchHold)))
+            foreach (var members in ConnectedGroups(timing.Where(n => n.Note.Kind == NoteKind.TouchHold), n => n.Area))
             {
                 var group = new BodyGroup(members.Length);
                 bodyGroups.Add(group);
@@ -240,7 +241,7 @@ internal sealed class HeadJudgements
         var absolute = Math.Abs(difference);
         return absolute switch
         {
-            <= 9 * Frame + BoundaryTolerance => AchievementGrade.Perfect,
+            <= TouchCriticalWindow + BoundaryTolerance => AchievementGrade.Perfect,
             <= 10.5 * Frame + BoundaryTolerance => AchievementGrade.LatePerfect2nd,
             <= 12 * Frame + BoundaryTolerance => AchievementGrade.LatePerfect3rd,
             <= 13 * Frame + BoundaryTolerance => AchievementGrade.LateGreat,
@@ -339,19 +340,20 @@ internal sealed class HeadJudgements
         public void Reset() { Pressed.Clear(); ActiveCount = _initialCount; }
     }
 
-    private static IEnumerable<Runtime[]> ConnectedGroups(IEnumerable<Runtime> notes)
+    internal static IEnumerable<T[]> ConnectedGroups<T>(IEnumerable<T> notes, Func<T, string> areaOf)
     {
         var pending = notes.ToList();
         while (pending.Count != 0)
         {
-            var members = new List<Runtime> { pending[0] };
+            var members = new List<T> { pending[0] };
             pending.RemoveAt(0);
             for (var i = 0; i < members.Count; i++)
             {
-                var area = members[i].Area;
+                var area = areaOf(members[i]);
                 for (var j = 0; j < pending.Count; j++)
                 {
-                    if (pending[j].Area != area && !TouchNeighbours[area].Contains(pending[j].Area)) continue;
+                    var candidate = areaOf(pending[j]);
+                    if (candidate != area && !TouchNeighbours[area].Contains(candidate)) continue;
                     members.Add(pending[j]);
                     pending.RemoveAt(j--);
                 }

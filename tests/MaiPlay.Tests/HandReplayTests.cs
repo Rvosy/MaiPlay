@@ -10,6 +10,41 @@ public sealed class HandReplayTests
     private static Chart EmptyChart => SimaiParser.ParseChart("(120)E");
 
     [Fact]
+    public void LocalChangesMatchFullReplayAcrossOverlappingHoldsAndDelayedEdges()
+    {
+        var thumb = Finger with { Id = "thumb", DelaySeconds = 2d / 60 };
+        var position = SlidePath.ButtonPosition(1, 1.12);
+        var key = new HandContact("key", InputChannel.Button, default, .035);
+        HandFrame[] frames =
+        [
+            new(0, default, [thumb]), new(.48, default, []),
+            new(.49, position, []), new(.51, position, [key]), new(.55, position, []),
+            new(.7, new(.4, .4), [thumb]), new(.8, default, []),
+            new(1, position, [key]), new(1.1, position, [])
+        ];
+        var left = new HandTrack(HandSide.Left, frames);
+        var right = new HandTrack(HandSide.Right,
+        [
+            new(.5, new(-.8, .2), [Finger]), new(.72, new(.8, .2), [Finger]), new(.76, default, [])
+        ]);
+        var replay = new HandReplay([left, right]);
+        Check([.. frames[..3], frames[3] with { Time = .504 }, .. frames[4..]]);
+        Check([.. frames[..4], new(.54, new(.7, .7), [thumb]), .. frames[4..]]);
+        Check([.. frames[..3], .. frames[5..]]);
+        Check(frames[2..]);
+        Check(frames[..^2]);
+        Check([.. frames]);
+
+        void Check(HandFrame[] edited)
+        {
+            HandTrack[] tracks = [left with { Frames = edited }, right];
+            var updated = new HandReplay(tracks, replay);
+            Assert.Equal(new HandReplay(tracks).Events, updated.Events);
+            Assert.Equal(replay.Events, new HandReplay([left, right], updated).Events);
+        }
+    }
+
+    [Fact]
     public void OneHandCanCoverAdjacentSensorsAndBothInputChannels()
     {
         var p = new ChartPoint(-.6010189638431336, -.6010189638431331);

@@ -7,6 +7,9 @@ public sealed record HandContact(string Id, InputChannel Channel, ChartPoint Off
 {
     // 同组接触先插值共同朝向，再插值局部形状；未指定时保持旧日志的线性偏移。
     public string? RigidGroup { get; init; }
+    // 默认时间已经是判定时间。混合击打可为独立触点记录相对外键的输入延迟。
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public double DelaySeconds { get; init; }
 }
 public sealed record HandFrame(double Time, ChartPoint Position, IReadOnlyList<HandContact> Contacts);
 public sealed record HandTrack(HandSide Hand, IReadOnlyList<HandFrame> Frames);
@@ -23,21 +26,37 @@ public sealed class HandReplay
     public IReadOnlyList<HandSide> Hands { get; }
     public IReadOnlyList<InputEvent> Events { get; }
 
-    public HandReplay(IReadOnlyList<HandTrack> tracks)
+    private readonly IReadOnlyList<InputEvent> _rawEvents;
+
+    public HandReplay(IReadOnlyList<HandTrack> tracks) : this(tracks, null) { }
+
+    // 规划器拼接动作时保留未改动的帧对象。外部回放仍从完整轨迹生成输入。
+    internal HandReplay(IReadOnlyList<HandTrack> tracks, HandReplay? baseline)
     {
         Validate(tracks);
         _tracks = tracks.ToDictionary(t => t.Hand);
         Hands = _tracks.Keys.Order().ToArray();
+        var delays = new Dictionary<string, double>();
         foreach (var track in tracks)
             foreach (var part in track.Frames.SelectMany(f => f.Contacts))
             {
                 var key = (track.Hand, part.Id);
-                if (_sources.ContainsKey(key)) continue;
+                if (_sources.TryGetValue(key, out var existing))
+                {
+                    if (delays.GetValueOrDefault(existing) != part.DelaySeconds)
+                        throw new InvalidDataException("同一只手的同名触点须使用一致的输入延迟。");
+                    continue;
+                }
                 var source = Source(track.Hand, part.Id);
+                if (!double.IsFinite(part.DelaySeconds) || part.DelaySeconds < 0)
+                    throw new InvalidDataException("触点输入延迟必须为有限非负秒数。");
+                if (part.DelaySeconds > 0) delays.Add(source, part.DelaySeconds);
                 _sources.Add(key, source);
                 _sourceHands[source] = track.Hand;
             }
-        Events = ContactMapper.Convert(GenerateContacts());
+        _rawEvents = baseline == null ? ContactMapper.Convert(GenerateContacts()) : UpdateEvents(baseline);
+        Events = delays.Count == 0 ? _rawEvents : _rawEvents.Select(e => delays.TryGetValue(e.Source, out var delay)
+            ? e with { Time = e.Time + delay } : e).OrderBy(e => e.Time).ToArray();
     }
 
     public HandSide? HandForSource(string source) => _sourceHands.TryGetValue(source, out var hand) ? hand : null;
@@ -115,12 +134,71 @@ public sealed class HandReplay
         return new(point.X * cosine - point.Y * sine, point.X * sine + point.Y * cosine);
     }
 
-    private IEnumerable<ContactEvent> GenerateContacts()
+    private IReadOnlyList<InputEvent> UpdateEvents(HandReplay baseline)
+    {
+        if (!Hands.SequenceEqual(baseline.Hands)) return ContactMapper.Convert(GenerateContacts());
+        var from = double.PositiveInfinity;
+        var until = double.NegativeInfinity;
+        foreach (var hand in Hands)
+        {
+            var frames = _tracks[hand].Frames;
+            var old = baseline._tracks[hand].Frames;
+            if (ReferenceEquals(frames, old)) continue;
+            var length = Math.Min(frames.Count, old.Count);
+            var first = 0;
+            while (first < length && ReferenceEquals(frames[first], old[first])) first++;
+            if (first == length && frames.Count == old.Count) continue;
+            var tail = 0;
+            while (tail < length - first && ReferenceEquals(frames[^(tail + 1)], old[^(tail + 1)])) tail++;
+            // 新落点会改变上一段的插值，释放也要覆盖到两条轨迹重新一致的位置。
+            from = Math.Min(from, first == 0 ? double.NegativeInfinity : frames[first - 1].Time);
+            until = Math.Max(until, tail == 0 ? double.PositiveInfinity : frames[^tail].Time);
+        }
+        if (from > until) return baseline._rawEvents;
+
+        // 一手的关键帧也会触发另一手采样。边界扩展到两手同时离屏，避免切断跨区或长按。
+        bool moved;
+        do
+        {
+            moved = false;
+            foreach (var track in _tracks.Values)
+            {
+                var frames = track.Frames;
+                var first = FrameIndexAt(frames, Math.BitDecrement(from));
+                while (first >= 0 && frames[first].Contacts.Count != 0)
+                {
+                    from = frames[first--].Time;
+                    moved = true;
+                }
+                var last = FrameIndexAt(frames, until);
+                while (last >= 0 && frames[last].Contacts.Count != 0)
+                {
+                    until = frames[++last].Time;
+                    moved = true;
+                }
+            }
+        } while (moved);
+        var changed = ContactMapper.Convert(GenerateContacts(from, until));
+        if (double.IsNegativeInfinity(from) && double.IsPositiveInfinity(until)) return changed;
+        // 在延迟排序之前拼接，触屏边沿可以跨过本次替换的时间边界。
+        var previous = baseline._rawEvents;
+        var result = new List<InputEvent>(previous.Count);
+        var i = 0;
+        while (i < previous.Count && previous[i].Time < from) result.Add(previous[i++]);
+        result.AddRange(changed);
+        while (i < previous.Count && previous[i].Time <= until) i++;
+        while (i < previous.Count) result.Add(previous[i++]);
+        return result;
+    }
+
+    private IEnumerable<ContactEvent> GenerateContacts(double from = double.NegativeInfinity, double until = double.PositiveInfinity)
     {
         // 两条轨迹的关键帧已升序。与逻辑采样时刻直接归并，同刻仍先释放后按下。
         var tracks = Hands.Select(hand => _tracks[hand]).ToArray();
         var indices = new int[tracks.Length];
-        Array.Fill(indices, -1);
+        for (var h = 0; h < tracks.Length; h++)
+            indices[h] = FrameIndexAt(tracks[h].Frames, Math.BitDecrement(from));
+        var moving = false;
         var time = double.NegativeInfinity;
         var previous = new Dictionary<(string Source, InputChannel Channel), ContactEvent>();
         var current = new Dictionary<(string Source, InputChannel Channel), ContactEvent>();
@@ -133,15 +211,16 @@ public sealed class HandReplay
                 var index = indices[h];
                 if (index + 1 < frames.Count) nextTime = Math.Min(nextTime, frames[index + 1].Time);
             }
-            if (!double.IsFinite(nextTime)) break;
-            // 所有接触都已释放时，空白帧不会产生事件。接触中仍采样双方的全部关键帧。
-            if (previous.Count != 0)
+            if (!double.IsFinite(nextTime) || nextTime > until) break;
+            // 两手都静止时，逻辑帧不会产生新边沿，仍保留双方的全部关键帧。
+            if (moving)
             {
                 var tick = (long)Math.Floor(time * PlaybackSession.LogicHz);
                 while (tick / (double)PlaybackSession.LogicHz <= time) tick++;
                 nextTime = Math.Min(nextTime, tick / (double)PlaybackSession.LogicHz);
             }
             time = nextTime;
+            moving = false;
             for (var h = 0; h < tracks.Length; h++)
             {
                 var hand = tracks[h].Hand;
@@ -151,6 +230,9 @@ public sealed class HandReplay
                 if (index < 0) continue;
                 var before = frames[index];
                 var after = index + 1 < frames.Count ? frames[index + 1] : null;
+                if (before.Contacts.Count == 0) continue;
+                if (after != null && (before.Position != after.Position ||
+                    after.Contacts.Count != 0 && !ReferenceEquals(before.Contacts, after.Contacts))) moving = true;
                 var t = after is null ? 0 : (time - before.Time) / (after.Time - before.Time);
                 var position = after is null ? before.Position : ChartPoint.Lerp(before.Position, after.Position, t);
                 foreach (var part in before.Contacts)

@@ -86,8 +86,8 @@ function tower(panel) {
   disc(c,blue,-8,619,64,5,2);
   disc(c,electric,44,608,61,3,3);
   for(const sign of [-1,1]) {
-    disc(c,black,sign*38,161,17,24,7,3).rotation.z=-sign*Math.PI/2;
-    disc(c,sign<0?blue:red,sign*38,161,22,20,6,3).rotation.z=-sign*Math.PI/2;
+    disc(c,black,sign*38,161,17,24,7,3).rotation.z=sign*Math.PI/2;
+    disc(c,sign<0?blue:red,sign*38,161,22,20,6,3).rotation.z=sign*Math.PI/2;
     box(c,rubber,sign*37,-295,24,65,9,21,3,1);
   }
   box(c,black,0,57,18,82,143,11,5,2);

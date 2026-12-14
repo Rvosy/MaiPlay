@@ -11,6 +11,21 @@ internal sealed class CharacterMesh
     private int _side;
     internal int Arms { get; private set; }
 
+    // 第一人称的前臂缩窄和外移只用于腕部以上。张开的手指可能比手腕更远离掌心。
+    private float _keyLift = 1;
+    internal void BeginArm(Vector3 palm, int side)
+    {
+        _palm = palm;
+        _side = side;
+        _keyLift = 1;
+    }
+
+    internal void BeginFingers(float keyLift)
+    {
+        _palm = null;
+        _keyLift = keyLift;
+    }
+
     internal void Build(PlayerPose pose, float blink = 0, double laughTime = -1)
     {
         Vertices.Clear();
@@ -24,11 +39,7 @@ internal sealed class CharacterMesh
         {
             PlayerModel.DrawBody(this, pose, blink);
             Arms = Indices.Count;
-            _side = -1;
-            _palm = pose.Left.Palm;
             PlayerModel.DrawArm(this, pose.Left, -1);
-            _side = 1;
-            _palm = pose.Right.Palm;
             PlayerModel.DrawArm(this, pose.Right, 1);
             _palm = null;
         }
@@ -73,6 +84,8 @@ internal sealed class CharacterMesh
 
             // 按截面到本侧掌心的距离连续淡出，抬手时指尖仍然可见。
             float distance = _palm.HasValue ? Vector3.Distance(row.Center, _palm.Value) : 0;
+            // 指根跟随手掌，往指腹逐渐过渡到各自接触面的高度。
+            float lift = float.Lerp(1, _keyLift, Math.Min(1, 2f * j / total));
             int start = Vertices.Count, last = start - sides;
             for (int i = 0; i < sides; i++)
             {
@@ -85,7 +98,7 @@ internal sealed class CharacterMesh
                 var (color, mask) = paint == null ? (row.Color, 0f) : paint(j / (float)steps, dir, row.Color);
                 var point = row.Point(dir);
                 if (sculpt != null) point = sculpt(j / (float)steps, dir, point);
-                Vertices.Add(new(point, normal, Vector3.Lerp(color, overlay, Math.Clamp(mask, 0, 1)) / 255, new(distance, _side)));
+                Vertices.Add(new(point, normal, Vector3.Lerp(color, overlay, Math.Clamp(mask, 0, 1)) / 255, new(distance, _side * lift)));
             }
             if (j > 0)
                 for (int i = 0; i < sides; i++)

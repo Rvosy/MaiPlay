@@ -78,7 +78,7 @@ internal static class TechniqueVerification
         var movement = model.Analyze(tracks, strokes);
         if (!movement.SatisfiesMotionConstraints) return null;
 
-        var replay = new HandReplay(tracks);
+        var replay = new HandReplay(tracks, plan.Replay);
         var (results, achievement, dx) = PlanVerification.Replay(plan.Chart, replay, token, out var trace);
         if (acceptTrace != null && !acceptTrace(trace)) return null;
         var old = plan.Results.ToDictionary(e => e.Note.Id, e => e.Grade);

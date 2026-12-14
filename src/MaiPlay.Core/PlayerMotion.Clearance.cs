@@ -40,32 +40,46 @@ internal sealed partial class PlayerMotion
             if (begin > start) start += Math.Floor((begin - start) * AvoidanceHz) / AvoidanceHz;
             end = Math.Min(end, until);
             var length = (int)Math.Ceiling((end - start) * AvoidanceHz) + 1;
-            var first = -1;
-            var last = -1;
-            var samples = new List<PlayerPose>();
-            for (var i = 0; i < length; i++)
+            // 撤手方向已固定。分段扫描时只写自己的风险标记，再按原时间顺序合并交叉区间。
+            var risk = new bool[length];
+            Parallel.For(0, (length + AvoidanceHz - 1) / AvoidanceHz, part =>
             {
-                var time = start + (double)i / AvoidanceHz;
-                var left = _left.At(time, out var lb);
-                var right = _right.At(time, out var rb);
-                var risk = false;
-                if (right.X - left.X < 2 * (PalmLength + ArmPose.FingerLength + WristWidth))
+                var stop = Math.Min(length, (part + 1) * AvoidanceHz);
+                for (var i = part * AvoidanceHz; i < stop; i++)
                 {
+                    var time = start + (double)i / AvoidanceHz;
+                    var left = _left.At(time, out var lb);
+                    var right = _right.At(time, out var rb);
+                    if (right.X - left.X >= 2 * (PalmLength + ArmPose.FingerLength + WristWidth)) continue;
                     var focus = FocusAt(time);
                     var pose = Apply(Attach(Pose(focus.Center, left, right, lb, rb), focus, time), default);
-                    risk = Clearance(pose.Left, pose.Right) < .06f;
+                    risk[i] = Clearance(pose.Left, pose.Right) < .06f;
                 }
-                if (risk)
+            });
+            var first = -1;
+            var last = -1;
+            var spans = new List<(int First, int Last)>();
+            for (var i = 0; i < length; i++)
+            {
+                if (risk[i])
                 {
                     if (first < 0) first = Math.Max(0, i - padding);
                     last = i;
                 }
                 if (first < 0 || i < last + 2 * padding && i < length - 1) continue;
 
-                // 计入准备和回收时的姿势，避免抬手途中从另一侧前臂穿过去。
-                samples.Clear();
-                var from = start + (double)first / AvoidanceHz;
-                for (var j = first; j <= Math.Min(i, last + padding); j++)
+                spans.Add((first, Math.Min(i, last + padding)));
+                first = -1;
+            }
+
+            // 每一段独立拟合，按时间写回，保留后续二分定位所需的顺序。
+            var passages = new Passage?[spans.Count];
+            Parallel.For(0, spans.Count, i =>
+            {
+                var (beginFrame, endFrame) = spans[i];
+                var samples = new List<PlayerPose>(endFrame - beginFrame + 1);
+                var from = start + (double)beginFrame / AvoidanceHz;
+                for (var j = beginFrame; j <= endFrame; j++)
                 {
                     var t = start + (double)j / AvoidanceHz;
                     var focus = FocusAt(t);
@@ -87,9 +101,10 @@ internal sealed partial class PlayerMotion
                         k += padding - 1;
                     }
                 }
-                if (angles.Any(p => p != default)) _passages.Add(new(from, angles));
-                first = -1;
-            }
+                if (angles.Any(p => p != default)) passages[i] = new(from, angles);
+            });
+            foreach (var passage in passages)
+                if (passage != null) _passages.Add(passage);
         }
     }
 
@@ -134,51 +149,57 @@ internal sealed partial class PlayerMotion
     }
 
     // 肘腕调整后仍有交叠时，用空手的速度余量绕行。进出使用同一个弧顶，接触时偏移恒为零。
-    private void ClearFlights(double from, double until)
+    private void ClearFlights(List<Gap[]> flights)
     {
-        foreach (var gap in _left.Gaps.Concat(_right.Gaps).Where(g => g.CanMove)
-            .OrderByDescending(g => g.End - g.Start))
+        ForEachFlight(flights, ClearFlight);
+        Parallel.ForEach(_passages, Refine);
+    }
+
+    private void ClearFlight(Gap gap)
+    {
+        var start = gap.Start;
+        var end = gap.End;
+        var count = (int)Math.Ceiling((end - start) * 2 * AvoidanceHz);
+        if (count < 2) return;
+        var leftHand = gap.Hand == _left;
+        var pending = false;
+        for (var i = 0; i < count; i++)
         {
-            var start = gap.Start;
-            var end = gap.End;
-            var count = (int)Math.Ceiling((end - start) * 2 * AvoidanceHz);
-            if (count < 2 || end < from || start > until) continue;
-            var leftHand = gap.Hand == _left;
-            var pending = false;
+            var time = start + (i + .5) * (end - start) / count;
+            var angle = ClearanceAt(time);
+            var left = _left.At(time, out var lb);
+            var right = _right.At(time, out var rb);
+            if (angle == default && right.X - left.X > 1.3f) continue;
+            var focus = FocusAt(time);
+            var pose = Apply(Attach(Pose(focus.Center, left, right, lb, rb), focus, time), angle);
+            if (Clearance(pose.Left, pose.Right) < .035f) { pending = true; break; }
+        }
+        if (!pending) return;
+
+        var best = float.PositiveInfinity;
+        var choice = Vector3.Zero;
+        foreach (var offset in Offsets)
+        {
+            var sum = 0f;
+            var peak = 0f;
+            var direction = leftHand ? offset with { X = -offset.X } : offset;
+            gap.Offset = direction;
             for (var i = 0; i < count; i++)
             {
                 var time = start + (i + .5) * (end - start) / count;
-                var angle = ClearanceAt(time);
-                if (angle == default && _right.At(time, out _).X - _left.At(time, out _).X > 1.3f) continue;
-                var pose = At(time);
-                if (Clearance(pose.Left, pose.Right) < .035f) { pending = true; break; }
+                var focus = FocusAt(time);
+                var arms = Pose(focus.Center, _left.At(time, out var lb), _right.At(time, out var rb), lb, rb);
+                var pose = Apply(Attach(arms, focus, time), ClearanceAt(time));
+                var penetration = Math.Max(0, .055f - Clearance(pose.Left, pose.Right));
+                sum += penetration * penetration + .00045f * offset.LengthSquared();
+                peak = Math.Max(peak, penetration);
+                if (sum + peak * peak >= best) break;
             }
-            if (!pending) continue;
-
-            var best = float.PositiveInfinity;
-            var choice = Vector3.Zero;
-            foreach (var offset in Offsets)
-            {
-                var sum = 0f;
-                var peak = 0f;
-                var direction = leftHand ? offset with { X = -offset.X } : offset;
-                gap.Offset = direction;
-                for (var i = 0; i < count; i++)
-                {
-                    var time = start + (i + .5) * (end - start) / count;
-                    var pose = At(time);
-                    var penetration = Math.Max(0, .055f - Clearance(pose.Left, pose.Right));
-                    sum += penetration * penetration + .00045f * offset.LengthSquared();
-                    peak = Math.Max(peak, penetration);
-                    if (sum + peak * peak >= best) break;
-                }
-                if (sum + peak * peak >= best) continue;
-                best = sum + peak * peak;
-                choice = direction;
-            }
-            gap.Offset = choice;
+            if (sum + peak * peak >= best) continue;
+            best = sum + peak * peak;
+            choice = direction;
         }
-        foreach (var passage in _passages) Refine(passage);
+        gap.Offset = choice;
     }
 
     // 空手绕开后重算双肘的相对高度，只在仍有接近的时刻调整附近的一段，保持段首段尾连续。

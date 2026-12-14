@@ -24,7 +24,9 @@ if (args.Length >= 3 && args[0] is "--plan" or "--plan-human")
         var inspected = PlannerComparison.WithMotionDiagnostics(plan);
         var options = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             Converters = { new JsonStringEnumConverter() } };
-        File.WriteAllText(Path.Combine(output, "hands.json"), JsonSerializer.Serialize(new InputLog { Hands = plan.Tracks }, options));
+        // 密集整曲的缩进日志会超过输入回放的文件大小限制。
+        File.WriteAllText(Path.Combine(output, "hands.json"), JsonSerializer.Serialize(new InputLog { Hands = plan.Tracks },
+            new JsonSerializerOptions(options) { WriteIndented = false }));
         File.WriteAllText(Path.Combine(output, "results.json"), JsonSerializer.Serialize(new
         {
             chart.Title, chart.Difficulty, chart.Level, notes = chart.Notes.Count, plan.AllCriticalPerfect,

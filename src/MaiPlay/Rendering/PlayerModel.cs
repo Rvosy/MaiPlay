@@ -201,6 +201,62 @@ internal static partial class PlayerModel
     internal static void DrawArm(CharacterMesh mesh, ArmPose arm, int side, Vector3? outward = null)
     {
         var (shoulder, elbow, wrist, palm) = arm;
+        var fingers = outward.HasValue ? Vector3.Normalize(palm - wrist) : arm.FingerDirection;
+        var n = PanelSpace.Normal;
+        var targets = arm.Targets;
+        var grip = targets.Grip;
+        var pinch = grip.Weight;
+        var reverse = grip.Reverse ? pinch : 0;
+        var screenTips = targets.Index.W * (1 - targets.Thumb.W);
+        var spread = Math.Min(1, arm.PalmAxis.Length());
+        // 以圆屏贴图中的实际判定半径投影触点。键帽仍使用机台坐标。
+        Vector3 Screen(Vector3 p) => p + (ReplayScene.ScreenScale - 1) * (p - n * Vector3.Dot(p, n));
+        var thumbTarget = Screen(targets.Thumb.AsVector3());
+        if (!outward.HasValue)
+        {
+            var pad = palm + fingers * ArmPose.FingerLength;
+            var anchor = Vector3.Lerp(Screen(palm), palm, arm.Button);
+            var onGlass = arm.Button * screenTips;
+            pad = Vector3.Lerp(pad, Screen(pad), onGlass);
+            if (pinch > 0)
+            {
+                // 只用内外落点之差确定手型。外键锚点随整手升降，所有指腹共用这一平移。
+                var key = PanelSpace.World(new((float)grip.Key.X, -(float)grip.Key.Y, 0));
+                var glass = Screen(PanelSpace.World(new((float)grip.Glass.X, -(float)grip.Glass.Y, 0)));
+                var span = grip.Reverse ? glass - key : key - glass;
+                var tangent = Vector3.Normalize(fingers - n * Vector3.Dot(fingers, n));
+                var anchorPad = palm + tangent * ArmPose.FingerLength;
+                var fingerPad = grip.Reverse ? anchorPad + span : anchorPad;
+                thumbTarget = fingerPad - span - n * (ArmPose.ContactDepth + ArmPose.ButtonLift - .04f);
+                pad = Vector3.Lerp(pad, fingerPad, pinch);
+                var angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(tangent, span), n), Vector3.Dot(tangent, span));
+                // 同键时张开虎口，让拇指露在掌缘外；跨键时把更多指长留给前伸。
+                var opening = .48f + Math.Clamp((.68f - span.Length()) * 1.2f, 0, .17f);
+                var turn = MathF.IEEERemainder(angle + side * opening, 2 * MathF.PI);
+                fingers = Vector3.Transform(Vector3.Normalize(Vector3.Lerp(fingers, tangent, pinch)),
+                    Quaternion.CreateFromAxisAngle(n, turn * pinch));
+            }
+            var next = Vector3.Lerp(anchor, pad - fingers * .30f, arm.Button);
+            next += n * (.025f * pinch);
+            wrist = next + Vector3.Lerp(wrist - palm, .245f * n - .09f * fingers, pinch);
+            if (targets.Inward > 0)
+            {
+                var axis = -side * X;
+                fingers = Vector3.Normalize(Vector3.Lerp(fingers, axis, targets.Inward));
+                next += .102f * n * targets.Inward;
+                wrist = Vector3.Lerp(wrist, next - .32f * axis + .09f * n, targets.Inward);
+            }
+            if (spread > 0)
+            {
+                // 掌缘和指腹分落在接触长轴两端。按机台模型折算手长约 185 mm，掌宽约 83 mm。
+                var axis = Vector3.Normalize(arm.PalmAxis);
+                fingers = Vector3.Normalize(Vector3.Lerp(fingers, axis, spread));
+                wrist = Vector3.Lerp(wrist, next - axis * (.185f / CabinetAsset.Radius - .38f) + .024f * n, spread);
+            }
+            palm = next;
+        }
+        // 翻腕后掌心可能远离原来的外键锚点。第一人称前臂形变以实际掌心为基准。
+        if (!outward.HasValue) mesh.BeginArm(palm, side);
         var upper = elbow - shoulder;
         var lower = wrist - elbow;
         // 用与上下臂相切的圆弧过渡，弯得越紧，切点离肘关节越远。
@@ -218,11 +274,6 @@ internal static partial class PlayerModel
             return (s * s * entry + weight * elbow + t * t * exit) / (s * s + weight + t * t);
         }
 
-        var fingers = outward.HasValue ? Vector3.Normalize(palm - wrist) : arm.FingerDirection;
-        // 沿实接触长轴展开手指。投影分量与轴的正负无关，换掌缘不会把手翻转。
-        var spread = arm.PalmAxis.Length();
-        if (spread > 0)
-            fingers = Vector3.Normalize(fingers + arm.PalmAxis * Vector3.Dot(arm.PalmAxis, fingers) * 1.5f);
         var across = Vector3.Normalize(Vector3.Cross(fingers, outward ?? PanelSpace.Normal)) * (outward.HasValue ? -side : side);
         var normal = outward ?? Vector3.Cross(across * side, fingers);
         // 前臂到掌骨连续转向，两端分别与前臂和指向相切。
@@ -250,62 +301,65 @@ internal static partial class PlayerModel
             new(Carpus(.4f), 9.7f, new(116, 91, 56), .81f, normal),
             new(Carpus(.6f), 9.5f, Cocoa, .72f, normal),
             new(Carpus(.8f), 11.1f, Cocoa, .56f, normal),
-            new(palm, 11.9f, Cocoa, .47f, normal),
+            new(palm, .083f / (2 * CabinetAsset.Radius * Unit), Cocoa, .44f, normal),
             new(palm + fingers * .057f, 11.2f, Cocoa, .44f, normal),
             new(palm + fingers * .084f, 8, Cocoa, .39f, normal),
             new(palm + fingers * .098f, 0, Dark)
         ], X, 32, 3);
 
-        float lift = Smooth(ArmPose.Lift(Vector3.Dot(palm, PanelSpace.Normal) - arm.Button * ArmPose.ButtonLift));
-        float relax = lift * (1 - spread);
-        // 食指到小指，中指指腹对齐外键落点。
-        Finger(-.109f, .201f, 2.55f, -.45f, .8f);
-        Finger(-.035f, ArmPose.FingerLength, ArmPose.FingerRadius, 0, 1);
-        Finger(.04f, .196f, 2.39f, .36f, 1.17f);
-        Finger(.11f, .157f, 2.15f, .82f, 1.36f);
+        mesh.BeginFingers(1 - reverse);
+        var lift = Smooth(ArmPose.Lift(Vector3.Dot(arm.Palm, PanelSpace.Normal) - arm.Button * ArmPose.ButtonLift));
+        var relax = lift * (1 - spread) * (1 - pinch);
+        // 指根形成掌弓，指节依次变细。中指侧摆最小，无名指和小指在悬空时收得更早。
+        Finger(targets.Index, -.102f, .294f, 2.38f, -.45f, .80f, -.39f, .14f);
+        Finger(targets.Middle, -.033f, .316f, ArmPose.FingerRadius, 0, 1, -.14f, .14f);
+        Finger(targets.Ring, .036f, .288f, 2.30f, .35f, 1.13f, -.12f, .27f);
+        Finger(targets.Little, .103f, .232f, 2.02f, .82f, 1.28f, -.12f, .44f);
 
-        void Finger(float offset, float reach, float radius, float fan, float flex)
+        void Finger(Vector4 target, float offset, float length, float radius, float fan, float flex,
+            float minYaw, float maxYaw)
         {
-            var start = palm + across * offset + fingers * .032f;
-            var pad = palm + fingers * reach - normal * (arm.FingerDrop - Math.Abs(fan) * arm.Button * .024f)
-                + across * (offset + .035f + fan * (.015f + .075f * spread));
-            var chord = pad - start;
-            var arch = normal * (.014f + .009f * arm.Button);
-            var pip = start + .44f * chord + arch;
-            var dip = start + .75f * chord + .72f * arch;
-            // 抬手时三节依次屈曲，保持各节长度，小指收得更多。
-            var bend = Vector3.Normalize(Vector3.Cross(normal, chord));
-            Vector3 Curl(Vector3 bone, float angle) =>
-                Vector3.Transform(bone, Quaternion.CreateFromAxisAngle(bend, angle * relax * flex));
-            var first = start + Curl(pip - start, .24f);
-            var second = first + Curl(dip - pip, .70f);
-            var tip = second + Curl(pad - dip, .98f);
-            var end = Vector3.Normalize(tip - second) * (radius * Unit);
+            var start = palm + across * offset + fingers * (.036f - .022f * Math.Abs(fan));
+            var curl = relax * flex;
+            var drop = float.Lerp(arm.FingerDrop + .025f * pinch, ArmPose.ContactDepth - radius * Unit, spread);
+            var reach = MathF.Sqrt(length * length - drop * drop) * (.94f + .05f * spread - .30f * curl);
+            var aim = start + fingers * reach - normal * (drop + .115f * curl)
+                + across * (fan * (.025f * (1 - spread)) + .03f * arm.Button);
+            // 划星时无名指与小指微收，不跟随食指贴屏。
+            if (fan > 0) aim += arm.Button * screenTips * (.055f * normal - .045f * fingers);
+            var pad = Vector3.Lerp(aim, Screen(target.AsVector3()), target.W);
+            var chain = FingerChain.Solve(start, fingers, across, normal, pad, length, minYaw, maxYaw);
+            var tip = chain.Tip;
+            var end = Vector3.Normalize(tip - chain.Second) * (radius * Unit);
             Limb(mesh, [
-                new(start, radius * 1.14f, Cocoa),
-                new(first, radius * 1.06f, new(86, 71, 53)),
-                new(second, radius * .98f, new(78, 64, 48)),
-                new(tip, radius, new(73, 60, 45)),
-                new(tip + end * .7f, radius * .71f, new(69, 56, 42)),
+                new(start, radius * 1.15f, Cocoa),
+                new(Vector3.Lerp(start, chain.First, .66f), radius, Cocoa),
+                new(chain.First, radius * 1.065f, new(86, 71, 53)),
+                new(Vector3.Lerp(chain.First, chain.Second, .58f), radius * .92f, new(83, 68, 50)),
+                new(chain.Second, radius * .97f, new(78, 64, 48)),
+                new(tip, radius * .92f, new(73, 60, 45)),
+                new(tip + end * .64f, radius * .71f, new(69, 56, 42)),
                 new(tip + end, 0, Dark)
             ], across, 16, 3);
         }
 
-        // 拇指从掌根外展，悬空时向掌心对握。
+        // 拇指从大鱼际向外展开，对掌时单独求解掌骨和两个指节。
+        mesh.BeginFingers(1 - pinch + reverse);
         var inward = outward.HasValue ? across : -across;
-        var thenar = Carpus(.84f) + .103f * inward - .012f * normal;
-        var thumb = thenar + (.078f + .028f * spread) * inward + .056f * fingers - relax * .034f * normal;
-        var joint = thumb + .061f * fingers + (.033f - relax * .037f) * inward - .016f * normal;
-        var thumbTip = joint + .051f * fingers - (.007f + relax * .045f) * inward - (.013f + relax * .019f) * normal;
-        var cap = Vector3.Normalize(thumbTip - joint) * .04f;
+        var thenar = palm - (.133f - .11f * targets.Inward) * fingers + .095f * inward - .008f * normal;
+        var rest = thenar + (.13f - .075f * spread - .065f * relax) * inward
+            + (.205f + .10f * spread - .06f * relax) * fingers - (.042f + .115f * relax) * normal;
+        var thumb = FingerChain.Solve(thenar, inward, fingers, normal,
+            Vector3.Lerp(rest, thumbTarget, Math.Max(pinch, targets.Thumb.W)), .315f, -1.15f, 1.38f, thumb: true);
+        var cap = Vector3.Normalize(thumb.Tip - thumb.Second) * .038f;
         Limb(mesh, [
-            new(Carpus(.65f) + .054f * inward, 3, Cocoa),
+            new(Carpus(.54f) + .046f * inward, 3, Cocoa),
             new(thenar, 4.6f, Cocoa),
-            new(thumb, 3.65f, Cocoa),
-            new(joint, 3.1f, new(83, 68, 50)),
-            new(thumbTip, 2.95f, new(75, 62, 46)),
-            new(thumbTip + .7f * cap, 2.1f, new(70, 57, 42)),
-            new(thumbTip + cap, 0, Dark)
+            new(thumb.First, 3.45f, Cocoa),
+            new(thumb.Second, 2.95f, new(83, 68, 50)),
+            new(thumb.Tip, 2.7f, new(75, 62, 46)),
+            new(thumb.Tip + .65f * cap, 2.05f, new(70, 57, 42)),
+            new(thumb.Tip + cap, 0, Dark)
         ], normal, 16, 3);
     }
 

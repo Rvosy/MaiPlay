@@ -8,6 +8,33 @@ namespace MaiPlay.Tests;
 public sealed class PlayerMotionTests
 {
     [Fact]
+    public void RepeatedCrossingsProduceIdenticalPosesAcrossIndependentPlans()
+    {
+        var palm = new HandContact("palm", InputChannel.Touch, default, .19);
+        HandTrack Lane(HandSide side, double sign)
+        {
+            var frames = new List<HandFrame>();
+            for (var i = 0; i < 16; i++)
+            {
+                var point = new ChartPoint((i % 2 == 0 ? .65 : -.65) * sign, .13 * sign);
+                var time = 1 + i * .25 + (side == HandSide.Right ? .02 : 0);
+                frames.Add(new(time, point, [palm]));
+                frames.Add(new(time + .06, point, []));
+            }
+            return new(side, frames);
+        }
+
+        var replay = new HandReplay([Lane(HandSide.Left, -1), Lane(HandSide.Right, 1)]);
+        var first = new PlayerMotion(replay);
+        var second = new PlayerMotion(replay);
+        for (var i = 0; i < 6 * PlaybackSession.LogicHz; i++)
+        {
+            var time = i * PlaybackSession.LogicStep;
+            Assert.Equal(first.At(time), second.At(time));
+        }
+    }
+
+    [Fact]
     public void BodyTurnsMoreForDenseReachesThanForAQuietHold()
     {
         var contact = new HandContact("palm", InputChannel.Touch, default, .19);

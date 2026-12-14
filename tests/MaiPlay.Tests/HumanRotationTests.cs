@@ -20,9 +20,11 @@ public sealed class HumanRotationTests
     }
 
     [Theory]
+    [InlineData("0.02840909", "1,2,3,4,5,6,7")]
+    [InlineData("0.04223", "2,3,4,5,6")]
     [InlineData("0.02840909", "1,2,3,4,5,6,7,8,1")]
     [InlineData("0.0281", "7,6,5,4,3,2,1,8,7")]
-    public void QuickCircleCanUseTheSensorRingWithoutTheButtons(string interval, string keys)
+    public void QuickArcsAndCirclesUseTheSensorRingWithoutTheButtons(string interval, string keys)
     {
         var chart = SimaiParser.ParseChart($"(120){{#{interval}}}{keys},E", first: 1.003);
         var plan = HumanPlanner.Plan(chart);
@@ -31,7 +33,8 @@ public sealed class HumanRotationTests
 
     [Theory]
     [InlineData(185, InputChannel.Touch)]
-    [InlineData(180, InputChannel.Button)]
+    [InlineData(180, InputChannel.Touch)]
+    [InlineData(115, InputChannel.Button)]
     public void SweepIntoAChordKeepsItsChannelAcrossTheLastStep(int bpm, InputChannel channel)
     {
         var chart = SimaiParser.ParseChart($"({bpm}){{32}}1,2,3,4,5,6,7,8,1/5,E", first: 1.003);

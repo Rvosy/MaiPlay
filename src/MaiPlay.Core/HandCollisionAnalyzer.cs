@@ -62,25 +62,36 @@ internal static class HandCollisionAnalyzer
         return false;
     }
 
+    // 轨迹已按时刻排序。只走一遍两手的断点，同刻一起前进，末帧之后保持位置。
+    internal static IEnumerable<(double Start, double End, int Left, int Right)> Intervals(
+        IReadOnlyList<HandFrame> left, IReadOnlyList<HandFrame> right, double endTime)
+    {
+        var start = Math.Max(left[0].Time, right[0].Time);
+        var stop = Math.Min(endTime, Math.Max(left[^1].Time, right[^1].Time));
+        var l = IndexAt(left, start);
+        var r = IndexAt(right, start);
+        while (start < stop)
+        {
+            var end = stop;
+            if (l + 1 < left.Count) end = Math.Min(end, left[l + 1].Time);
+            if (r + 1 < right.Count) end = Math.Min(end, right[r + 1].Time);
+            yield return (start, end, l, r);
+            start = end;
+            if (l + 1 < left.Count && left[l + 1].Time <= start) l++;
+            if (r + 1 < right.Count && right[r + 1].Time <= start) r++;
+        }
+    }
+
     public static HandCollisionAnalysis Analyze(IReadOnlyList<HandFrame> left, IReadOnlyList<HandFrame> right,
         CabinetGeometry geometry, double handBodyRadiusMillimeters, double endTime = double.PositiveInfinity)
     {
         var separation = 2 * handBodyRadiusMillimeters;
         if (left.Count < 2 || right.Count < 2) return new([], null, null, separation);
-        var times = left.Select(frame => frame.Time).Concat(right.Select(frame => frame.Time)).Distinct().Order().ToArray();
         var intervals = new List<HandCollisionInterval>();
         double? minimumDistance = null, closestTime = null;
-        var leftIndex = -1;
-        var rightIndex = -1;
-        for (var i = 1; i < times.Length; i++)
+        foreach (var (start, end, leftIndex, rightIndex) in Intervals(left, right, endTime))
         {
-            var start = times[i - 1];
-            if (start >= endTime) break;
-            var end = Math.Min(times[i], endTime);
-            while (leftIndex + 1 < left.Count && left[leftIndex + 1].Time <= start) leftIndex++;
-            while (rightIndex + 1 < right.Count && right[rightIndex + 1].Time <= start) rightIndex++;
-            if (leftIndex < 0 || rightIndex < 0 || left[leftIndex].Contacts.Count == 0 || right[rightIndex].Contacts.Count == 0)
-                continue;
+            if (left[leftIndex].Contacts.Count == 0 || right[rightIndex].Contacts.Count == 0) continue;
 
             var leftStart = At(left, leftIndex, start);
             var rightStart = At(right, rightIndex, start);
@@ -128,7 +139,7 @@ internal static class HandCollisionAnalyzer
         return new(intervals, minimumDistance, closestTime, separation);
     }
 
-    private static ChartPoint At(IReadOnlyList<HandFrame> frames, int index, double time)
+    internal static ChartPoint At(IReadOnlyList<HandFrame> frames, int index, double time)
     {
         var before = frames[index];
         if (index == frames.Count - 1) return before.Position;

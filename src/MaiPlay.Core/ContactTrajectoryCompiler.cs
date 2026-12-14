@@ -219,9 +219,9 @@ internal static class ContactTrajectoryCompiler
     internal static HandContact[] Fingers(ChartPoint position, InputChannel channel, ChartPoint? axis = null)
     {
         var direction = axis ?? FingerAxis(position);
-        return new[] { -.075, -.025, .025, .075 }.Select((d, i) =>
-            new HandContact($"finger{i + 1}", channel, new(d * direction.X, d * direction.Y), .035)
-                { RigidGroup = "fingers" }).ToArray();
+        HandContact At(string id, double d) =>
+            new(id, channel, new(d * direction.X, d * direction.Y), .035) { RigidGroup = "fingers" };
+        return [At("finger1", -.075), At("finger2", -.025), At("finger3", .025), At("finger4", .075)];
     }
 
     // 从原判定表中选落点。只允许略过标明可跳的区，最后一区始终保留，候选仍过实际判定器。

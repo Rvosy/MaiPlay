@@ -173,15 +173,46 @@ internal static class StrikeRecovery
         if (release <= ordered[^1].Time) return null;
         var targets = ordered.Select(n => TouchCentre(n.TouchArea)).ToArray();
         var centre = new ChartPoint(targets.Average(p => p.X), targets.Average(p => p.Y));
+        // 内圈下半弧横腕相对，拇指向下，小指向上。落点在各区靠内一侧，
+        // 中指可以伸到 C，其余指腹不用越过已按下的手指。
+        var side = hand == HandSide.Left ? -1 : 1;
+        (string Digit, ChartPoint Pad) Inward(string area) => area switch
+        {
+            "C" => ("finger2", new(side * .150, .058)),
+            "B2" when side > 0 => ("finger4", new(.303, -.106)),
+            "B7" when side < 0 => ("finger4", new(-.303, -.106)),
+            "B3" when side > 0 => ("finger1", new(.298, .158)),
+            "B6" when side < 0 => ("finger1", new(-.298, .158)),
+            "B4" when side > 0 => ("thumb", new(.206, .296)),
+            "B5" when side < 0 => ("thumb", new(-.206, .296)),
+            _ => default
+        };
+        var pads = ordered.Select(n => Inward(n.TouchArea)).ToArray();
+        var inward = pads.All(p => p.Digit != null);
+        if (inward) centre = new(side * .417, .045);
+        // 其他手型的中心区用拇指，其余落点按从掌内到掌外排列，出音顺序不决定指序。
+        var order = Enumerable.Range(0, ordered.Length).Where(i => ordered[i].TouchArea != "C")
+            .OrderBy(i => targets[i].Y).ThenBy(i => side * targets[i].X)
+            .ToArray();
         var contacts = new List<HandContact>();
         var frames = new List<HandFrame>();
         for (var i = 0; i < ordered.Length; i++)
         {
-            var p = targets[i];
+            var p = inward ? pads[i].Pad : targets[i];
+            // 指腹可以落在区内靠掌心的一侧，避免为追逐传感区中心过度伸指。
+            var reach = centre.DistanceTo(p);
+            if (!inward && reach > .2)
+            {
+                var closer = ChartPoint.Lerp(centre, p, .2 / reach);
+                if (ContactMapper.AreasAt(InputChannel.Touch, closer, tips[i].Radius) is [var area] &&
+                    area == ordered[i].TouchArea) p = closer;
+            }
             var offset = new ChartPoint(p.X - centre.X, p.Y - centre.Y);
             if (p.DistanceTo(centre) + tips[i].Radius > PalmHalfLength ||
                 contacts.Any(c => c.Offset.DistanceTo(offset) < c.Radius + tips[i].Radius)) return null;
-            contacts.Add(tips[i] with { Offset = offset });
+            var digit = inward ? pads[i].Digit :
+                ordered[i].TouchArea == "C" ? "thumb" : tips[Array.IndexOf(order, i)].Id;
+            contacts.Add(tips[i] with { Id = digit, Offset = offset, RigidGroup = inward ? "spread-inward" : "spread" });
             if (i + 1 == ordered.Length || ordered[i + 1].Time != ordered[i].Time)
                 frames.Add(new(ordered[i].Time, centre, contacts.ToArray()));
         }

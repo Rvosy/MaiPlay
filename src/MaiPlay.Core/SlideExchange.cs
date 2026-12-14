@@ -65,7 +65,7 @@ internal static class SlideExchange
         if (!motion.SatisfiesMotionConstraints ||
             !relay && motion.ProjectedCrossingSeconds >= diagnostics.Movement.ProjectedCrossingSeconds) return null;
 
-        var replay = new HandReplay(tracks);
+        var replay = new HandReplay(tracks, plan.Replay);
         var (results, achievement, dxScore) = PlanVerification.Replay(plan.Chart, replay, token);
         var grades = plan.Results.ToDictionary(e => e.Note.Id, e => e.Grade);
         if (achievement < plan.Achievement || dxScore < plan.DXScore || results.Length != grades.Count ||

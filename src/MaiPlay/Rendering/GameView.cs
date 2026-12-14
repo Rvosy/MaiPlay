@@ -280,8 +280,8 @@ public sealed class GameView : Control
         context.DrawEllipse(null, new Pen(Brush.Parse("#233650"), .015), default, 1.225, 1.225);
         for (var i = 1; i <= 8; i++)
         {
-            var p = RingPosition(i, 5.34);
-            Text(context, i.ToString(), p, .2, MutedBrush);
+            if (Layout == ViewLayout.Flat || RenderFailure != null)
+                Text(context, i.ToString(), RingPosition(i, 5.34), .2, MutedBrush);
             var a = RingPosition(i, 4.67); var b = RingPosition(i, 4.91);
             context.DrawLine(new Pen(Brush.Parse("#7088AA"), .035), a, b);
         }
@@ -306,6 +306,7 @@ public sealed class GameView : Control
                 : World(new ChartPoint(points.Average(p => p.X), points.Average(p => p.Y)));
             Text(context, group.Key.ToString(), center, .17, MutedBrush);
         }
+        if (Layout != ViewLayout.Flat && RenderFailure == null) return;
         for (var i = 0; i < ContactMapper.ButtonPolygons.Count; i++)
         {
             var active = Session?.Inputs.IsButtonOn(i + 1) == true;
