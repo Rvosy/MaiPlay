@@ -5,6 +5,104 @@ namespace MaiPlay.Tests;
 public sealed class HumanSweepPlanningTests
 {
     [Theory]
+    [InlineData("1/8h[#0],7,6,5,4,3,8/2,3,4,5,6,7,1/8,7,6,5,4,3,8/2,3,4,5,6,7,1h[#0]/8", HandSide.Left)]
+    [InlineData("8/1h[#0],2,3,4,5,6,1/7,6,5,4,3,2,8/1,2,3,4,5,6,1/7,6,5,4,3,2,8h[#0]/1", HandSide.Right)]
+    public void PendulumSweepsStartFromTheNearerKeyAndKeepTheOtherHandAbove(string notes, HandSide swinging)
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart($"(177.6){{24}}{notes},E", first: 1.003));
+        Verify(plan);
+        var strokes = plan.Strokes.OrderBy(s => s.NoteId).ToArray();
+        Assert.Equal(30, strokes.Length);
+        // 每个双押的第一键由上手单点，其余各拍由同一只手沿下半圈往返。
+        for (var i = 0; i < strokes.Length; i++)
+        {
+            Assert.Equal(i % 7 != 0, strokes[i].Hand == swinging);
+            if (i % 7 == 0) Assert.Null(strokes[i].SweepFromNoteId);
+        }
+    }
+
+    [Theory]
+    [InlineData("3,4,5,6", 3, 2)]
+    [InlineData("6,5,4,3", 6, 7)]
+    [InlineData("1,2,3,4", 1, 8)]
+    [InlineData("8,7,6,5", 8, 1)]
+    public void ModerateStairsReleaseEachButtonWithoutPressingTheEmptyNeighbour(string keys, int first, int empty)
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart($"(177.6){{8}}{keys},E", first: 1.003));
+        Assert.True(plan.IsSolved);
+        Assert.All(plan.Strokes, s =>
+        {
+            Assert.Equal(HandTechnique.Strike, s.Technique);
+            Assert.Null(s.SweepFromNoteId);
+            Assert.Equal(SlidePath.ButtonPosition(plan.Chart.Notes[s.NoteId].StartPosition, CabinetGeometry.ButtonRadius),
+                plan.Replay.PoseAt(s.Hand, s.Start)!.Position);
+            Assert.Empty(plan.Replay.PoseAt(s.Hand, s.End)!.Contacts);
+        });
+        var start = plan.Strokes[0];
+        Assert.Equal(InputChannel.Button, start.Channel);
+        var replay = new HandReplay(plan.Tracks);
+        Assert.DoesNotContain(replay.Events, e => e.Channel == InputChannel.Button && e.Area == empty.ToString());
+        Assert.Equal(SlidePath.ButtonPosition(first, CabinetGeometry.ButtonRadius),
+            replay.PoseAt(start.Hand, start.Start)!.Position);
+    }
+
+    [Fact]
+    public void SweepPressesTheCentreOfEachCapAndGlidesAcrossTheGap()
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(180){#0.08}5,6,7,8,E", first: 1.003));
+        Verify(plan);
+        var hand = Assert.Single(plan.Strokes.Select(s => s.Hand).Distinct());
+        var events = plan.Replay.Events.Where(e => e.Channel == InputChannel.Button).ToArray();
+        foreach (var s in plan.Strokes)
+        {
+            var key = plan.Chart.Notes[s.NoteId].StartPosition;
+            var centre = SlidePath.ButtonPosition(key, CabinetGeometry.ButtonRadius);
+            Assert.True(plan.Replay.PoseAt(hand, s.Start)!.Position.DistanceTo(centre) < 1e-8);
+            Assert.Equal(s.Start, events.First(e => e.Area == key.ToString() && e.IsDown).Time, 8);
+            if (s.SweepFromNoteId is not { } previous) continue;
+            var gap = (plan.Strokes.Single(t => t.NoteId == previous).Start + s.Start) / 2;
+            Assert.NotEmpty(plan.Replay.PoseAt(hand, gap)!.Contacts);
+            Assert.All(events.Where(e => e.Time <= gap).GroupBy(e => e.Source), group => Assert.False(group.Last().IsDown));
+        }
+    }
+
+    [Theory]
+    [InlineData("1b$<6[0.32##0.12]/5", "5,4,3,2,5,4,3,2,1/5", HandSide.Right)]
+    [InlineData("8b$>3[0.32##0.12]/4", "4,5,6,7,4,5,6,7,8/4", HandSide.Left)]
+    public void ArcAndRepeatedSweepExchangeHandsAfterTheStarHead(string head, string run, HandSide first)
+    {
+        var chart = SimaiParser.ParseChart($"(120){{#0.32}}{head},{{#0.04}}{run},E", first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        Verify(plan);
+        var star = chart.Notes.Single(n => n.Kind == NoteKind.Slide);
+        var slide = Assert.Single(plan.Strokes, s => s.NoteId == star.Id);
+        Assert.Equal(first, plan.Strokes.Single(s => s.NoteId == 0).Hand);
+        Assert.NotEqual(first, slide.Hand);
+        Assert.Equal(star.SlideStartTime, slide.Start, 8);
+        Assert.Equal(star.EndTime, slide.End, 8);
+        foreach (var lane in new[] { plan.Strokes.Where(s => s.NoteId is >= 3 and <= 6).ToArray(),
+                     plan.Strokes.Where(s => s.NoteId is >= 7 and <= 11).ToArray() })
+        {
+            Assert.Equal(lane[0].NoteId == 3 ? first : slide.Hand, Assert.Single(lane.Select(s => s.Hand).Distinct()));
+            foreach (var (a, b) in lane.Zip(lane.Skip(1))) Assert.Equal(a.NoteId, b.SweepFromNoteId);
+        }
+    }
+
+    [Fact]
+    public void SingleButtonCanLeadStraightIntoAFastDoubleSweep()
+    {
+        var chart = SimaiParser.ParseChart("(132){16}1,{64}1b,2/8,7/3,4/6,A5f/D5/D6,E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Verify(plan);
+        var first = plan.Strokes.Single(s => s.NoteId == 1);
+        var next = Assert.Single(plan.Strokes, s => s.NoteId is 2 or 3 && s.Hand == first.Hand);
+        Assert.Equal(first.Hand, next.Hand);
+        Assert.Equal(first.NoteId, next.SweepFromNoteId);
+        Assert.Equal(SlidePath.ButtonPosition(1, CabinetGeometry.ButtonRadius),
+            plan.Replay.PoseAt(first.Hand, first.Start)!.Position);
+    }
+
+    [Theory]
     [InlineData("8b,7,6,4/5,3,2", "8765", "432")]
     [InlineData("8,7,6,5/4,3,2", "8765", "432")]
     [InlineData("1b,2,3,4/5,6,7", "1234", "567")]

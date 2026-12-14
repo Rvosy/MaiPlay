@@ -159,6 +159,8 @@
                   <CheckBox x:Name="ContactHighlightToggle" Content="触区高亮" IsChecked="True" IsCheckedChanged="HandDisplay_Changed" />
                   <CheckBox x:Name="HandMarkerToggle" Content="左右手位" IsChecked="True" IsCheckedChanged="HandDisplay_Changed" />
                   <CheckBox x:Name="HandTrailToggle" Content="运动拖尾" IsCheckedChanged="HandDisplay_Changed" />
+                  <CheckBox x:Name="CelebrationToggle" Content="尾杀庆祝" IsCheckedChanged="Celebration_Changed"
+                            ToolTip.Tip="算法游玩时，双扫接长按后用空闲的右手连拍三下" />
                   <Border Height="1" Background="{StaticResource Line}" />
                   <Grid ColumnDefinitions="*,152">
                     <TextBlock Text="第一人称镜头" />

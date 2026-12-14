@@ -7,6 +7,7 @@ internal static class StrikeAlternation
 {
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
+        plan = StrikeRhythm.Improve(plan, model, token);
         if (plan.Tracks.Count != 2) return plan;
         var notes = plan.Chart.Notes;
         var strokes = plan.Strokes;
@@ -56,7 +57,6 @@ internal static class StrikeAlternation
 
     private static HandPlan? SplitKey(HandPlan plan, PlannedStroke[] run, int key, HumanMotionModel model)
     {
-        var radial = SlidePath.ButtonPosition(key);
         var ids = run.Select(s => s.NoteId).ToHashSet();
         var tracks = TechniqueVerification.Join(plan, ids, Place, model);
         if (tracks == null) return null;
@@ -71,22 +71,7 @@ internal static class StrikeAlternation
 
         HandFrame[] Place(HandSide hand)
         {
-            var side = hand == HandSide.Left ? -1 : 1;
-            var sign = Math.Sign(radial.Y) * side;
-            var tangent = new ChartPoint(sign * radial.Y, -sign * radial.X);
-            var fingers = ContactTrajectoryCompiler.Fingers(radial, InputChannel.Button, tangent);
-            // 侧键的切线近乎竖直。近手走外沿、远手走内沿，各向键中留半个指距。
-            var inset = fingers[0].Offset.DistanceTo(fingers[1].Offset) / 2;
-            var shift = CabinetGeometry.ButtonOuterRadius - CabinetGeometry.ButtonRadius - inset;
-            var radius = CabinetGeometry.ButtonRadius + side * Math.Sign(radial.X) * shift;
-            // 靠本手的一指定位，其余三指沿切线向键中展开。
-            var edge = fingers[^1].Offset;
-            var position = new ChartPoint(radius * radial.X + 2 * edge.X, radius * radial.Y + 2 * edge.Y);
-            for (var i = 0; i < fingers.Length; i++)
-            {
-                var c = fingers[i];
-                fingers[i] = c with { Offset = new(c.Offset.X - edge.X, c.Offset.Y - edge.Y) };
-            }
+            var (position, fingers) = SplitLanding(key, hand);
             var frames = new List<HandFrame>();
             foreach (var s in run.Where(s => s.Hand == hand))
             {
@@ -95,6 +80,28 @@ internal static class StrikeAlternation
             }
             return frames.ToArray();
         }
+    }
+
+    internal static (ChartPoint Position, HandContact[] Fingers) SplitLanding(int key, HandSide hand)
+    {
+        var radial = SlidePath.ButtonPosition(key);
+        var side = hand == HandSide.Left ? -1 : 1;
+        var sign = Math.Sign(radial.Y) * side;
+        var tangent = new ChartPoint(sign * radial.Y, -sign * radial.X);
+        var fingers = ContactTrajectoryCompiler.Fingers(radial, InputChannel.Button, tangent);
+        // 侧键的切线近乎竖直。近手走外沿、远手走内沿，各向键中留半个指距。
+        var inset = fingers[0].Offset.DistanceTo(fingers[1].Offset) / 2;
+        var shift = CabinetGeometry.ButtonOuterRadius - CabinetGeometry.ButtonRadius - inset;
+        var radius = CabinetGeometry.ButtonRadius + side * Math.Sign(radial.X) * shift;
+        // 靠本手的一指定位，其余三指沿切线向键中展开。
+        var edge = fingers[^1].Offset;
+        var position = new ChartPoint(radius * radial.X + 2 * edge.X, radius * radial.Y + 2 * edge.Y);
+        for (var i = 0; i < fingers.Length; i++)
+        {
+            var c = fingers[i];
+            fingers[i] = c with { Offset = new(c.Offset.X - edge.X, c.Offset.Y - edge.Y) };
+        }
+        return (position, fingers);
     }
 
     private static HandPlan? Share(HandPlan plan, PlannedStroke[] run, HumanMotionModel model, CancellationToken token)

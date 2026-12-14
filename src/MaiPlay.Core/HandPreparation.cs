@@ -91,6 +91,11 @@ internal static class HandPreparation
         return c.Detour && !improved;
     }
 
+    // 在两次已知接触之间插入动作时，仅重建这一段离屏的加减速和回位。
+    internal static HandFrame[] Flight(HandSide hand, HandFrame last, HandFrame release,
+        IReadOnlyList<HandFrame> destination, int next, HumanMotionModel model) =>
+        Prepare(new(hand, [last, release, .. destination.Skip(next).Take(2)]), 1, 2, model, false)?.Air ?? [];
+
     private static Change? Prepare(HandTrack track, int i, int next, HumanMotionModel model, bool tryDetour)
     {
         var frames = track.Frames;

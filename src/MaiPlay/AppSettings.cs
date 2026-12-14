@@ -24,6 +24,7 @@ public sealed class AppSettings
     public bool HighlightContacts { get; set; } = true;
     public bool ShowHandMarkers { get; set; } = true;
     public bool ShowHandTrails { get; set; } = true;
+    public bool CelebrateEnding { get; set; } = true;
     [JsonConverter(typeof(JsonStringEnumConverter<ViewLayout>))]
     public ViewLayout Layout { get; set; } = ViewLayout.Dual;
     public CameraSettings Camera { get; set; } = new();

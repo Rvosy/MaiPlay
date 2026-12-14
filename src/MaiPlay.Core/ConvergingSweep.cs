@@ -8,7 +8,7 @@ public static partial class HumanPlanner
     private static HandPlan ImproveConvergingSweep(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
         var failed = plan.Errors.Where(e => e.Note.Kind == NoteKind.Tap).Select(e => e.Note.Id).ToHashSet();
-        if (failed.Count == 0) return plan;
+        if (failed.Count == 0 && !plan.Chart.Notes.Any(n => n.IsEx)) return plan;
         var patterns = PatternAnalyzer.Analyze(GameplayDemandCompiler.Compile(plan.Chart, token));
         for (var i = 0; i < patterns.Count; i++)
         {
@@ -27,7 +27,11 @@ public static partial class HumanPlanner
                 returns = next.Demands.OrderBy(d => SlidePath.ButtonPosition(d.Note.StartPosition).X).ToArray();
 
             var ids = run.Concat(returns).Select(d => d.Id).ToHashSet();
-            if (!ids.Overlaps(failed) || plan.Diagnostics!.CoveredDemands.Any(c =>
+            var allEx = run.All(d => d.Note.IsEx);
+            // 从键心起扫缩短了第一步。其余整键跨度仍超过外键速度上限时，利用 EX 早窗匀速走内屏。
+            var fastEx = allEx && (sweep.End - sweep.Start) * model.MaxSpeedMillimetersPerSecond <
+                (run.Count / 2 - 1) * Math.PI / 4 * CabinetGeometry.ButtonRadius * model.Geometry.JudgementRadiusMillimeters;
+            if (!fastEx && !ids.Overlaps(failed) || plan.Diagnostics!.CoveredDemands.Any(c =>
                     !ids.Contains(c.DemandId) && c.ActionDemandIds.Any(ids.Contains)) ||
                 plan.Strokes.Any(s => s.SweepFromNoteId is { } prev && ids.Contains(s.NoteId) != ids.Contains(prev))) continue;
 
@@ -35,14 +39,13 @@ public static partial class HumanPlanner
             var leftLane = SlidePath.ButtonPosition(run[0].Note.StartPosition).X <
                 SlidePath.ButtonPosition(run[1].Note.StartPosition).X ? 0 : 1;
             var strokes = new List<PlannedStroke>();
-            var allEx = run.All(d => d.Note.IsEx);
             HandFrame[] Lane(HandSide hand)
             {
                 var side = hand == HandSide.Left ? 0 : 1;
                 var lane = side == 0 ? leftLane : 1 - leftLane;
                 var direction = lane == 0 ? sweep.Direction : sweep.SecondDirection;
                 var first = SlidePath.ButtonPosition(run[lane].Note.StartPosition, ScreenRadius);
-                ChartPoint Target(int j) => SweepContact(run[j].Note.StartPosition, direction, InputChannel.Touch, ScreenRadius);
+                ChartPoint Target(int j) => ScreenEntry(run[j].Note.StartPosition, direction, ScreenRadius);
                 var last = Target(run.Count - 2 + lane);
                 var angle = RotationAngle(first, last, direction);
                 var start = sweep.Start;

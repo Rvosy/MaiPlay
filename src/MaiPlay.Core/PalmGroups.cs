@@ -52,6 +52,32 @@ internal static class PalmGroups
                 break;
             }
         }
+        return SplitSides(plan, model, token);
+    }
+
+    // 合掌后再分手。以实际落掌位置判断左右，组的代表音有时是正中的 C。
+    private static HandPlan SplitSides(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        foreach (var chord in plan.Chart.Notes.GroupBy(n => n.Time))
+        {
+            if (chord.Count() < 2 || chord.Count(n => n.Kind == NoteKind.Tap) != 1 ||
+                chord.Any(n => n.Kind is not (NoteKind.Touch or NoteKind.Tap))) continue;
+            token.ThrowIfCancellationRequested();
+            var ids = chord.Select(n => n.Id).ToHashSet();
+            var pair = plan.Strokes.Where(s => ids.Contains(s.NoteId)).OrderBy(s => s.Hand).ToArray();
+            if (pair is not [{ Hand: HandSide.Left } left, { Hand: HandSide.Right } right] ||
+                left.Channel == right.Channel || pair.Any(s => s.Technique != HandTechnique.Strike) ||
+                !TechniqueVerification.SelfContained(plan, ids)) continue;
+            if (plan.Replay.PoseAt(left.Hand, left.Start) is not { Position.X: > 0 } ||
+                plan.Replay.PoseAt(right.Hand, right.Start) is not { Position.X: < 0 }) continue;
+
+            HandFrame[] Frames(PlannedStroke stroke) => plan.Replay.TrackFor(stroke.Hand)!.Frames
+                .Where(f => f.Time >= stroke.Start && f.Time <= stroke.End).ToArray();
+            var tracks = TechniqueVerification.Join(plan, ids, h => Frames(h == HandSide.Left ? right : left), model);
+            if (tracks != null)
+                plan = TechniqueVerification.Replace(plan, tracks, [left with { Hand = HandSide.Right },
+                    right with { Hand = HandSide.Left }], model, token, affected: ids) ?? plan;
+        }
         return plan;
     }
 

@@ -53,6 +53,11 @@ internal static class PairedSlides
             var bothPerfect = !plan.Errors.Any(e => e.Note.Id == a.Id || e.Note.Id == b.Id);
             if (strokes.Length > 2 || strokes.Any(s => s.Method == "shared-path") || a.SlidePath.IsWifi && bothPerfect)
                 continue;
+            if (OpenArcs(plan, a, b, model, token) is { } opened)
+            {
+                plan = opened;
+                continue;
+            }
             if (!bothPerfect && CoverTouches(plan, a, b, model, token) is { } covered)
             {
                 plan = covered;
@@ -96,6 +101,35 @@ internal static class PairedSlides
     }
 
     // 同拍的 Touch 可由两条滑轨共同覆盖。只在原配对未解时试排，验证失败保留全部独立动作。
+    // 相邻起点向两侧分开的双弧。双掌落在 A 区带掉同拍 Touch，避免先横拍再交叉追星。
+    private static HandPlan? OpenArcs(HandPlan plan, ChartNote a, ChartNote b, HumanMotionModel model, CancellationToken token)
+    {
+        if (a.SlidePath!.Segments is not [{ Shape: "<" or ">" } first] ||
+            b.SlidePath!.Segments is not [{ Shape: "<" or ">" } second] || first.Shape == second.Shape ||
+            Math.Abs(a.StartPosition - b.StartPosition) is not (1 or 7) ||
+            Math.Abs(a.Duration - b.Duration) > Epsilon) return null;
+        if (a.SlidePath.PointAt(0).X > b.SlidePath.PointAt(0).X) (a, b) = (b, a);
+        if (a.SlidePath.PointAt(.5).X >= b.SlidePath.PointAt(.5).X ||
+            a.SlidePath.PointAt(1).X >= b.SlidePath.PointAt(1).X) return null;
+        var touches = plan.Chart.Notes.Where(n => n.Kind == NoteKind.Touch &&
+            Math.Abs(n.Time - a.SlideStartTime) < Epsilon).ToArray();
+        if (touches.Length == 0) return null;
+        var ids = touches.Select(n => n.Id).Append(a.Id).Append(b.Id).ToHashSet();
+        if (!TechniqueVerification.SelfContained(plan, ids)) return null;
+
+        var duration = Math.Max(a.Duration, model.PreferredStrikeIntervalSeconds);
+        var tracks = TechniqueVerification.Join(plan, ids, hand =>
+            ContactFrames(SlidePoints(hand == HandSide.Left ? a : b, duration)
+                .Select(p => SweepPalm(p.Time, ChartPoint.Lerp(default, p.Position, .81), hand)).ToArray(),
+                InputChannel.Touch, 0), model);
+        if (tracks == null) return null;
+        PlannedStroke Stroke(ChartNote note, HandSide hand) => new(note.Id, hand, note.SlideStartTime,
+            note.SlideStartTime + duration, InputChannel.Touch, HandTechnique.Slide) { Method = "paired-slide" };
+        var covered = touches.Select(t => new CoveredDemand(t.Id, [a.Id, b.Id])).ToArray();
+        return TechniqueVerification.Replace(plan, tracks, [Stroke(a, HandSide.Left), Stroke(b, HandSide.Right)],
+            model, token, replaced: ids, covered: covered);
+    }
+
     private static HandPlan? CoverTouches(HandPlan plan, ChartNote a, ChartNote b, HumanMotionModel model, CancellationToken token)
     {
         var touches = plan.Chart.Notes.Where(n => n.Kind == NoteKind.Touch && Math.Abs(n.Time - a.SlideStartTime) < Epsilon)

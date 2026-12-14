@@ -11,7 +11,12 @@ public sealed record HandContact(string Id, InputChannel Channel, ChartPoint Off
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public double DelaySeconds { get; init; }
 }
-public sealed record HandFrame(double Time, ChartPoint Position, IReadOnlyList<HandContact> Contacts);
+public sealed record HandFrame(double Time, ChartPoint Position, IReadOnlyList<HandContact> Contacts)
+{
+    // 指腹仍贴着外圈滑行，但没有压下键帽。旧轨迹未标记时保持原接触语义。
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ButtonGlide { get; init; }
+}
 public sealed record HandTrack(HandSide Hand, IReadOnlyList<HandFrame> Frames);
 public sealed record HandPose(ChartPoint Position, IReadOnlyList<HandContact> Contacts);
 
@@ -82,7 +87,7 @@ public sealed class HandReplay
         return new(position, contacts);
     }
 
-    private static int FrameIndexAt(IReadOnlyList<HandFrame> frames, double time)
+    internal static int FrameIndexAt(IReadOnlyList<HandFrame> frames, double time)
     {
         var low = 0; var high = frames.Count;
         while (low < high)
@@ -93,7 +98,7 @@ public sealed class HandReplay
         return low - 1;
     }
 
-    private static (ChartPoint Offset, double Radius) ContactGeometryAt(HandContact part, HandFrame before, HandFrame after, double t)
+    internal static (ChartPoint Offset, double Radius) ContactGeometryAt(HandContact part, HandFrame before, HandFrame after, double t)
     {
         foreach (var next in after.Contacts)
         {
@@ -237,6 +242,7 @@ public sealed class HandReplay
                 var position = after is null ? before.Position : ChartPoint.Lerp(before.Position, after.Position, t);
                 foreach (var part in before.Contacts)
                 {
+                    if (before.ButtonGlide && part.Channel == InputChannel.Button) continue;
                     var source = _sources[(hand, part.Id)];
                     var key = (source, part.Channel);
                     var (offset, radius) = after is null ? (part.Offset, part.Radius) : ContactGeometryAt(part, before, after, t);

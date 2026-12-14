@@ -28,6 +28,7 @@ internal sealed unsafe class StageRenderer : IDisposable
     private readonly delegate* unmanaged<int> _error;
     private WriteableBitmap? _image;
     private byte[] _pixels = [];
+    internal IGlContext? Share() => _context.Share();
 
     public StageRenderer()
     {
@@ -179,7 +180,7 @@ internal sealed unsafe class StageRenderer : IDisposable
 
     public Bitmap Render(Size size, ViewLayout layout, CameraSettings camera, PlayerPose pose,
         CharacterMesh mesh, float turn, float[] presses, Bitmap? chart, bool hasSong,
-        Bitmap? songUpdate = null, PixelRect? songArea = null)
+        Bitmap? songUpdate = null, PixelRect? songArea = null, int screenTexture = 0)
     {
         using var active = _context.Activate();
         var gl = Gl;
@@ -188,6 +189,11 @@ internal sealed unsafe class StageRenderer : IDisposable
         Resize(pixels);
         if (songUpdate != null) Texture(CabinetAsset.SubScreen, songUpdate, songArea);
         if (chart != null) Texture(CabinetAsset.Screen, chart);
+        if (screenTexture != 0)
+        {
+            gl.BindTexture(GL_TEXTURE_2D, screenTexture);
+            _mipmap(GL_TEXTURE_2D);
+        }
         gl.Uniform1f(_leftGrip, pose.Left.Targets.Grip.Weight);
         gl.Uniform1f(_rightGrip, pose.Right.Targets.Grip.Weight);
         gl.Uniform1f(_leftLift, _cabinet.FingerLift(pose.Left, presses));
@@ -265,11 +271,12 @@ internal sealed unsafe class StageRenderer : IDisposable
                     gl.Uniform1f(_press, press);
                     var map = batch.Texture switch
                     {
-                        CabinetAsset.Screen when chart == null => _cabinet.IdleScreen,
+                        CabinetAsset.Screen when chart == null && screenTexture == 0 => _cabinet.IdleScreen,
                         CabinetAsset.SubScreen when !hasSong => _cabinet.IdleSubScreen,
                         _ => batch.Texture
                     };
-                    if (map != CabinetAsset.Solid) gl.BindTexture(GL_TEXTURE_2D, _textures[map]);
+                    if (map != CabinetAsset.Solid) gl.BindTexture(GL_TEXTURE_2D,
+                        map == CabinetAsset.Screen && screenTexture != 0 ? screenTexture : _textures[map]);
                     gl.Uniform1f(_material, map switch
                     {
                         CabinetAsset.Solid => 0, CabinetAsset.Screen => 2, CabinetAsset.SubScreen => 3, _ => 1

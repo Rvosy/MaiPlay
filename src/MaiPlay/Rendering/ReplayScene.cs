@@ -18,6 +18,8 @@ internal sealed class ReplayScene : IDisposable
     private readonly float[] _press = new float[8];
     private StageRenderer? _renderer;
     private RenderTargetBitmap? _screen, _song, _score;
+    private PlayfieldTexture? _texture;
+    private bool _useBitmap;
     private string? _failure;
     internal double IdleTime { get; set; }
     internal string? Failure => _failure;
@@ -94,6 +96,7 @@ internal sealed class ReplayScene : IDisposable
                 ? buttons?.At(i, time) ?? (session.Inputs.IsButtonOn(i + 1) ? 1 : 0) : 0;
 
         Bitmap? songUpdate = null;
+        var screenTexture = 0;
         PixelRect? songArea = null;
         if (session != null)
         {
@@ -121,21 +124,49 @@ internal sealed class ReplayScene : IDisposable
             }
             if (!waiting)
             {
-                _screen ??= new(new PixelSize(768, 768));
-                using var screen = _screen.CreateDrawingContext();
-                screen.FillRectangle(ScreenBackground, new Rect(0, 0, 768, 768));
-                var scale = 384 / DisplayRadius;
-                using var chart = screen.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(384, 384));
-                drawChart(screen);
+                const int resolution = 768;
+                void Paint(DrawingContext screen)
+                {
+                    screen.FillRectangle(ScreenBackground, new Rect(0, 0, resolution, resolution));
+                    var scale = resolution / 2d / DisplayRadius;
+                    using var chart = screen.PushTransform(Matrix.CreateScale(scale, scale) *
+                        Matrix.CreateTranslation(resolution / 2d, resolution / 2d));
+                    drawChart(screen);
+                }
+                if (!_useBitmap)
+                {
+                    try
+                    {
+                        if (_texture == null && _renderer!.Share() is { } shared)
+                            _texture = new PlayfieldTexture(shared, resolution);
+                        screenTexture = _texture?.Draw(Paint) ?? 0;
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Trace.TraceWarning("圆屏共享纹理不可用，改用位图上传。{0}", ex);
+                        _texture?.Dispose();
+                        _texture = null;
+                    }
+                    _useBitmap = screenTexture == 0;
+                }
+                if (_useBitmap)
+                {
+                    _screen ??= new(new PixelSize(resolution, resolution));
+                    using var screen = _screen.CreateDrawingContext();
+                    Paint(screen);
+                }
             }
         }
         var image = _renderer!.Render(size, layout, camera, pose, _mesh, turn, _press,
-            session == null || waiting ? null : _screen, session != null, songUpdate, songArea);
+            session == null || waiting ? null : _screen, session != null, songUpdate, songArea, screenTexture);
         dc.DrawImage(image, new Rect(size));
     }
 
     public void Dispose()
     {
+        _texture?.Dispose();
+        _texture = null;
+        _useBitmap = false;
         _renderer?.Dispose();
         _renderer = null;
         _songState = null;

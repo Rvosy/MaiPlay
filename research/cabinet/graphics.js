@@ -47,6 +47,9 @@ export const grille=artwork(512,512,(c,w,h)=>{
 },false,true);
 
 export function glass(player,sub=false) {
+  if(player===2 && sub) return artwork(1,1,c=>{
+    c.fillStyle='#fdffff'; c.fillRect(0,0,1,1);
+  },true);
   return artwork(1024,sub?360:1024,(c,w,h)=>{
     const accent=player===1?'#29f6ff':'#ff62b6';
     const grad=c.createLinearGradient(0,0,w,h);

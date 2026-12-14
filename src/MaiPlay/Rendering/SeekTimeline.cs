@@ -18,10 +18,12 @@ public sealed class SeekTimeline : Control
     private (HandSide Hand, double Start, double End)[] _strokes = [];
     private StreamGeometry? _leftLane, _rightLane;
     private double _laneWidth;
-    public void SetStrokes(IReadOnlyList<PlannedStroke>? strokes, HandReplay? replay = null)
+    public void SetStrokes(IReadOnlyList<PlannedStroke>? strokes, HandReplay? replay = null,
+        IEnumerable<(HandSide Hand, double Start, double End)>? extra = null)
     {
         _strokes = strokes?.Select(s => (s.Hand, s.Start, s.End)).ToArray() ??
             (replay is null ? [] : ContactSpans(replay).ToArray());
+        if (extra != null) _strokes = [.. _strokes, .. extra];
         _laneWidth = 0;
         InvalidateVisual();
     }

@@ -32,7 +32,11 @@ internal static class WifiExit
             }
             var touches = notes.Where(n => n.Kind == NoteKind.Touch && Math.Abs(n.Time - at) < Epsilon).ToArray();
             if (!failed && touches.Length == 0 && !notes.Any(n => n.Kind == NoteKind.Tap &&
-                n.StartPosition == wifi.StartPosition && Math.Abs(n.Time - at) < Epsilon)) continue;
+                n.StartPosition == wifi.StartPosition && Math.Abs(n.Time - at) < Epsilon))
+            {
+                plan = PullToRim(plan, wifi, model, token) ?? plan;
+                continue;
+            }
             // 抢判风险跟实际收手时刻有关。若漏划的是 Wi-Fi 本身，下一拍更远也应尝试拉完。
             var release = plan.Strokes.Where(s => s.NoteId == wifi.Id).Select(s => s.End).DefaultIfEmpty(wifi.EndTime).Max();
             var next = notes.Where(n => n.Kind is NoteKind.Tap or NoteKind.Hold && n.Time > at + Epsilon).MinBy(n => n.Time);
@@ -54,6 +58,37 @@ internal static class WifiExit
             plan = TryExit(plan, wifi, chord, strikes, touches, model, token);
         }
         return plan;
+    }
+
+    // 向下的扇形保留原来的起落手时刻，双掌并排。先推到圆心，再加速带到三个末区。
+    private static HandPlan? PullToRim(HandPlan plan, ChartNote wifi, HumanMotionModel model, CancellationToken token)
+    {
+        if (wifi.EndPosition is not (4 or 5)) return null;
+        var strokes = plan.Strokes.Where(s => s.NoteId == wifi.Id).ToArray();
+        if (strokes.Length != 2 || strokes[0].Hand == strokes[1].Hand ||
+            Math.Abs(strokes[0].Start - strokes[1].Start) > Epsilon ||
+            Math.Abs(strokes[0].End - strokes[1].End) > Epsilon) return null;
+        var ids = new HashSet<int> { wifi.Id };
+        if (!TechniqueVerification.SelfContained(plan, ids)) return null;
+        var down = SlidePath.ButtonPosition(wifi.EndPosition);
+        var start = strokes[0].Start;
+        var duration = strokes[0].End - PlaybackSession.LogicStep - start;
+        // 已有全判的短推掌。只有加速段仍在舒适滑速内，才把双掌多送到外圈。
+        const double driveStart = .73, driveEnd = .91, from = -.04, to = .51;
+        if ((to - from) * model.Geometry.JudgementRadiusMillimeters >
+            (driveEnd - driveStart) * duration * model.PreferredSpeedMillimetersPerSecond) return null;
+        var tracks = TechniqueVerification.Join(plan, ids, hand =>
+        {
+            // 朝尾区一侧的手略微领先，让掌根先压到中间 A 区，另一手再带齐外侧。
+            var side = hand == HandSide.Left ? -1 : 1;
+            ContactPoint At(double fraction, double reach) => SweepPalm(start + duration * fraction,
+                new(down.X * reach + side * .33, down.Y * reach + side * Math.Sign(down.X) * .04), hand);
+            var last = At(1, .73);
+            return ContactFrames([At(0, -.74), At(driveStart, from), At(driveEnd, to), last,
+                last with { Time = strokes[0].End }], InputChannel.Touch, 0);
+        }, model);
+        return tracks == null ? null : TechniqueVerification.Replace(plan, tracks,
+            strokes.Select(s => s with { Method = "wifi-through", FullPath = null }).ToArray(), model, token);
     }
 
     private static HandPlan TryExit(HandPlan plan, ChartNote wifi, ChartNote[] chord, PlannedStroke[] strikes,

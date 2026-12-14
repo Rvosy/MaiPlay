@@ -55,6 +55,9 @@ public sealed class GameView : Control
     internal event Action? CameraChanged;
     private PlayerMotion? _motion;
     private readonly ReplayScene _scene = new();
+    private readonly List<ChartNote> _visible = [];
+    private (SensorArea Area, StreamGeometry Shape)[]? _regions;
+    private (SensorArea Area, Point Center, FormattedText Off, FormattedText On)[]? _labels;
     private readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromSeconds(1d / 24) };
     private readonly System.Diagnostics.Stopwatch _idleClock = new();
     private bool AnimateIdle => Layout != ViewLayout.Flat && (WaitingForPlan || Session == null) && RenderFailure == null;
@@ -90,8 +93,10 @@ public sealed class GameView : Control
     private static readonly IBrush RightPressedBrush = Brush.Parse("#FF9CA7");
     private static readonly Pen HandIdlePen = new(Brush.Parse("#17263E"), .055);
     private static readonly Pen HandPressedPen = new(Brushes.White, .065);
-    private static readonly IBrush LeftContactBrush = Brush.Parse("#38318CE7");
-    private static readonly IBrush RightContactBrush = Brush.Parse("#38E74C5B");
+    private static readonly IBrush LeftContactBrush = Brush.Parse("#66138DFF");
+    private static readonly IBrush RightContactBrush = Brush.Parse("#66FF304B");
+    private static readonly Pen LeftContactEdge = new(Brush.Parse("#C266CCFF"), .042);
+    private static readonly Pen RightContactEdge = new(Brush.Parse("#C2FF8694"), .042);
     private static readonly IBrush UnknownContactBrush = Brush.Parse("#3851E6AC");
     private HandReplay? ActiveHandReplay => Session?.Mode == PlayMode.Algorithm ? HandReplay : null;
 
@@ -253,15 +258,18 @@ public sealed class GameView : Control
         // Tracks and guide rings sit behind note bodies; judgements sit above them.
         Text(context, "达成率", new Point(0, -.32), .20, MutedBrush);
         Text(context, Session?.Achievement.DisplayText ?? "—", new Point(0, .13), .48, Brushes.White);
+        _visible.Clear();
         foreach (var note in Chart.Notes)
-            if (Visible(note) && note.Kind == NoteKind.Slide) DrawSlide(context, note);
+            if (Visible(note)) _visible.Add(note);
+        foreach (var note in _visible)
+            if (note.Kind == NoteKind.Slide) DrawSlide(context, note);
         DrawEachLines(context);
         if (ShowHandMarkers) DrawHandMarkers(context);
-        foreach (var note in Chart.Notes)
-            if (Visible(note) && note.Kind is NoteKind.Tap or NoteKind.Hold) DrawGuide(context, note);
-        foreach (var note in Chart.Notes.Reverse())
+        foreach (var note in _visible)
+            if (note.Kind is NoteKind.Tap or NoteKind.Hold) DrawGuide(context, note);
+        for (int i = _visible.Count - 1; i >= 0; i--)
         {
-            if (!Visible(note)) continue;
+            var note = _visible[i];
             switch (note.Kind)
             {
                 case NoteKind.Tap: DrawTap(context, note); break;
@@ -292,31 +300,41 @@ public sealed class GameView : Control
     {
         var off = Brush.Parse("#164F6884");
         var edge = new Pen(Brush.Parse("#526C86"), .018);
-        foreach (var polygon in ContactMapper.SensorPolygons)
+        _regions ??= ContactMapper.SensorPolygons.Select(p => (p.Area, Polygon(p.Points.Select(World).ToArray()))).ToArray();
+        foreach (var (area, geometry) in _regions)
         {
-            var points = polygon.Points.Select(World).ToArray();
-            if (ShowSensors) context.DrawGeometry(off, edge, Polygon(points));
-            if (HighlightContacts && Session?.Inputs.IsSensorOn(polygon.Area) == true)
-                DrawContactRegion(context, points, Session.Inputs.SensorSources(polygon.Area));
+            if (ShowSensors) context.DrawGeometry(off, edge, geometry);
+            if (HighlightContacts && Session?.Inputs.IsSensorOn(area) == true)
+                DrawContactRegion(context, geometry, Session.Inputs.SensorSources(area), area);
         }
-        if (ShowSensors) foreach (var group in ContactMapper.SensorPolygons.GroupBy(p => p.Area))
+        if (ShowSensors)
         {
-            var points = group.SelectMany(p => p.Points).ToArray();
-            var center = group.Key == SensorArea.C ? new Point(0, -.8)
-                : World(new ChartPoint(points.Average(p => p.X), points.Average(p => p.Y)));
-            Text(context, group.Key.ToString(), center, .17, MutedBrush);
+            _labels ??= ContactMapper.SensorPolygons.GroupBy(p => p.Area).Select(group =>
+            {
+                var points = group.SelectMany(p => p.Points).ToArray();
+                var center = group.Key == SensorArea.C ? new Point(0, -.8)
+                    : World(new ChartPoint(points.Average(p => p.X), points.Average(p => p.Y)));
+                var name = group.Key.ToString();
+                return (group.Key, center, Label(name, .17, MutedBrush), Label(name, .17, Brushes.White));
+            }).ToArray();
+            foreach (var label in _labels)
+            {
+                var active = HighlightContacts && Session?.Inputs.IsSensorOn(label.Area) == true;
+                Text(context, active ? label.On : label.Off, label.Center);
+            }
         }
         if (Layout != ViewLayout.Flat && RenderFailure == null) return;
         for (var i = 0; i < ContactMapper.ButtonPolygons.Count; i++)
         {
-            var active = Session?.Inputs.IsButtonOn(i + 1) == true;
-            var points = ContactMapper.ButtonPolygons[i].Select(World).ToArray();
-            if (ShowSensors) context.DrawGeometry(off, edge, Polygon(points));
-            if (HighlightContacts && active) DrawContactRegion(context, points, Session!.Inputs.ButtonSources(i + 1));
+            var active = HighlightContacts && Session?.Inputs.IsButtonOn(i + 1) == true;
+            if (!ShowSensors && !active) continue;
+            var geometry = Polygon(ContactMapper.ButtonPolygons[i].Select(World).ToArray());
+            if (ShowSensors) context.DrawGeometry(off, edge, geometry);
+            if (active) DrawContactRegion(context, geometry, Session!.Inputs.ButtonSources(i + 1));
         }
     }
 
-    private void DrawContactRegion(DrawingContext context, Point[] points, IReadOnlySet<string> sources)
+    private void DrawContactRegion(DrawingContext context, Geometry geometry, IReadOnlySet<string> sources, SensorArea? area = null)
     {
         var left = false; var right = false;
         if (ActiveHandReplay is { } replay)
@@ -325,15 +343,19 @@ public sealed class GameView : Control
                 left |= replay.HandForSource(source) == HandSide.Left;
                 right |= replay.HandForSource(source) == HandSide.Right;
             }
-        var geometry = Polygon(points);
         if (left && right)
         {
-            var bounds = geometry.Bounds;
-            using var clip = context.PushGeometryClip(geometry);
-            context.FillRectangle(LeftContactBrush, new Rect(bounds.X, bounds.Y, bounds.Width / 2, bounds.Height));
-            context.FillRectangle(RightContactBrush, new Rect(bounds.X + bounds.Width / 2, bounds.Y, bounds.Width / 2, bounds.Height));
+            // C 由两个半区组成，整块只沿屏幕中线分色一次。描边与填色一起裁切。
+            var bounds = geometry.GetRenderBounds(LeftContactEdge);
+            var split = area == SensorArea.C ? 0 : geometry.Bounds.Center.X;
+            using (context.PushClip(new Rect(bounds.X, bounds.Y, split - bounds.X, bounds.Height)))
+                context.DrawGeometry(LeftContactBrush, LeftContactEdge, geometry);
+            using (context.PushClip(new Rect(split, bounds.Y, bounds.Right - split, bounds.Height)))
+                context.DrawGeometry(RightContactBrush, RightContactEdge, geometry);
         }
-        else context.DrawGeometry(left ? LeftContactBrush : right ? RightContactBrush : UnknownContactBrush, null, geometry);
+        else if (left) context.DrawGeometry(LeftContactBrush, LeftContactEdge, geometry);
+        else if (right) context.DrawGeometry(RightContactBrush, RightContactEdge, geometry);
+        else context.DrawGeometry(UnknownContactBrush, null, geometry);
     }
 
     private void DrawHandMarkers(DrawingContext context)
@@ -435,7 +457,7 @@ public sealed class GameView : Control
     private void DrawEachLines(DrawingContext context)
     {
         if (Skin is null || Chart is null) return;
-        foreach (var group in Chart.Notes.Where(n => n.IsEach && n.Kind is NoteKind.Tap or NoteKind.Hold && Visible(n)).GroupBy(n => n.Time))
+        foreach (var group in _visible.Where(n => n.IsEach && n.Kind is NoteKind.Tap or NoteKind.Hold).GroupBy(n => n.Time))
         {
             var pose = NoteMotion.Tap(Time, group.Key, TapSpeed);
             if (!pose.GuideVisible) continue;
@@ -511,7 +533,7 @@ public sealed class GameView : Control
     private void DrawTouchBorders(DrawingContext context)
     {
         if (Chart is null || Skin is null) return;
-        foreach (var group in Chart.Notes.Where(n => n.Kind is NoteKind.Touch or NoteKind.TouchHold && Visible(n))
+        foreach (var group in _visible.Where(n => n.Kind is NoteKind.Touch or NoteKind.TouchHold)
                      .GroupBy(n => n.TouchArea))
         {
             var queued = group.OrderBy(n => n.Time).Take(3).ToArray();
@@ -673,12 +695,13 @@ public sealed class GameView : Control
     }
     private static IBrush Color(ChartNote note) => note.IsBreak ? Brushes.Orange : note.IsEach ? Brushes.Gold
         : note.Kind is NoteKind.Slide or NoteKind.Touch or NoteKind.TouchHold || note.IsStar ? Brushes.Turquoise : Brushes.HotPink;
-    private static void Text(DrawingContext context, string value, Point center, double size, IBrush brush)
-    {
-        var text = new FormattedText(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+    private static FormattedText Label(string value, double size, IBrush brush) =>
+        new(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             new Typeface("Segoe UI, Microsoft YaHei UI, PingFang SC, Heiti SC"), size, brush);
+    private static void Text(DrawingContext context, string value, Point center, double size, IBrush brush) =>
+        Text(context, Label(value, size, brush), center);
+    private static void Text(DrawingContext context, FormattedText text, Point center) =>
         context.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2));
-    }
     private static StreamGeometry Polygon(params Point[] points)
     {
         var geometry = new StreamGeometry();

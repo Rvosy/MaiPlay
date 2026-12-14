@@ -155,28 +155,18 @@ internal static class ContactTrajectoryCompiler
             new PointFrame(note.SlideStartTime + duration * i / count, note.SlidePath!.PointAt((double)i / count))).ToArray();
     }
 
-    internal static PointFrame[] HoldSweepPoints(double start, double end, ChartPoint entry, int button, int direction)
-    {
-        var target = SlidePath.ButtonPosition(button, CabinetGeometry.ButtonRadius);
-        if (entry.DistanceTo(target) < 1e-8) return [new(start, entry), new(end, target)];
-        var angle = Math.Atan2(entry.Y, entry.X);
-        var sweep = ((Math.Atan2(target.Y, target.X) - angle) * direction + 2 * Math.PI) % (2 * Math.PI);
-        var arrival = Math.Min(end, start + Pulse);
-        var count = Math.Max(2, (int)Math.Ceiling((arrival - start) * PlaybackSession.LogicHz));
-        // 扫入长条后继续落到键心，避免一直压住入口旁的外键，遮住另一只手的后续击打。
-        var points = Enumerable.Range(0, count + 1).Select(i =>
-        {
-            var current = angle + direction * sweep * i / count;
-            return new PointFrame(start + (arrival - start) * i / count, new(CabinetGeometry.ButtonRadius * Math.Cos(current), CabinetGeometry.ButtonRadius * Math.Sin(current)));
-        }).ToList();
-        if (end > arrival) points.Add(new(end, target));
-        return points.ToArray();
-    }
-
     internal static ChartPoint TouchCentre(string area)
     {
         var points = ContactMapper.SensorPolygons.Where(p => p.Area.ToString() == area).SelectMany(p => p.Points).ToArray();
         return new(points.Average(p => p.X), points.Average(p => p.Y));
+    }
+
+    // 双掌沿屏幕下拉时，随手位从各自肘侧向内斜伸。触点和模型共用长轴。
+    internal static PointFrame SweepPalm(double time, ChartPoint position, HandSide hand)
+    {
+        var side = hand == HandSide.Left ? -1 : 1;
+        var angle = Math.Atan2(.72 * (position.X - side * 1.2), 1 - .4 * position.Y);
+        return new(time, position, new(Math.Sin(angle), -Math.Cos(angle)));
     }
 
     internal static HandFrame[] ContactFrames(PointFrame[] points, InputChannel channel, double shift,

@@ -107,6 +107,61 @@ public sealed class FineHandTests
         Assert.All(plan.Replay.Events, e => Assert.Equal(InputChannel.Button, e.Channel));
     }
 
+    [Theory]
+    [InlineData("8b,7,6,5", "7b,6,5,4", "6b,5,4,3", 8, HandSide.Left)]
+    [InlineData("1b,2,3,4", "2b,3,4,5", "3b,4,5,6", 1, HandSide.Right)]
+    [InlineData("6b,5,4,3", "7b,6,5,4", "8b,7,6,5", 1, HandSide.Left)]
+    [InlineData("4b,5,6,7", "3b,4,5,6", "2b,3,4,5", 8, HandSide.Right)]
+    public void ThreeFastSideSweepsLeadIntoTwoInwardSweeps(string first, string next, string last, int key, HandSide hand)
+    {
+        var plan = Plan($"(177.6){{48}}{first},,,,,,{next},,,,,,{last},,,{{24}}{key},{key},{key},{key}");
+        HumanHoldSweepTests.Verify(plan);
+        var sweeps = plan.Strokes.Where(s => s.NoteId < 12).ToArray();
+        Assert.Equal(12, sweeps.Length);
+        foreach (var stroke in sweeps)
+        {
+            Assert.Equal(hand, stroke.Hand);
+            Assert.Equal(InputChannel.Touch, stroke.Channel);
+            Assert.Equal(stroke.NoteId % 4 == 0 ? null : stroke.NoteId - 1, stroke.SweepFromNoteId);
+        }
+        var jack = plan.Strokes.Where(s => s.NoteId >= 12).ToArray();
+        Assert.Equal(4, jack.Length);
+        Assert.NotEqual(hand, jack[0].Hand);
+        VerifyScoops(plan, jack);
+    }
+
+    [Fact]
+    public void SustainedOverloadAllowsRepeatedInwardSweeps()
+    {
+        var plan = Plan("{#0.0563}" + string.Join(',', Enumerable.Repeat(2, 26)));
+        Assert.Equal(26, plan.Strokes.Count);
+        VerifyScoops(plan, plan.Strokes);
+    }
+
+    private static void VerifyScoops(HandPlan plan, IReadOnlyList<PlannedStroke> jack)
+    {
+        var replay = new HandReplay(plan.Tracks);
+        for (var i = 0; i < jack.Count; i += 2)
+        {
+            var a = jack[i];
+            var b = jack[i + 1];
+            var key = plan.Chart.Notes[a.NoteId].StartPosition;
+            Assert.Equal(a.Hand, b.Hand);
+            if (i > 0) Assert.NotEqual(jack[i - 2].Hand, a.Hand);
+            Assert.Equal(a.NoteId, b.SweepFromNoteId);
+            Assert.Equal(a.End, b.Start);
+            var outer = replay.PoseAt(a.Hand, a.Start)!;
+            var inner = replay.PoseAt(b.Hand, b.Start)!;
+            Assert.Equal(SlidePath.ButtonPosition(key, CabinetGeometry.ButtonRadius), outer.Position);
+            Assert.True(inner.Position.DistanceTo(default) < 1);
+            Assert.All(outer.Contacts, c => Assert.Equal(InputChannel.Button, c.Channel));
+            Assert.All(inner.Contacts, c => Assert.Equal(InputChannel.Touch, c.Channel));
+            Assert.Contains(replay.Events, e => e.IsDown && e.Area == $"A{key}" &&
+                Math.Abs(e.Time - b.Start - 2d / 60) < 1e-8 && replay.HandForSource(e.Source) == a.Hand);
+            Assert.Empty(replay.PoseAt(a.Hand, b.End)!.Contacts);
+        }
+    }
+
     [Fact]
     public void DoubleStairsReverseTheGripAtTheBottom()
     {
@@ -187,16 +242,163 @@ public sealed class FineHandTests
         Assert.Equal(new[] { "index", "middle" }, pose.Contacts.Select(c => c.Id));
     }
 
-    [Fact]
-    public void FlatHandReachesBothASensorsAtOnce()
+    [Theory]
+    [InlineData("1b,2,3,4,,,1b,2,3,4,,,1b,2,3,4", HandSide.Right)]
+    [InlineData("8b,7,6,5,,,8b,7,6,5,,,8b,7,6,5", HandSide.Left)]
+    [InlineData("1,2,3,4,,,2,3,4,5,,,3,4,5,6", HandSide.Right)]
+    [InlineData("8,7,6,5,,,7,6,5,4,,,6,5,4,3", HandSide.Left)]
+    public void RepeatedSideSweepsLiftAndReturnOnTheSameHand(string keys, HandSide hand)
     {
-        var plan = Plan("{#0.041666666667}3,4,7,6,3,4,7,6,1,2,7,6,1,2,7,6,C");
+        var plan = Plan("{#0.037688442211}" + keys);
+        HumanHoldSweepTests.Verify(plan);
+        var motion = new PlayerMotion(plan.Replay);
+        var strokes = plan.Strokes.OrderBy(s => s.NoteId).ToArray();
+        Assert.Equal(12, strokes.Length);
+        for (var i = 0; i < strokes.Length; i++)
+        {
+            var stroke = strokes[i];
+            Assert.Equal(hand, stroke.Hand);
+            Assert.Equal(InputChannel.Touch, stroke.Channel);
+            Assert.Equal(i % 4 == 0 ? (int?)null : i - 1, stroke.SweepFromNoteId);
+            var pose = motion.At(stroke.Start);
+            var arm = hand == HandSide.Right ? pose.Right : pose.Left;
+            Assert.Equal(1f, arm.ScreenFingers);
+            Assert.Equal(Vector3.Zero, arm.PalmAxis);
+            if (i is 4 or 8)
+                Assert.Empty(plan.Replay.PoseAt(hand, (strokes[i - 1].End + stroke.Start) / 2)!.Contacts);
+        }
+    }
+
+    private static float Flexion(FingerChain chain)
+    {
+        var a = chain.First - chain.Base;
+        var b = chain.Second - chain.First;
+        return MathF.Atan2(Vector3.Cross(a, b).Length(), Vector3.Dot(a, b));
+    }
+
+    [Fact]
+    public void QuickReboundKeepsTheFingersBracedUntilRest()
+    {
+        var point = SlidePath.ButtonPosition(1, CabinetGeometry.ButtonRadius);
+        var fingers = ContactTrajectoryCompiler.Fingers(point, InputChannel.Button);
+        var motion = new PlayerMotion(new HandReplay([new(HandSide.Right,
+        [
+            new(1, point, fingers), new(1.025, point, []),
+            new(1.175, point, fingers), new(1.2, point, [])
+        ])]));
+        HandRig At(double t) => HandRig.Solve(motion.At(t).Right, 1);
+        var down = At(1.01);
+        var up = At(1.1);
+        Assert.True(PanelSpace.Local(up.Wrist).Z > PanelSpace.Local(down.Wrist).Z);
+        Assert.True(PanelSpace.Local(up.Forward).Z > PanelSpace.Local(down.Forward).Z);
+        Assert.InRange(Math.Abs(Flexion(up.Index) - Flexion(down.Index)), 0, .002f);
+        Assert.InRange(Math.Abs(Flexion(up.Little) - Flexion(down.Little)), 0, .002f);
+        Assert.True(Flexion(At(1.8).Little) > Flexion(up.Little) + .2f);
+    }
+
+    [Theory]
+    [InlineData("1-5[4:2]")]
+    [InlineData("8-4[4:2]")]
+    public void SlideTurnsTheWristWithoutChangingTheFingerShape(string pattern)
+    {
+        var plan = Plan(pattern);
+        var slide = Assert.Single(plan.Strokes, s => s.Technique == HandTechnique.Slide);
+        var motion = new PlayerMotion(plan.Replay);
+        var side = slide.Hand == HandSide.Left ? -1 : 1;
+        HandRig? first = null;
+        var turn = 0f;
+        for (var i = 0; i < 80; i++)
+        {
+            var time = slide.Start + (slide.End - slide.Start) * i / 80;
+            var pose = motion.At(time);
+            var hand = HandRig.Solve(side == 1 ? pose.Right : pose.Left, side);
+            first ??= hand;
+            turn = Math.Max(turn, Vector3.Distance(first.Value.Forward, hand.Forward));
+            Assert.InRange(Math.Abs(Flexion(hand.Index) - Flexion(first.Value.Index)), 0, .005f);
+            Assert.InRange(Math.Abs(Flexion(hand.Middle) - Flexion(first.Value.Middle)), 0, .005f);
+            Assert.Equal(PlayerMotion.ArmSegment, Vector3.Distance(hand.Wrist, hand.Elbow), 4);
+            Assert.Equal(PlayerMotion.ArmSegment, Vector3.Distance(hand.Elbow, hand.Shoulder), 4);
+            var held = plan.Replay.PoseAt(slide.Hand, time)!;
+            foreach (var contact in held.Contacts)
+            {
+                var p = new Vector3((float)(held.Position.X + contact.Offset.X) * ReplayScene.ScreenScale,
+                    -(float)(held.Position.Y + contact.Offset.Y) * ReplayScene.ScreenScale, (float)contact.Radius);
+                var tip = contact.Id == "index" ? hand.Index.Tip : hand.Middle.Tip;
+                Assert.InRange(Vector3.Distance(PanelSpace.Local(tip), p), 0, .001f);
+            }
+        }
+        Assert.True(turn > .1f);
+    }
+
+    [Theory]
+    [InlineData("B2", "B3", "B4", "B5", "B6", "B7", HandSide.Left)]
+    [InlineData("B7", "B6", "B5", "B4", "B3", "B2", HandSide.Right)]
+    public void CenterIsHandedOffBeforeTheStartingHandSpreads(string a, string b, string c, string d,
+        string e, string f, HandSide first)
+    {
+        var plan = Plan($"{{4}}Ch[4:6]/{a}h[4:6],{b}h[4:5],{c}h[4:4],{d}h[4:3],{e}h[4:2],{f}h[4:1]");
+        var center = plan.Replay.Events.Where(ev => ev.Area == "C").ToArray();
+        Assert.Equal(new[] { true, true, false, false }, center.Select(ev => ev.IsDown));
+        Assert.Equal(first, plan.Replay.HandForSource(center[0].Source));
+        Assert.NotEqual(first, plan.Replay.HandForSource(center[1].Source));
+        Assert.True(center[1].Time < center[2].Time);
+        Assert.Equal(center[0].Source, center[2].Source);
+        Assert.Equal(center[1].Source, center[3].Source);
+        Assert.Equal(2, plan.Strokes.Count(s => s.Method == "hold-relay"));
+        Assert.All(plan.Results, r => Assert.Equal(AchievementGrade.Perfect, r.Grade));
+
+        var motion = new PlayerMotion(plan.Replay);
+        var side = first == HandSide.Left ? -1 : 1;
+        HandRig StartingHand(double time)
+        {
+            var pose = motion.At(time);
+            return HandRig.Solve(first == HandSide.Left ? pose.Left : pose.Right, side);
+        }
+
+        var start = StartingHand(center[0].Time + .01);
+        var spread = StartingHand(center[2].Time - .04);
+        Assert.True(Vector3.Distance(start.Wrist, spread.Wrist) > .1f);
+        Assert.InRange(Vector3.Distance(start.Middle.Tip, spread.Middle.Tip), 0, .001f);
+    }
+
+    [Theory]
+    [InlineData("4,5,3,2,4,5,3,2,5,6,2,1,5,6,2,1,8", -1)]
+    [InlineData("5,4,6,7,5,4,6,7,4,3,7,8,4,3,7,8,1", 1)]
+    public void ClimbingPalmPointsUpTheNextLane(string notes, int side)
+    {
+        var plan = Plan("{#0.04223}" + notes);
+        var motion = new PlayerMotion(plan.Replay);
+        var palms = plan.Strokes.Where(s => s.Method == "palm-pair" && s.Hand == plan.Strokes[0].Hand).ToArray();
+        Assert.Equal(4, palms.Length);
+        foreach (var stroke in palms)
+        {
+            var pose = motion.At(stroke.Start + .008);
+            var rig = HandRig.Solve(side < 0 ? pose.Left : pose.Right, side);
+            var direction = PanelSpace.Local(rig.Forward);
+            Assert.True(direction.X * side > .4 && direction.Y > .4, direction.ToString());
+        }
+    }
+
+    [Theory]
+    [InlineData("3,4,7,6,3,4,7,6,1,2,7,6,1,2,7,6,C")]
+    [InlineData("4,5,3,2,4,5,3,2,5,6,2,1,5,6,2,1,8")]
+    public void FlatHandReachesBothASensorsAtOnce(string notes)
+    {
+        var plan = Plan("{#0.041666666667}" + notes);
         var motion = new PlayerMotion(plan.Replay);
         var palms = plan.Strokes.Where(s => s.Method == "palm-pair").ToArray();
         Assert.Equal(8, palms.Length);
         foreach (var stroke in palms)
         {
             var pose = motion.At(stroke.End - .012);
+            var side = stroke.Hand == HandSide.Left ? -1 : 1;
+            var rig = HandRig.Solve(side < 0 ? pose.Left : pose.Right, side);
+            var fan = Vector3.Dot(rig.Little.Tip - rig.Index.Tip - (rig.Little.Base - rig.Index.Base), rig.Across);
+            Assert.True(fan > .015f, $"finger spread: {fan}");
+            var alignment = Vector3.Dot(Vector3.Normalize(rig.Palm - rig.Wrist), Vector3.Normalize(rig.Wrist - rig.Elbow));
+            Assert.True(alignment >= MathF.Cos(MathF.PI / 4) - 1e-5f);
+            Assert.Equal(PlayerMotion.ArmSegment, Vector3.Distance(rig.Elbow, rig.Wrist), 4);
+            Assert.Equal(PlayerMotion.ArmSegment, Vector3.Distance(rig.Elbow, rig.Shoulder), 4);
             var mesh = new CharacterMesh();
             if (stroke.Hand == HandSide.Left) PlayerModel.DrawArm(mesh, pose.Left, -1);
             else PlayerModel.DrawArm(mesh, pose.Right, 1);

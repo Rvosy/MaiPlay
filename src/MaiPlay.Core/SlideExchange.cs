@@ -1,10 +1,82 @@
 using MaiPlay.Rendering;
+using static MaiPlay.Core.ContactTrajectoryCompiler;
 
 namespace MaiPlay.Core;
 
 /// <summary>两条长轨迎面相遇时，两手分别向外抬起，在原来一侧接住另一条轨的后半段。</summary>
 internal static class SlideExchange
 {
+    // 弧星的尾端正好指向重复扫的起键。星头打完可换手，让靠近第一串的手起扫，划星手接第二串。
+    internal static HandPlan RelaySweeps(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        var notes = plan.Chart.Notes;
+        var taps = notes.Where(n => n.Kind != NoteKind.Slide).OrderBy(n => n.Time).ToArray();
+        var index = 0;
+        foreach (var star in notes.OrderBy(n => n.SlideStartTime).Where(n => n.SlidePath?.Segments is [{ Shape: "<" or ">" or "^" }]))
+        {
+            while (index < taps.Length && taps[index].Time < star.SlideStartTime - 1e-8) index++;
+            var i = index;
+            if (i == taps.Length || Math.Abs(taps[i].Time - star.SlideStartTime) > 1e-8) continue;
+            int Step(int a, int b) => PatternAnalyzer.ButtonStep(a, b);
+            var direction = Step(star.EndPosition, taps[i].StartPosition);
+            var clockwise = !SlidePath.GetTemplate(star.SlidePath!.Segments[0]).Mirror;
+            if (direction != (clockwise ? 1 : -1)) continue;
+            var j = i + 1;
+            while (j < taps.Length && Step(taps[j - 1].StartPosition, taps[j].StartPosition) == direction &&
+                taps[j].Time > taps[j - 1].Time) j++;
+            var width = j - i;
+            if (width is < 3 or > 4 || j + width + 1 >= taps.Length) continue;
+            var a = taps[i..j];
+            var b = taps[j..(j + width)];
+            if (!a.Select(n => n.StartPosition).SequenceEqual(b.Select(n => n.StartPosition))) continue;
+            var chord = taps[(j + width)..(j + width + 2)];
+            if (chord[0].Time != chord[1].Time || !chord.Any(n => n.StartPosition == a[0].StartPosition)) continue;
+            var last = chord.FirstOrDefault(n => Step(b[^1].StartPosition, n.StartPosition) == direction);
+            if (last == null) continue;
+            var partner = chord.Single(n => n != last);
+            b = [.. b, last];
+            var run = a.Concat(b).ToArray();
+            if (partner.Kind != NoteKind.Tap || run.Any(n => n.Kind != NoteKind.Tap) ||
+                run.Zip(run.Skip(1)).Any(p => p.Second.Time <= p.First.Time ||
+                    p.Second.Time - p.First.Time > HumanMotionModel.FastSweepIntervalSeconds)) continue;
+            var side = a.Sum(n => SlidePath.ButtonPosition(n.StartPosition).X);
+            var first = side > 0 ? HandSide.Right : HandSide.Left;
+            var slider = first == HandSide.Left ? HandSide.Right : HandSide.Left;
+            if (Math.Abs(side) < 1e-8 || plan.Strokes.Where(s => s.NoteId == star.Id).ToArray() is not [var old] ||
+                old.Hand == slider || plan.Diagnostics!.SlideConnections.Any(c => c.PreviousId == star.Id || c.NextId == star.Id))
+                continue;
+            var ids = run.Select(n => n.Id).Append(star.Id).Append(partner.Id).ToHashSet();
+            if (!TechniqueVerification.SelfContained(plan, ids)) continue;
+            token.ThrowIfCancellationRequested();
+            var arc = ContactFrames(SlidePoints(star, star.Duration),
+                InputChannel.Touch, 0, ContactProfile.Fingertips);
+            if (arc[^1].Time + PlaybackSession.LogicStep >= b[0].Time) continue;
+            var button = SlidePath.ButtonPosition(partner.StartPosition, CabinetGeometry.ButtonRadius);
+            HandFrame[] sweep = [.. HumanPlanner.ShortSweep(a),
+                new(partner.Time, button, Fingers(button, InputChannel.Button)),
+                new(partner.Time + Pulse, button, [])];
+            HandFrame[] follow = [.. arc, .. HumanPlanner.ShortSweep(b)];
+            var tracks = TechniqueVerification.Join(plan, ids, h => h == first ? sweep : follow, model);
+            if (tracks == null) continue;
+            var strokes = new List<PlannedStroke>
+            {
+                old with { Hand = slider, Start = arc[0].Time, End = arc[^1].Time, FullPath = null, Method = "slide-relay" },
+                new(partner.Id, first, partner.Time, sweep[^1].Time, InputChannel.Button)
+            };
+            void Lane(ChartNote[] lane, HandSide hand)
+            {
+                for (var k = 0; k < lane.Length; k++)
+                    strokes.Add(new(lane[k].Id, hand, lane[k].Time, lane[k].Time + Pulse,
+                        InputChannel.Button, HandTechnique.Rotation)
+                        { Method = "sweep-relay", SweepFromNoteId = k == 0 ? null : lane[k - 1].Id });
+            }
+            Lane(a, first);
+            Lane(b, slider);
+            plan = TechniqueVerification.Replace(plan, tracks, strokes, model, token) ?? plan;
+        }
+        return plan;
+    }
+
     internal static HandPlan Improve(HandPlan original, HumanMotionModel model, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

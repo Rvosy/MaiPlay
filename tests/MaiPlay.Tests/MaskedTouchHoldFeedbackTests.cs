@@ -13,7 +13,7 @@ public sealed class MaskedTouchHoldFeedbackTests
         Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}/{e.Reason}")));
         Assert.Empty(plan.Gaps);
         var slide = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Kind == NoteKind.Slide);
-        Assert.All(plan.Replay.PoseAt(slide.Hand, slide.Start + .01)!.Contacts, c => Assert.StartsWith("finger", c.Id));
+        Assert.Equal(["index", "middle"], plan.Replay.PoseAt(slide.Hand, slide.Start + .01)!.Contacts.Select(c => c.Id));
         foreach (var hold in plan.Strokes.Where(s => chart.Notes[s.NoteId].Kind == NoteKind.TouchHold))
             Assert.Equal("palm", Assert.Single(plan.Replay.PoseAt(hold.Hand, hold.Start + .01)!.Contacts).Id);
         var session = new PlaybackSession(chart, PlayMode.Algorithm, new HandReplay(plan.Tracks).Events);

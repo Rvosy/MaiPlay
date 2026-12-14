@@ -2,6 +2,13 @@ import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {rad,group,put,box,disc,ring,screw,print,finish,black,rubber,grey,edge,steel,shell} from './shapes.js';
 import {glass,band} from './graphics.js';
+import idleArt from './idle-2p.png';
+
+const idleMap=await new T.TextureLoader().loadAsync(idleArt);
+idleMap.colorSpace=T.SRGBColorSpace;
+idleMap.flipY=false;
+idleMap.anisotropy=8;
+const idleGlass=new T.MeshBasicMaterial({map:idleMap,toneMapped:false});
 
 const cyan=0x1681df, amber=new T.Color(0xffb42e), warm=new T.Color(0xffda79);
 const led=finish(0x358aff,.2);
@@ -78,9 +85,18 @@ export function station(panel,player) {
   ring(p,frost,0,0,5,369,5.5);
   ring(p,shell,0,0,11,370,5);
   ring(p,led,0,0,12,364,2);
-  disc(p,black,0,0,10,266,10,192);
+  // 右屏白底从斜角看容易透出黑色底板，留出深度间隔。
+  disc(p,black,0,0,player===2?5:10,266,10,192);
   ring(p,steel,0,0,13,265,3);
-  const face=disc(p,glass(player),0,0,15,261,1,192);
+  const face=disc(p,player===2?idleGlass:glass(player),0,0,15,261,1,192);
+  if(player===2) {
+    // 圆屏共用网格，只给右台单独取景。以原图人物中心为准，保留头脚两端的留白。
+    face.geometry=face.geometry.clone();
+    const uv=face.geometry.attributes.uv;
+    const {width,height}=idleMap.image;
+    const centerY=360;
+    for(let i=0;i<uv.count;i++) uv.setY(i,(centerY+(.5-uv.getY(i))*width)/height);
+  }
   face.rotation.z=Math.PI/2;
   face.name='P'+player+'_Screen';
   const keys=Array.from({length:8},(_,i)=>button(p,player,i+1));

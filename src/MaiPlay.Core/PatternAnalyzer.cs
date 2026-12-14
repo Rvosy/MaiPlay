@@ -159,7 +159,7 @@ public static class PatternAnalyzer
                 var step = ButtonStep(previous.Note.StartPosition, current.Note.StartPosition);
                 var interval = time(current) - time(previous);
                 if (Math.Abs(step) is not (1 or 2) || (direction != 0 && Math.Sign(step) != direction) ||
-                    interval <= Epsilon || interval > .2 * Math.Abs(step) + Epsilon) break;
+                    interval <= Epsilon || interval > HumanMotionModel.DefaultPreferredStrikeIntervalSeconds + Epsilon) break;
                 direction = Math.Sign(step);
                 distance += Math.Abs(step);
                 sequence.Add(current);
@@ -316,7 +316,7 @@ public static class PatternAnalyzer
         {
             step = ButtonStep(run[end - 1].Note.StartPosition, run[end].Note.StartPosition);
             if (Math.Sign(step) != direction || Math.Abs(step) is not (1 or 2) ||
-                time(run[end]) - time(run[end - 1]) > .2 * Math.Abs(step) + Epsilon) break;
+                time(run[end]) - time(run[end - 1]) > HumanMotionModel.DefaultPreferredStrikeIntervalSeconds + Epsilon) break;
             distance += Math.Abs(step);
             end++;
         }

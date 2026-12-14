@@ -8,6 +8,76 @@ public sealed class HumanRepetitionPlanningTests
 {
     private const int StrikeCount = 16;
 
+    [Theory]
+    [InlineData("6,6,8,8,1,1,3,3,5,5,4,4", HandSide.Left)]
+    [InlineData("3,3,1,1,8,8,6,6,4,4,5,5", HandSide.Right)]
+    public void FastMovingPairsAlternateAsWholeGroups(string notes, HandSide first)
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart($"(177.6){{16}}{notes},E", first: 1.003));
+        Verify(plan);
+        var hands = TapHands(plan, 12);
+        Assert.Equal(first, hands[0]);
+        for (var i = 1; i < hands.Length; i++)
+            Assert.Equal(i % 2 == 1, hands[i] == hands[i - 1]);
+    }
+
+    [Theory]
+    [InlineData("7,6,7,5,7,6,7,6,7,8,7,6,7", HandSide.Left)]
+    [InlineData("2,3,2,4,2,3,2,3,2,1,2,3,2", HandSide.Right)]
+    public void NearHandKeepsUpperAxisWhenFirstTwoKeysAreVertical(string notes, HandSide upper)
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart($"(177.6){{12}}{notes},E", first: 1.003));
+        Verify(plan);
+        var hands = TapHands(plan, 13);
+        for (var i = 0; i < hands.Length; i++) Assert.Equal(i % 2 == 0, hands[i] == upper);
+    }
+
+    [Theory]
+    [InlineData("1,4,1,4,2,4,2,4,3,4,3,4,4,4,4,4,5,4,6,4,7,4,8,4", HandSide.Right)]
+    [InlineData("8,5,8,5,7,5,7,5,6,5,6,5,5,5,5,5,4,5,3,5,2,5,1,5", HandSide.Left)]
+    [InlineData("5,5,5,3,5,5,5,2,5,5,5", HandSide.Left)]
+    [InlineData("4,4,4,6,4,4,4,7,4,4,4", HandSide.Right)]
+    public void PassingThroughTheAxisKeepsTheBeat(string notes, HandSide first)
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart($"(178){{16}}{notes},E", first: 1.003));
+        Verify(plan);
+        var hands = TapHands(plan, plan.Chart.Notes.Count);
+        Assert.Equal(first, hands[0]);
+        Assert.All(hands.Zip(hands.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
+    }
+
+    [Theory]
+    [InlineData("{4}1bh[4:1],{12}8$-4[4:8],7,6,7,6,7,5,7,6,7,6,7,8,7,6,7,6,7,5,7,6,7,,,,,,,3,3,4/2h[4:1]", 8, 20)]
+    [InlineData("{12}3,3,{4}2h[4:1]/4,{12}1$-5[4:4],2,3,2,3,2,4,2,3,2,3,2,1,,,,,,1b/5", 10, 16)]
+    public void FreeHandJoinsAxisBetweenSlideContacts(string notes, int start, int end)
+    {
+        var chart = SimaiParser.ParseChart($"(177.6){notes},E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Verify(plan);
+        var middle = plan.Strokes.Where(s => s.NoteId >= start && s.NoteId <= end && s.Channel == InputChannel.Button).ToArray();
+        Assert.Equal(end - start + 1, middle.Length);
+        Assert.All(middle.Zip(middle.Skip(1)), pair => Assert.NotEqual(pair.First.Hand, pair.Second.Hand));
+    }
+
+    [Fact]
+    public void FixedBeatSurvivesChordsOnBothSides()
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(178){8}6/4,4/5,4,4/3,4,4/7,4,1/4,4,4,E", first: 1));
+        Verify(plan);
+        var axis = plan.Strokes.Where(s => plan.Chart.Notes[s.NoteId].StartPosition == 4).ToArray();
+        Assert.Equal(10, axis.Length);
+        Assert.Single(axis.Select(s => s.Hand).Distinct());
+    }
+
+    [Fact]
+    public void IsolatedBreakBurstCanSplitBeforeAChord()
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(178){4}1b/5,{16}8b,8b,8b,8b,1/7,E", first: 1));
+        Verify(plan);
+        var burst = TapHands(plan, 8)[2..6];
+        Assert.All(burst.Zip(burst.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
+    }
+
     public static IEnumerable<object[]> FastRepeatCases()
     {
         foreach (var interval in new[] { .06, .081081, .1, .111, .12, .124 })

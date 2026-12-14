@@ -72,6 +72,13 @@ internal static class SlowSlide
             if (old.Length > 1 || old.FirstOrDefault()?.Method is "inward-release" or "inward-return" or "shared-path") continue;
             var start = old.FirstOrDefault()?.Start ?? note.SlideStartTime;
             var travel = note.SlidePath!.Length * radiusTime;
+            // 慢直星的末段又打到起点时，给中间的击打留出双手，从最后一次同位落键直接带走整条星。
+            if (note.SlidePath.Segments is [{ Shape: "-" }] &&
+                PickupAtLastTap(plan, note, travel, model, token) is { } pickup)
+            {
+                plan = pickup;
+                continue;
+            }
             // 已有轨道为绕开长按而缩进时，预划仍要沿用该半径。
             var scale = old.Length == 0 ? 1 : plan.Replay.PoseAt(old[0].Hand, start)!.Position.DistanceTo(default);
             if (Math.Abs(scale - 1) < 1e-7) scale = 1;
@@ -110,6 +117,39 @@ internal static class SlowSlide
             }
         }
         return plan;
+    }
+
+    private static HandPlan? PickupAtLastTap(HandPlan plan, ChartNote slide, double travel,
+        HumanMotionModel model, CancellationToken token)
+    {
+        var tap = plan.Chart.Notes.Where(n => n is { Kind: NoteKind.Tap, IsStar: false } &&
+            n.Time > slide.SlideStartTime && n.Time < slide.EndTime && n.StartPosition == slide.StartPosition).MaxBy(n => n.Time);
+        if (tap == null || plan.Strokes.FirstOrDefault(s => s.NoteId == tap.Id) is not
+            { Channel: InputChannel.Button } lead || plan.Strokes.Any(s => s.SweepFromNoteId == tap.Id))
+            return null;
+        var path = slide.SlidePath!;
+        var button = SlidePath.ButtonPosition(tap.StartPosition, CabinetGeometry.ButtonRadius);
+        var start = lead.End + model.ButtonTransferTime(button, path.PointAt(0));
+        var tail = slide.Duration * SlideJudgeTables.Get(SlidePath.GetTemplate(path.Segments[0]).Name).TailConstant;
+        var judge = slide.EndTime - tail;
+        if (SlideJudgements.Grade(Math.Clamp(judge, start, start + travel) - judge, tail) != AchievementGrade.Perfect)
+            return null;
+        var count = (int)Math.Ceiling(travel / Step);
+        var points = Enumerable.Range(0, count + 1).Select(i =>
+            new ContactPoint(start + i * Step, path.PointAtDistance((double)i / count))).ToArray();
+        var frames = ContactFrames(points, InputChannel.Touch, 0, ContactProfile.Fingertips);
+        var stroke = new PlannedStroke(slide.Id, lead.Hand, start, frames[^1].Time, InputChannel.Touch,
+            HandTechnique.Slide) { Method = "slide-pickup" };
+        var ids = new HashSet<int> { slide.Id };
+        // 原轨道和末次复打之间可以有同手夹音。先撤掉旧轨，再把完整划动接在复打后。
+        var tracks = TechniqueVerification.Join(plan, ids, _ => null, model);
+        if (tracks == null) return null;
+        var index = Array.FindIndex(tracks, t => t.Hand == lead.Hand);
+        if (index < 0 || Insert(tracks[index], lead.Hand, plan.Strokes.Where(s => s.NoteId != slide.Id),
+            [], frames, model) is not { } joined) return null;
+        tracks[index] = joined;
+        return TechniqueVerification.Replace(plan, tracks, [stroke], model, token,
+            acceptTrace: trace => trace.FirstOrDefault(t => t.NoteId == slide.Id && t.RemainingAreas == 0)?.Time >= start);
     }
 
     // 先让短轨走完，再清慢轨的前段。两条轨须一起重判，提前单独评估预划会漏掉这个解。

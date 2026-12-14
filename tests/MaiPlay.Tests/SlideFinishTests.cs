@@ -5,6 +5,48 @@ namespace MaiPlay.Tests;
 public sealed class SlideFinishTests
 {
     [Theory]
+    [InlineData("1,2,3,4,,,1,2,3,4,,,1,2,3,4", 1)]
+    [InlineData("8,7,6,5,,,8,7,6,5,,,8,7,6,5", -1)]
+    [InlineData("5,6,7,8,1,2,3,4", 1)]
+    [InlineData("4,3,2,1,8,7,6,5", -1)]
+    public void ScreenSweepCarriesThroughTheLastSectorAndLiftsWithMomentum(string keys, int direction)
+    {
+        var chart = SimaiParser.ParseChart($"(199){{32}}{keys},E", first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        HumanHoldSweepTests.Verify(plan);
+        var strokes = plan.Strokes.OrderBy(s => s.Start).ToArray();
+        var hand = Assert.Single(strokes.Select(s => s.Hand).Distinct());
+        var frames = plan.Replay.TrackFor(hand)!.Frames;
+        var tails = strokes.Where(s => !strokes.Any(next => next.SweepFromNoteId == s.NoteId)).ToArray();
+        Assert.Equal(keys.Contains(",,,") ? 3 : 1, tails.Length);
+        foreach (var tail in tails)
+        {
+            Assert.Equal(InputChannel.Touch, tail.Channel);
+            var first = HandReplay.FrameIndexAt(frames, tail.Start);
+            var last = HandReplay.FrameIndexAt(frames, tail.End);
+            var center = SlidePath.ButtonPosition(chart.Notes[tail.NoteId].StartPosition);
+            double Angle(ChartPoint p) => Math.Atan2(p.Y, p.X);
+            double Progress(int i) => direction * Math.IEEERemainder(Angle(frames[i].Position) - Angle(center), 2 * Math.PI);
+            double Speed(int i) => (Progress(i) - Progress(i - 1)) / (frames[i].Time - frames[i - 1].Time);
+            Assert.True(Progress(first) < 0);
+            Assert.InRange(Progress(last), .001, Math.PI / 8);
+            Assert.InRange(Speed(first + 1) / Speed(first), .95, 1.01);
+            for (var i = first + 1; i <= last; i++)
+            {
+                Assert.True(Speed(i) > 0 && Speed(i) < Speed(i - 1));
+                Assert.Equal(frames[first].Position.DistanceTo(default), frames[i].Position.DistanceTo(default), 6);
+            }
+            Assert.NotEmpty(frames[last - 1].Contacts);
+            Assert.Empty(frames[last].Contacts);
+            if (tail != tails[^1])
+            {
+                Assert.Empty(frames[last + 1].Contacts);
+                Assert.True(Progress(last + 1) > Progress(last));
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("7/3<6[8:1],7/3h[4:1],,,7/4", HandSide.Left)]
     [InlineData("2/6>3[8:1],2/6h[4:1],,,2/5", HandSide.Right)]
     public void AFreeHandCanPickUpTheSlideInsideTheHeldButton(string notes, HandSide moving)

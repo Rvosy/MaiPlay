@@ -5,6 +5,24 @@ namespace MaiPlay.Tests;
 
 public sealed class SlowSlideTests
 {
+    [Fact]
+    public void SlowStraightSlideLeavesTheAxisFreeAndStartsFromTheLastMatchingButton()
+    {
+        var chart = SimaiParser.ParseChart("(120){#0.1}8-4[0.3##2.4],7,6,7,6,7,5,7,6,7,6,7,8,7,6,7,6,7,5,7,6,7,8,6,8,,,,3,E",
+            first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved);
+        var slide = Assert.Single(plan.Strokes, s => s.Technique == HandTechnique.Slide);
+        var last = plan.Strokes.Last(s => chart.Notes[s.NoteId] is { Kind: NoteKind.Tap, StartPosition: 8 });
+        Assert.Equal(last.Hand, slide.Hand);
+        Assert.InRange(slide.Start - last.End, PlaybackSession.LogicStep, .05);
+        var path = chart.Notes[slide.NoteId].SlidePath!;
+        Assert.True(plan.Replay.PoseAt(slide.Hand, slide.Start)!.Position.DistanceTo(path.PointAt(0)) < 1e-8);
+        Assert.True(plan.Replay.PoseAt(slide.Hand, slide.End)!.Position.DistanceTo(path.PointAt(1)) < 1e-8);
+        var axis = plan.Strokes.Where(s => s.NoteId is >= 6 and <= 20).ToArray();
+        Assert.All(axis.Zip(axis.Skip(1)), pair => Assert.NotEqual(pair.First.Hand, pair.Second.Hand));
+    }
+
     [Theory]
     [InlineData("6<4[4:4]V28[#1]V64[#1]", HandSide.Right)]
     [InlineData("3>5[4:4]V71[#1]V35[#1]", HandSide.Left)]

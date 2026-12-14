@@ -8,7 +8,7 @@
 
 - [日版手册](https://static.manalogues.com/files/MaimaiDX.pdf#page=22)第 1–3 页给出安装后的宽、深、高 2021 × 1342 × 2199 mm，深度包含地垫。外壳截面、圆屏中心高度约 1273 mm、面板后倾约 19° 按图估算。
 - [按键拆解图](https://static.manalogues.com/files/MaimaiDX.pdf#page=119)和 [MMT-2000 部件图](https://static.manalogues.com/files/MaimaiDX.pdf#page=173)用于区分键框、活动键帽和键轴。轴位、外缘行程和阻尼为动画估值。默认行程 6 mm，2–8 mm 的预览范围保留了键帽与底板之间的间隙。
-- [世嘉实机照片](https://segaarcade.com/games/maimai-dx-twin)与[日版正面图](https://maimai.sega.jp/maimai_finale/news/2019-07-01-2/190701_img1.png)用于核对外形及配色。标识、待机画面和地垫图案由 MaiPlay 绘制。
+- [世嘉实机照片](https://segaarcade.com/games/maimai-dx-twin)与[日版正面图](https://maimai.sega.jp/maimai_finale/news/2019-07-01-2/190701_img1.png)用于核对外形及配色。右侧圆屏使用 [idle-2p.png](idle-2p.png)，取景中心由 `controls.js` 中的 `centerY` 指定。右侧副屏使用与圆屏图片背景一致的纯白底（`#fdffff`）。其余待机画面、标识和地垫图案由 MaiPlay 绘制。
 
 建模坐标采用毫米，Y 轴向上，正 Z 朝玩家。根节点缩放为 0.001，导出单位为米。该模型仅用于展示，不改变手位求解、传感坐标和判定。
 

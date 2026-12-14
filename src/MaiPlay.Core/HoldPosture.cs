@@ -92,7 +92,29 @@ internal static class HoldPosture
             var start = anchor.Start - cadence;
             var end = Math.Max(held.End, other[^1].End) + cadence;
             // 交叉仍可上下错开。按双臂姿态比较整段，包含前后收放手的时间。
-            if (TechniqueVerification.LessOverlap(plan, trial, start, end)) plan = trial;
+            if (TechniqueVerification.LessOverlap(plan, trial, start, end))
+            {
+                plan = trial;
+                continue;
+            }
+            // 换手后，扫尾到达守键旁边的键心可能挤到守键手。整条短扫改走内屏再比较。
+            if (!swap || other[^1].SweepFromNoteId == null) continue;
+            var firstSweep = Array.FindLastIndex(other, s => s.SweepFromNoteId == null);
+            if (firstSweep < 0 || firstSweep + 2 >= other.Length) continue;
+            var run = other[firstSweep..].Select(s => notes[s.NoteId]).ToArray();
+            var direction = PatternAnalyzer.ButtonStep(run[0].StartPosition, run[1].StartPosition);
+            if (Math.Abs(direction) != 1 || run.Zip(run.Skip(1)).Any(pair =>
+                PatternAnalyzer.ButtonStep(pair.First.StartPosition, pair.Second.StartPosition) != direction)) continue;
+            var revised = strokes.Take(firstSweep + 1).ToList();
+            var arc = HumanPlanner.ScreenSweep(run, run.Length, direction, anchor.Hand, revised, "screen-rotation");
+            if (arc == null) continue;
+            var entry = moving.TakeWhile(f => f.Time < other[firstSweep].Start && f.Time < arc[0].Time).ToArray();
+            if (entry.Length > 0 && entry[^1].Contacts.Count != 0) continue;
+            moving = [.. entry, .. arc];
+            tracks = TechniqueVerification.Join(plan, ids, h => h == hand ? guard : moving, model);
+            if (tracks != null && TechniqueVerification.Replace(plan, tracks, revised, model, token) is { } inner &&
+                inner.Diagnostics!.Movement.ProjectedCrossingSeconds < plan.Diagnostics.Movement.ProjectedCrossingSeconds &&
+                !TechniqueVerification.LessOverlap(inner, plan, start, end)) plan = inner;
         }
         return plan;
     }

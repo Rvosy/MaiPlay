@@ -122,11 +122,11 @@ internal static class SlideFinish
             }).ToArray());
         }
         var aligned = Apply(plan, batches, model, token);
-        return ReleaseButtons(aligned, model, token);
+        return FinishStrikes(aligned, model, token);
     }
 
-    // 起滑已经正拍、或正在带判其它触区时不移动星。只调整前一键抬指的时刻。
-    private static HandPlan ReleaseButtons(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    // 分手确定后再安排扫尾和换面。只有末拍仍停在入口时才补弧，不覆盖已有的收势。
+    private static HandPlan FinishStrikes(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
         var changes = new List<Change[]>();
         foreach (var track in plan.Tracks)
@@ -134,24 +134,28 @@ internal static class SlideFinish
             var frames = track.Frames;
             var i = 1;
             var actions = plan.Strokes.Where(s => s.Hand == track.Hand).ToArray();
-            foreach (var (strike, next) in actions.Zip(actions.Skip(1)))
+            for (var k = 0; k < actions.Length; k++)
             {
-                if (strike.Channel != InputChannel.Button || next.SweepFromNoteId != null ||
+                var strike = actions[k];
+                var next = k + 1 < actions.Length ? actions[k + 1] : null;
+                if (strike.Channel != InputChannel.Button && strike.SweepFromNoteId == null ||
+                    next?.SweepFromNoteId != null ||
                     plan.Diagnostics!.CoveredDemands.Any(c => c.ActionDemandIds.Contains(strike.NoteId))) continue;
                 while (i < frames.Count && frames[i].Time < strike.End) i++;
                 if (i >= frames.Count || frames[i].Time != strike.End || frames[i].Contacts.Count > 0 ||
                     frames[i - 1].Time != strike.Start || frames[i - 1].Position != frames[i].Position) continue;
                 var j = i + 1;
                 while (j < frames.Count && frames[j].Contacts.Count == 0 && frames[j].Position == frames[i].Position) j++;
-                if (j >= frames.Count || frames[j].Time != next.Start || frames[j].Contacts.Count == 0) continue;
+                if (next == null ? j != frames.Count :
+                    j >= frames.Count || frames[j].Time != next.Start || frames[j].Contacts.Count == 0) continue;
                 if (strike.SweepFromNoteId != null && i >= 2 &&
                     plan.Chart.Notes[strike.NoteId] is { Kind: NoteKind.Tap } key &&
-                    SweepExit(strike, key, frames[i - 2], frames[i - 1], frames[j], model) is { } exit)
+                    SweepExit(strike, key, frames[i - 2], frames[i - 1], next == null ? null : frames[j], model) is { } exit)
                 {
                     changes.Add([exit]);
                     continue;
                 }
-                if (strike.Technique != HandTechnique.Strike ||
+                if (strike.Channel != InputChannel.Button || strike.Technique != HandTechnique.Strike ||
                     next is not { Channel: InputChannel.Touch, Technique: HandTechnique.Slide }) continue;
                 var release = next.Start - model.ButtonTransferTime(frames[i].Position, frames[j].Position);
                 release = Math.Max(release, strike.Start + Pulse / 2);
@@ -167,18 +171,20 @@ internal static class SlideFinish
         return Apply(plan, changes, model, token);
     }
 
-    // 扫到最后一键的入口时仍有角速度。沿键帽向键心继续送手，在抬指前减速，
-    // 不能像连续点按那样在键缝上静止一拍，再突然折返。
+    // 扫到最后一键的入口时仍有角速度。键帽上收至键心，内屏则让余速带入离屏回程。
     private static Change? SweepExit(PlannedStroke stroke, ChartNote key, HandFrame previous, HandFrame edge,
-        HandFrame next, HumanMotionModel model)
+        HandFrame? next, HumanMotionModel model)
     {
-        if (previous.Contacts.Count == 0 || next.Time <= stroke.End) return null;
+        if (previous.Contacts.Count == 0 || next != null && next.Time <= stroke.End) return null;
         var a = Math.Atan2(previous.Position.Y, previous.Position.X);
         var b = Math.Atan2(edge.Position.Y, edge.Position.X);
         var speed = Math.IEEERemainder(b - a, 2 * Math.PI) / (edge.Time - previous.Time);
         var center = SlidePath.ButtonPosition(key.StartPosition);
         var remaining = Math.IEEERemainder(Math.Atan2(center.Y, center.X) - b, 2 * Math.PI);
         if (remaining * speed <= 0 || Math.Abs(remaining) > Math.PI / 4) return null;
+        if (stroke.Channel == InputChannel.Touch)
+            return ScreenSweepExit(stroke, edge, next, b, speed, remaining, model);
+        if (next == null) return null;
         var end = stroke.End;
         if (next.Contacts[0].Channel == InputChannel.Touch)
             end = Math.Min(end, Math.Max(stroke.Start + Pulse / 2,
@@ -200,6 +206,39 @@ internal static class SlideFinish
         if (model.Geometry.DistanceMillimeters(frames[^1].Position, next.Position) >
             (next.Time - end) * model.MaxSpeedMillimetersPerSecond) return null;
         return new(stroke with { End = end }, stroke.Start, next.Time, frames);
+    }
+
+    private static Change? ScreenSweepExit(PlannedStroke stroke, HandFrame edge, HandFrame? next,
+        double angle, double speed, double remaining, HumanMotionModel model)
+    {
+        if (edge.Contacts is not [{ RigidGroup: "fingers" }, _, _, _]) return null;
+        var radius = edge.Position.DistanceTo(default);
+        var radiusMm = radius * model.Geometry.JudgementRadiusMillimeters;
+        // 顺势多送一个逻辑帧的路程，最多半个手部半径。保持原扫动半径，避免擦到相邻区。
+        var extra = Math.Min(Math.Abs(speed) * PlaybackSession.LogicStep, model.HandBodyRadiusMillimeters / (2 * radiusMm));
+        // 角速度按 1 - 0.6u² 衰减，平均为入区的 80%。松手后由 HandPreparation 继续沿切线滑出。
+        var duration = (Math.Abs(remaining) + extra) / (.8 * Math.Abs(speed));
+        var until = next?.Time ?? double.PositiveInfinity;
+        if (next != null)
+        {
+            // 为回程的加减速留出时间。赶拍时少送一段，不移动下一拍。
+            var target = SlidePath.Polar(angle + .8 * speed * duration, radius);
+            var travel = model.Geometry.DistanceMillimeters(target, next.Position) / model.MaxSpeedMillimetersPerSecond;
+            duration = Math.Min(duration, until - stroke.Start - Math.Max(PlaybackSession.LogicStep, 1.5 * travel));
+        }
+        if (duration < PlaybackSession.LogicStep) return null;
+        var end = stroke.Start + duration;
+        var count = (int)Math.Ceiling(duration * PlaybackSession.LogicHz);
+        var frames = new HandFrame[count + 1];
+        frames[0] = edge;
+        for (var k = 1; k <= count; k++)
+        {
+            var u = (double)k / count;
+            var p = SlidePath.Polar(angle + speed * duration * u * (1 - .2 * u * u), radius);
+            frames[k] = k == count ? new(end, p, []) :
+                new(stroke.Start + duration * u, p, Fingers(p, InputChannel.Touch));
+        }
+        return new(stroke with { End = end }, stroke.Start, until, frames);
     }
 
     private static Change? Extend(IReadOnlyList<HandFrame> frames, int first, PlannedStroke s,

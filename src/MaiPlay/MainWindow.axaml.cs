@@ -26,7 +26,9 @@ public sealed partial class MainWindow : Window
     private SkinPack? _skin;
     private string? _musicPath;
     private InputLog? _inputLog;
-    private HandPlan? _generatedPlan;
+    private sealed record GeneratedPlayback(HandPlan Plan, EndingCelebration? Celebration);
+    private GeneratedPlayback? _generated;
+    private HandPlan? GeneratedPlan => _generated?.Plan;
     private CancellationTokenSource? _planning;
     private bool _closed;
     private bool _preview;
@@ -82,6 +84,7 @@ public sealed partial class MainWindow : Window
         ContactHighlightToggle.IsChecked = Playfield.HighlightContacts = _settings.HighlightContacts;
         HandMarkerToggle.IsChecked = Playfield.ShowHandMarkers = _settings.ShowHandMarkers;
         HandTrailToggle.IsChecked = Playfield.ShowHandTrails = _settings.ShowHandTrails;
+        CelebrationToggle.IsChecked = _settings.CelebrateEnding;
         _ready = true;
         ApplyVolumes();
         ApplySpeeds();
@@ -206,15 +209,11 @@ public sealed partial class MainWindow : Window
             }
         }
         CancelPlanning();
-        if (_generatedPlan?.Chart != choice.Chart) _generatedPlan = null;
+        if (GeneratedPlan?.Chart != choice.Chart) _generated = null;
         Pause();
-        _session = new PlaybackSession(choice.Chart, ModePicker.SelectedIndex == 1 ? PlayMode.Algorithm : PlayMode.AutoPlay,
-            _generatedPlan?.Replay.Events ?? _inputLog?.Events);
         Playfield.Chart = choice.Chart;
-        Playfield.Session = _session;
-        Playfield.HandReplay = _generatedPlan?.Replay ?? _inputLog?.HandReplay;
+        _session = CreateSession(choice.Chart);
         Playfield.WaitingForPlan = NeedsPlan;
-        Playfield.Buttons = (_generatedPlan?.Replay.Events ?? _inputLog?.Events) is { } inputs ? new ButtonMotion(inputs) : null;
         RefreshView();
         Playfield.Time = 0;
         ToolTip.SetTip(DifficultyPicker, $"{choice.Chart.Notes.Count} 个音符 · {FormatTime(choice.Chart.Duration)} · {choice.Chart.Designer}");
@@ -236,7 +235,7 @@ public sealed partial class MainWindow : Window
         }
         UpdateFrame(_audioReady ? _audio.StartPosition : 0);
         Progress.SetRange(_audioReady ? _audio.StartPosition : 0, _audioReady ? _audio.Duration : choice.Chart.Duration);
-        var issues = _session.Mode == PlayMode.Algorithm && _generatedPlan is { } plan
+        var issues = _session.Mode == PlayMode.Algorithm && GeneratedPlan is { } plan
             ? plan.Gaps.Select(g => new PlanIssue(g.NoteId, g.Time, $"未解 · {g.Reason}"))
                 .Concat(plan.Errors.Where(e => !plan.Gaps.Any(g => g.NoteId == e.Note.Id))
                     .Select(e => new PlanIssue(e.Note.Id, e.Note.Kind == NoteKind.Slide ? e.Note.SlideStartTime : e.Note.Time,
@@ -246,8 +245,6 @@ public sealed partial class MainWindow : Window
         PlanIssuePicker.SelectedIndex = -1;
         PlanIssuePicker.IsVisible = issues.Length > 0;
         PlanIssuePicker.PlaceholderText = $"问题音符  ·  {issues.Length}";
-        if (_session.Mode == PlayMode.Algorithm) Progress.SetStrokes(_generatedPlan?.Strokes, _inputLog?.HandReplay);
-        else Progress.SetStrokes(null);
         Progress.SetIssues(issues.Select(i => i.Time).ToArray());
         RefreshInputHint();
         UpdateTransport();
@@ -471,7 +468,7 @@ public sealed partial class MainWindow : Window
         OpenMusicButton.IsVisible = _session != null && !_audioReady && !_loading;
         GeneratePlanButton.IsEnabled = !_loading && _session != null;
         GeneratePlanButton.Content = _planning != null ? "取消计算"
-            : _generatedPlan != null ? "重新计算" : "计算手顺";
+            : GeneratedPlan != null ? "重新计算" : "计算手顺";
         if (NeedsPlan)
         {
             PlayButton.IsEnabled = RestartButton.IsEnabled = false;
@@ -534,7 +531,7 @@ public sealed partial class MainWindow : Window
         if (e.Key == Key.OemPeriod) { StepFrame(1); e.Handled = true; }
     }
 
-    private bool NeedsPlan => _session?.Mode == PlayMode.Algorithm && _generatedPlan == null && _inputLog == null;
+    private bool NeedsPlan => _session?.Mode == PlayMode.Algorithm && GeneratedPlan == null && _inputLog == null;
 
     private void CancelPlanning()
     {
@@ -579,6 +576,33 @@ public sealed partial class MainWindow : Window
         Playfield.ShowSensors = _settings.ShowSensors;
         Playfield.InvalidateVisual();
         SaveSettings();
+    }
+
+    private PlaybackSession CreateSession(Chart chart)
+    {
+        var algorithm = ModePicker.SelectedIndex == 1;
+        var celebration = algorithm && _settings.CelebrateEnding ? _generated?.Celebration : null;
+        var replay = celebration?.Replay ?? GeneratedPlan?.Replay;
+        var inputs = replay?.Events ?? _inputLog?.Events;
+        var session = new PlaybackSession(chart, algorithm ? PlayMode.Algorithm : PlayMode.AutoPlay, inputs);
+        Playfield.Session = session;
+        Playfield.HandReplay = replay ?? _inputLog?.HandReplay;
+        Playfield.Buttons = inputs == null ? null : new ButtonMotion(inputs);
+        if (algorithm) Progress.SetStrokes(GeneratedPlan?.Strokes, _inputLog?.HandReplay, celebration?.Beats);
+        else Progress.SetStrokes(null);
+        return session;
+    }
+
+    private void Celebration_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.CelebrateEnding = CelebrationToggle.IsChecked == true;
+        SaveSettings();
+        if (_generated?.Celebration == null || _session?.Mode != PlayMode.Algorithm) return;
+        _session = CreateSession(_session.Chart);
+        _session.Seek(Playfield.Time);
+        UpdateFrame(Playfield.Time);
+        RefreshDiagnostics();
     }
 
     private void HandDisplay_Changed(object? sender, RoutedEventArgs e)
@@ -666,16 +690,19 @@ public sealed partial class MainWindow : Window
         ClearError();
         try
         {
-            var plan = await Task.Run(() =>
+            var generated = await Task.Run(() =>
             {
                 var result = HumanPlanner.Plan(chart, cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
-                if (result.Replay.Hands.Count > 0) PlayerMotion.ForReplay(result.Replay);
-                return result;
+                var celebration = EndingCelebration.Create(result, cancellation.Token);
+                var replay = celebration?.Replay ?? result.Replay;
+                if (replay.Hands.Count > 0) PlayerMotion.ForReplay(replay);
+                return new GeneratedPlayback(result, celebration);
             }, cancellation.Token);
             if (_closed || _planning != cancellation || cancellation.IsCancellationRequested || _session?.Chart != chart) return;
             _planning = null;
-            _generatedPlan = plan;
+            _generated = generated;
+            var plan = generated.Plan;
             _inputLog = null;
             _settings.InputLogPath = null;
             if (ModePicker.SelectedIndex != 1) ModePicker.SelectedIndex = 1;
@@ -728,7 +755,7 @@ public sealed partial class MainWindow : Window
         {
             var input = await ReadInputAsync(path);
             if (_closed) return;
-            _generatedPlan = null;
+            _generated = null;
             _inputLog = input;
             _settings.InputLogPath = path;
             if (ModePicker.SelectedIndex != 1) ModePicker.SelectedIndex = 1;
@@ -741,7 +768,7 @@ public sealed partial class MainWindow : Window
 
     private void ClearInputLog_Click(object? sender, RoutedEventArgs e)
     {
-        _generatedPlan = null;
+        _generated = null;
         _inputLog = null;
         _settings.InputLogPath = null;
         RefreshInputHint();
@@ -753,13 +780,13 @@ public sealed partial class MainWindow : Window
     private void RefreshInputHint()
     {
         var algorithm = ModePicker.SelectedIndex == 1;
-        PlanSummary.IsVisible = algorithm && _generatedPlan != null;
-        if (_generatedPlan is { } plan)
+        PlanSummary.IsVisible = algorithm && GeneratedPlan != null;
+        if (GeneratedPlan is { } plan)
         {
             PlanScore.Text = $"{plan.Results.Count - plan.Errors.Count} / {plan.Chart.Notes.Count}";
             PlanGaps.Text = plan.Gaps.Count.ToString();
         }
-        InputLogHint.Text = _generatedPlan is { } generated
+        InputLogHint.Text = GeneratedPlan is { } generated
             ? $"{generated.Strokes.Count} 个动作  ·  {generated.Achievement:F4}%"
             : _inputLog is null ? "—" : $"{Path.GetFileName(_settings.InputLogPath)}  ·  {_inputLog.Events.Count} 条输入";
         ToolTip.SetTip(InputLogHint, _settings.InputLogPath);

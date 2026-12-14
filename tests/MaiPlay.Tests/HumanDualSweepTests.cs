@@ -117,6 +117,9 @@ public sealed class HumanDualSweepTests
             $"(222){{#{lead}}}4/6,5/7,6/8,7,8,1,{{#{step}}}2/6,3/7,4/8,1h[#2]/5,E", first: 1.00118);
         var plan = HumanPlanner.Plan(chart, new HumanPlannerOptions { BeamWidth = 12, VerificationCandidates = 1 });
         HumanHoldSweepTests.Verify(plan);
+        Assert.All(plan.Strokes, stroke => Assert.Equal(InputChannel.Touch, stroke.Channel));
+        Assert.Equal([6,7,8,6,7,8,1], plan.Strokes.Where(s => s.Hand == HandSide.Left).Select(s => chart.Notes[s.NoteId].StartPosition));
+        Assert.Equal([4,5,6,7,8,1,2,3,4,5], plan.Strokes.Where(s => s.Hand == HandSide.Right).Select(s => chart.Notes[s.NoteId].StartPosition));
         var tail = plan.Strokes.Where(s => chart.Notes[s.NoteId].Time == chart.Notes[^1].Time).ToArray();
         Assert.Equal(2, tail.Length);
         Assert.NotEqual(tail[0].Hand, tail[1].Hand);

@@ -37,7 +37,7 @@ public static partial class HumanPlanner
             var track = plan.Replay.TrackFor(hand)!;
             var frames = track.Frames.Where(f => f.Time >= actions[^1].Start && f.Time < prev.Start).ToList();
             var start = HumanMotionModel.PositionAt(track.Frames, prev.Start);
-            var point = SweepContact(key.StartPosition, direction, InputChannel.Button);
+            var point = SlidePath.ButtonPosition(key.StartPosition, CabinetGeometry.ButtonRadius);
             var travel = RotationAngle(start, point, direction) * CabinetGeometry.ButtonRadius *
                 model.Geometry.JudgementRadiusMillimeters / model.MaxSpeedMillimetersPerSecond;
             var hit = Math.Max(at, prev.Start + travel + Epsilon);

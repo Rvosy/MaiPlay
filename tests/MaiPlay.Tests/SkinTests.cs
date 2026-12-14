@@ -389,7 +389,7 @@ public sealed class SkinTests
                 [window.FindControl<NumericUpDown>("TapSpeedInput")!, window.FindControl<NumericUpDown>("TouchSpeedInput")!,
                     window.FindControl<CheckBox>("SensorToggle")!, window.FindControl<CheckBox>("ContactHighlightToggle")!,
                     window.FindControl<CheckBox>("HandMarkerToggle")!,
-                    window.FindControl<CheckBox>("HandTrailToggle")!],
+                    window.FindControl<CheckBox>("HandTrailToggle")!, window.FindControl<CheckBox>("CelebrationToggle")!],
                 [window.FindControl<Slider>("MusicSlider")!, window.FindControl<Slider>("SoundSlider")!, window.FindControl<CheckBox>("SoundToggle")!,
                     window.FindControl<NumericUpDown>("VisualOffsetInput")!],
                 [window.FindControl<ComboBox>("ModePicker")!, window.FindControl<TextBlock>("InputLogHint")!,
@@ -690,8 +690,11 @@ public sealed class SkinTests
             Assert.Equal(.33, settings.SoundVolume);
             Assert.Equal(8.5, settings.TapSpeed);
             Assert.Equal(0m, settings.VisualOffsetMs);
+            Assert.True(settings.CelebrateEnding);
+            settings.CelebrateEnding = false;
             settings.VisualOffsetMs = -22.5m;
             settings.Save();
+            Assert.False(AppSettings.Load().CelebrateEnding);
             Assert.Equal(-22.5m, AppSettings.Load().VisualOffsetMs);
             var json = File.ReadAllText(Path.Combine(profile, "settings.json"));
             Assert.DoesNotContain("SelectedSkin", json);
@@ -1166,6 +1169,49 @@ public sealed class SkinTests
             Assert.False(field.HasHandMotion);
         }
         finally { host.Close(); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ContactColorsFollowBothHandsAcrossTheWholeCenterSensor(bool showSensors)
+    {
+        _ = AvaloniaReady.Value;
+        HandTrack Press(HandSide hand, double start) => new(hand, [
+            new(start, default, [new HandContact("tip", InputChannel.Touch, default, .04)]),
+            new(start + .4, default, [])]);
+        var replay = new HandReplay([Press(HandSide.Left, 1), Press(HandSide.Right, 1.2)]);
+        var session = new PlaybackSession(PreviewChart(), PlayMode.Algorithm, replay.Events);
+        var view = new GameView { Layout = ViewLayout.Flat, Session = session, HandReplay = replay,
+            ShowSensors = showSensors, ShowHandMarkers = false, ShowHandTrails = false };
+        view.Measure(new Size(590, 590));
+        view.Arrange(new Rect(0, 0, 590, 590));
+        using var image = new RenderTargetBitmap(new PixelSize(590, 590));
+        (int Red, int Blue) Sample(double time, int x)
+        {
+            session.Seek(time);
+            view.Time = time;
+            image.Render(view);
+            var pixel = new byte[4];
+            var pin = System.Runtime.InteropServices.GCHandle.Alloc(pixel, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try { image.CopyPixels(new PixelRect(x, 295, 1, 1), pin.AddrOfPinnedObject(), 4, 4); }
+            finally { pin.Free(); }
+            return image.Format == Avalonia.Platform.PixelFormat.Bgra8888 ? (pixel[2], pixel[0]) : (pixel[0], pixel[2]);
+        }
+        // C 的原始边界分两块，双手同时按下时整区应只分为一蓝一红两半。
+        var idle = Sample(.9, 275);
+        var blue = Sample(1.1, 275);
+        var red = Sample(1.5, 275);
+        // 底色要能辨认按下状态，同时给音符和轨道留出亮度差。
+        Assert.InRange(blue.Blue - idle.Blue, 65, 110);
+        Assert.InRange(red.Red - idle.Red, 65, 110);
+        Assert.Equal(blue, Sample(1.3, 267));
+        Assert.Equal(blue, Sample(1.3, 285));
+        Assert.Equal(red, Sample(1.3, 305));
+        Assert.Equal(red, Sample(1.3, 323));
+        Assert.Equal(idle, Sample(1.7, 275));
+        view.HighlightContacts = false;
+        Assert.Equal(idle, Sample(1.3, 275));
     }
 
     [Fact]

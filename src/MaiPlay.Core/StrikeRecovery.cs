@@ -124,6 +124,7 @@ internal static class StrikeRecovery
         {
             // 长按逐个亮起时，在同一手掌范围内依次落指，已经压住的指尖不抬起。
             var fingers = Fingers(default, InputChannel.Touch);
+            if (RelayCenter(plan, holds, fingers, release, model, token) is { } relay) return relay;
             for (var split = Math.Max(1, holds.Length - fingers.Length); split <= Math.Min(fingers.Length, holds.Length - 1); split++)
             {
                 var left = Spread(holds[..split], HandSide.Left, fingers, release);
@@ -165,6 +166,45 @@ internal static class StrikeRecovery
             if (left != null && right != null && Replace(plan, model, token, left, right) is { } result) return result;
         }
         return null;
+    }
+
+    // C 与单侧内圈同时起按，两手先各守一区。先铺满的一手接住 C，另一手再向外展开。
+    private static HandPlan? RelayCenter(HandPlan plan, ChartNote[] holds, HandContact[] tips, double release,
+        HumanMotionModel model, CancellationToken token)
+    {
+        var center = holds.FirstOrDefault(n => n.TouchArea == "C");
+        if (center == null || holds.Select(n => n.TouchArea).Distinct().Count() != holds.Length) return null;
+        var left = holds.Where(n => n.TouchArea is "B5" or "B6" or "B7").OrderBy(n => n.Time).ToArray();
+        var right = holds.Where(n => n.TouchArea is "B2" or "B3" or "B4").OrderBy(n => n.Time).ToArray();
+        if (left.Length + right.Length + 1 != holds.Length || left.Length == 0 || right.Length == 0) return null;
+        var startsRight = right[0].Time < left[0].Time;
+        var (early, late) = startsRight ? (right, left) : (left, right);
+        if (early[0].Time != center.Time || early[^1].Time <= center.Time || early[^1].Time >= late[0].Time)
+            return null;
+
+        var receiving = startsRight ? HandSide.Right : HandSide.Left;
+        var starting = startsRight ? HandSide.Left : HandSide.Right;
+        var join = early[^1].Time;
+        var take = Spread([.. early, center with { Time = join, Duration = center.EndTime - join }], receiving, tips, release);
+        var give = Spread([center, .. late], starting, tips, release);
+        if (take == null || give == null) return null;
+
+        // 两个来源短暂重叠。等第一根新手指落稳才松开 C，换支点期间掌心不离屏。
+        var at = give.Frames[1];
+        var lift = at.Time + Math.Min(.05, (give.Frames[2].Time - at.Time) / 2);
+        var digit = give.Frames[0].Contacts.Single().Id;
+        var frames = give.Frames.Take(2).Append(at with { Time = lift }).Concat(give.Frames.Skip(2))
+            .Select(f => f.Time < lift ? f : f with { Contacts = f.Contacts.Where(c => c.Id != digit).ToArray() });
+        give = give with
+        {
+            Frames = frames.ToArray(),
+            Strokes = give.Strokes.Select(s => s.NoteId == center.Id ? s with { End = lift, Method = "hold-relay" } : s).ToArray()
+        };
+        take = take with
+        {
+            Strokes = take.Strokes.Select(s => s.NoteId == center.Id ? s with { Method = "hold-relay" } : s).ToArray()
+        };
+        return Replace(plan, model, token, give, take);
     }
 
     private static Route? Spread(ChartNote[] notes, HandSide hand, HandContact[] tips, double release)

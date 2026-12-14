@@ -12,6 +12,7 @@ internal sealed class GraphicsContext : IDisposable
     private readonly nint _mac;
     private bool _disposed;
     internal GlInterface Gl { get; }
+    internal IGlContext? Share() => _egl is { CanCreateSharedContext: true } ? _egl.CreateSharedContext(null) : null;
 
     public GraphicsContext()
     {
@@ -32,6 +33,8 @@ internal sealed class GraphicsContext : IDisposable
                 _display = new EglDisplay(new EglDisplayCreationOptions
                 {
                     Egl = OperatingSystem.IsWindows() ? new EglInterface(ResolveAngle) : new EglInterface(),
+                    SupportsContextSharing = OperatingSystem.IsWindows(),
+                    SupportsMultipleContexts = true,
                     GlVersions = [new GlVersion(GlProfileType.OpenGLES, 3, 0)]
                 });
                 _egl = _display.CreateContext(null);

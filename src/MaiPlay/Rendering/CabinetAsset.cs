@@ -46,7 +46,7 @@ internal sealed class CabinetAsset
         int first = (int)MathF.Floor(sector);
         float blend = Math.Clamp((sector - first - .25f) * 2, 0, 1);
         int a = (first + 8) % 8, b = (a + 1) % 8;
-        var onGlass = arm.Targets.Index.W * (1 - arm.Targets.Thumb.W);
+        var onGlass = arm.Targets.Slide;
         return arm.Button * (1 - onGlass) * float.Lerp(Keys[a].FaceHeight(presses[a]), Keys[b].FaceHeight(presses[b]),
             blend * blend * (3 - 2 * blend));
     }
