@@ -41,6 +41,12 @@ public sealed partial class MainWindow : Window
         _audio = new AudioPlayer(_sounds);
         InitializeComponent();
         _windowTitle = Title;
+        Playfield.Camera = _settings.Camera;
+        Playfield.CameraChanged += SaveSettings;
+        FollowPicker.SelectedIndex = (int)Playfield.Camera.Follow;
+        PortraitToggle.IsChecked = Playfield.Camera.Portrait;
+        HideCabinetToggle.IsChecked = Playfield.Camera.HideCabinet;
+        RefreshView();
         MainPage.AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
             e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -116,7 +122,7 @@ public sealed partial class MainWindow : Window
             }
             catch (Exception e) { startupWarnings.Add($"输入日志无法读取：{e.Message}"); }
         }
-        // 缺少指定的 A/B 轨迹时停止预览，否则正常的自动求解会把两边都变成新手顺。
+        // A/B 预览必须使用指定手顺，不读取用户上次的日志。
         var path = _preview ? songArgument : songArgument ?? _settings.LastSong;
         var exists = File.Exists(path) || Directory.Exists(path);
         if (_preview && (previewAt is null || _inputLog is null || !exists))
@@ -178,7 +184,6 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) { ShowError($"无法打开谱面：{e.Message}"); return; }
         finally { _loading = false; UpdateTransport(); }
-        await PlanIfNeededAsync();
     }
 
     private void ConfigureChart()
@@ -186,7 +191,7 @@ public sealed partial class MainWindow : Window
         if (DifficultyPicker.SelectedItem is not DifficultyChoice choice) return;
         if (_previewSource is { } preview)
         {
-            // 预览手顺只匹配启动时的谱面。换谱后重新求解，切换播放模式则保留对照。
+            // 预览手顺只匹配启动时的谱面。换谱后清除预览，切换播放模式则保留对照。
             if (choice.Chart != _session?.Chart && ReferenceEquals(_inputLog, preview.Input))
             {
                 _inputLog = null;
@@ -204,8 +209,10 @@ public sealed partial class MainWindow : Window
         _session = new PlaybackSession(choice.Chart, ModePicker.SelectedIndex == 1 ? PlayMode.Algorithm : PlayMode.AutoPlay,
             _generatedPlan?.Replay.Events ?? _inputLog?.Events);
         Playfield.Chart = choice.Chart;
-        Playfield.Engine = _session;
+        Playfield.Session = _session;
         Playfield.HandReplay = _generatedPlan?.Replay ?? _inputLog?.HandReplay;
+        Playfield.WaitingForPlan = NeedsPlan;
+        Playfield.Buttons = (_generatedPlan?.Replay.Events ?? _inputLog?.Events) is { } inputs ? new ButtonMotion(inputs) : null;
         RefreshView();
         Playfield.Time = 0;
         ToolTip.SetTip(DifficultyPicker, $"{choice.Chart.Notes.Count} 个音符 · {FormatTime(choice.Chart.Duration)} · {choice.Chart.Designer}");
@@ -282,7 +289,7 @@ public sealed partial class MainWindow : Window
         _wasPlaying = playing;
         if (!_ending.IsRunning) return;
         var elapsed = _ending.Elapsed.TotalSeconds;
-        var animate = Playfield.ThirdPerson && Playfield.HasPlayer;
+        var animate = Playfield.Layout is (ViewLayout.ThirdPerson or ViewLayout.Dual) && Playfield.HasHandMotion;
         if (animate && Playfield.Ending < AllPerfect.SoundStart && elapsed >= AllPerfect.SoundStart && _sounds.Enabled)
         {
             try
@@ -459,19 +466,21 @@ public sealed partial class MainWindow : Window
         PlaybackRatePicker.IsEnabled = !_loading && _planning is null;
         Progress.IsEnabled = _audioReady && !_loading && _planning is null;
         OpenMusicButton.IsVisible = _session != null && !_audioReady && !_loading;
-        GeneratePlanButton.IsVisible = _session != null && (_generatedPlan == null || _session.Mode != PlayMode.Algorithm);
-        GeneratePlanButton.IsEnabled = !_loading;
-        GeneratePlanButton.Content = _planning != null ? "取消求解" : "求解手顺";
+        GeneratePlanButton.IsEnabled = !_loading && _session != null;
+        GeneratePlanButton.Content = _planning != null ? "取消计算"
+            : _generatedPlan != null ? "重新计算" : "计算手顺";
         if (NeedsPlan)
         {
             PlayButton.IsEnabled = RestartButton.IsEnabled = false;
             PreviousFrameButton.IsEnabled = NextFrameButton.IsEnabled = Progress.IsEnabled = false;
         }
-        PlayButton.Content = _audio.IsPlaying ? "\uE769" : "\uE768";
+        PlayButton.Content = OperatingSystem.IsWindows()
+            ? (_audio.IsPlaying ? "\uE769" : "\uE768")
+            : (_audio.IsPlaying ? "Ⅱ" : "▶");
         var action = _audio.IsPlaying ? "暂停" : "播放";
         AutomationProperties.SetName(PlayButton, action);
         ToolTip.SetTip(PlayButton, $"{action} · 空格");
-        ModeLabel.Text = _loading ? "读取中" : _planning != null ? "求解中"
+        ModeLabel.Text = _loading ? "读取中" : _planning != null ? "计算中" : NeedsPlan ? "待计算"
             : ModePicker.SelectedIndex == 0 ? "Auto Play" : _inputLog == null ? "算法游玩" : _previewSource?.Name ?? "输入回放";
     }
 
@@ -480,13 +489,13 @@ public sealed partial class MainWindow : Window
         if (WindowState == WindowState.FullScreen)
         {
             WindowState = _windowStateBeforeFullscreen;
-            FullscreenButton.Content = "\uE740";
+            FullscreenButton.Content = OperatingSystem.IsWindows() ? "\uE740" : "⛶";
         }
         else
         {
             _windowStateBeforeFullscreen = WindowState;
             WindowState = WindowState.FullScreen;
-            FullscreenButton.Content = "\uE73F";
+            FullscreenButton.Content = OperatingSystem.IsWindows() ? "\uE73F" : "↙";
         }
     }
 
@@ -523,7 +532,6 @@ public sealed partial class MainWindow : Window
     }
 
     private bool NeedsPlan => _session?.Mode == PlayMode.Algorithm && _generatedPlan == null && _inputLog == null;
-    private Task PlanIfNeededAsync() => NeedsPlan ? GeneratePlanAsync() : Task.CompletedTask;
 
     private void CancelPlanning()
     {
@@ -531,18 +539,16 @@ public sealed partial class MainWindow : Window
         _planning = null;
     }
 
-    private async void Difficulty_Changed(object? sender, SelectionChangedEventArgs e)
+    private void Difficulty_Changed(object? sender, SelectionChangedEventArgs e)
     {
         if (!_ready || _loading) return;
         ConfigureChart();
-        await PlanIfNeededAsync();
     }
 
-    private async void Mode_Changed(object? sender, SelectionChangedEventArgs e)
+    private void Mode_Changed(object? sender, SelectionChangedEventArgs e)
     {
         if (!_ready || _loading) return;
         ConfigureChart();
-        await PlanIfNeededAsync();
     }
 
     private void Settings_Click(object? sender, RoutedEventArgs e)
@@ -582,23 +588,56 @@ public sealed partial class MainWindow : Window
         SaveSettings();
     }
 
-    private void Flat_Click(object? sender, RoutedEventArgs e) => SetView(false);
-    private void ThirdPerson_Click(object? sender, RoutedEventArgs e) => SetView(true);
-
-    private void SetView(bool thirdPerson)
+    private void Camera_Changed(object? sender, RoutedEventArgs e)
     {
+        if (!_ready) return;
+        Playfield.Camera.Follow = (HeadFollow)FollowPicker.SelectedIndex;
+        Playfield.Camera.Portrait = PortraitToggle.IsChecked == true;
+        Playfield.Camera.HideCabinet = HideCabinetToggle.IsChecked == true;
+        Playfield.InvalidateVisual();
+        SaveSettings();
+    }
+
+    private void Shoulder_Click(object? sender, RoutedEventArgs e)
+    {
+        Playfield.Camera.Reset();
+        Playfield.InvalidateVisual();
+        SaveSettings();
+    }
+
+    private void Side_Click(object? sender, RoutedEventArgs e) => SetOrbit(-1.46f, .15f, 14, -.4f);
+    private void Above_Click(object? sender, RoutedEventArgs e) => SetOrbit(-.18f, 1.24f, 16, -.4f);
+    private void Wide_Click(object? sender, RoutedEventArgs e) => SetOrbit(-.65f, .19f, 33, -.8f);
+
+    private void SetOrbit(float yaw, float pitch, float distance, float height)
+    {
+        Playfield.Camera.Reset(yaw, pitch, distance);
+        Playfield.Camera.Y = height;
+        Playfield.InvalidateVisual();
+        SaveSettings();
+    }
+
+    private void Flat_Click(object? sender, RoutedEventArgs e) => SetView(ViewLayout.Flat);
+    private void FirstPerson_Click(object? sender, RoutedEventArgs e) => SetView(ViewLayout.FirstPerson);
+    private void ThirdPerson_Click(object? sender, RoutedEventArgs e) => SetView(ViewLayout.ThirdPerson);
+    private void Dual_Click(object? sender, RoutedEventArgs e) => SetView(ViewLayout.Dual);
+
+    private void SetView(ViewLayout layout)
+    {
+        if (_settings.Layout == layout) return;
         StopEnding();
-        _settings.ThirdPerson = thirdPerson;
+        _settings.Layout = layout;
         RefreshView();
         SaveSettings();
     }
 
     private void RefreshView()
     {
-        ViewControls.IsVisible = Playfield.HasPlayer;
-        Playfield.ThirdPerson = _settings.ThirdPerson;
-        FlatButton.Classes.Set("selected", !_settings.ThirdPerson);
-        ThirdPersonButton.Classes.Set("selected", _settings.ThirdPerson);
+        Playfield.Layout = _settings.Layout;
+        FlatButton.Classes.Set("selected", _settings.Layout == ViewLayout.Flat);
+        FirstPersonButton.Classes.Set("selected", _settings.Layout == ViewLayout.FirstPerson);
+        ThirdPersonButton.Classes.Set("selected", _settings.Layout == ViewLayout.ThirdPerson);
+        DualButton.Classes.Set("selected", _settings.Layout == ViewLayout.Dual);
         Playfield.InvalidateVisual();
     }
 
@@ -624,7 +663,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var plan = await Task.Run(() => HumanPlanner.Plan(chart, cancellation.Token), cancellation.Token);
-            if (_closed || cancellation.IsCancellationRequested || _session?.Chart != chart) return;
+            if (_closed || _planning != cancellation || cancellation.IsCancellationRequested || _session?.Chart != chart) return;
             _planning = null;
             _generatedPlan = plan;
             _inputLog = null;
@@ -636,7 +675,7 @@ public sealed partial class MainWindow : Window
                 ? $"运动检查未通过：{diagnostics.Movement.Collisions.Count} 处接触碰撞、{diagnostics.Movement.SpeedLimitViolations} 处超速。" : "";
             if (_audioReady && movementWarning.Length > 0) ShowError(movementWarning);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex)
         {
             if (!_closed && !cancellation.IsCancellationRequested && _session?.Chart == chart)
@@ -667,7 +706,7 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { ShowError($"无法加载输入日志：{ex.Message}"); }
     }
 
-    private async void ClearInputLog_Click(object? sender, RoutedEventArgs e)
+    private void ClearInputLog_Click(object? sender, RoutedEventArgs e)
     {
         _generatedPlan = null;
         _inputLog = null;
@@ -676,7 +715,6 @@ public sealed partial class MainWindow : Window
         ConfigureChart();
         RefreshDiagnostics();
         SaveSettings();
-        await PlanIfNeededAsync();
     }
 
     private void RefreshInputHint()
@@ -730,7 +768,6 @@ public sealed partial class MainWindow : Window
         if (path == null) return;
         _musicPath = path;
         ConfigureChart();
-        await PlanIfNeededAsync();
     }
 
     private void PreviewSound_Click(object? sender, RoutedEventArgs e)

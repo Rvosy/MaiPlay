@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using MaiPlay.Core;
@@ -14,7 +15,6 @@ public sealed class GameView : Control
 {
     public Chart? Chart { get; set; }
     public PlaybackSession? Session { get; set; }
-    public PlaybackSession? Engine { get => Session; set => Session = value; }
     internal double Ending { get; set; } = -1;
     public double Time { get; set; }
     public SkinPack? Skin { get; set; }
@@ -35,12 +35,51 @@ public sealed class GameView : Control
         }
     }
     internal void LoadCover(string directory) => _scene.LoadCover(directory);
-    public bool ThirdPerson { get; set; }
-    public bool HasPlayer => ActiveHandReplay is not null && _motion is not null;
-    private bool ShowPlayer => ThirdPerson && HasPlayer;
+    public ViewLayout Layout
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            _expanded = false;
+            _drag = null;
+            InvalidateVisual();
+        }
+    }
+    public bool HasHandMotion => ActiveHandReplay is not null && _motion is not null;
+    internal string? RenderFailure => _scene.Failure;
+    internal bool WaitingForPlan { get; set; }
+    internal ButtonMotion? Buttons { get; set; }
+    internal CameraSettings Camera { get; set; } = new();
+    internal event Action? CameraChanged;
     private PlayerMotion? _motion;
-    private readonly ThirdPersonScene _scene = new();
-    private Point? _drag;
+    private readonly ReplayScene _scene = new();
+    private readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromSeconds(1d / 24) };
+    private readonly System.Diagnostics.Stopwatch _idleClock = new();
+    private bool AnimateIdle => Layout != ViewLayout.Flat && (WaitingForPlan || Session == null) && RenderFailure == null;
+
+    public GameView()
+    {
+        _idle.Tick += (_, _) =>
+        {
+            if (!AnimateIdle || !IsEffectivelyVisible)
+            {
+                _idle.Stop();
+                return;
+            }
+            if (TopLevel.GetTopLevel(this) is Window { WindowState: WindowState.Minimized }) return;
+            _scene.IdleTime = _idleClock.Elapsed.TotalSeconds;
+            InvalidateVisual();
+        };
+    }
+
+    private enum Gesture { Rotate, Pan, Move, Resize }
+    private (Gesture Mode, Point Last)? _drag;
+    private bool _expanded;
+    private bool HasOrbit => Layout is ViewLayout.ThirdPerson or ViewLayout.Dual;
+    private bool ShowInset => Layout == ViewLayout.Dual && !_expanded;
+    private Rect OrbitBounds => ShowInset ? Camera.Inset(Bounds.Size) : new Rect(Bounds.Size);
     private static readonly IBrush BackgroundBrush = Brush.Parse("#101216");
     private static readonly IBrush MutedBrush = Brush.Parse("#7490B4");
     private static readonly Pen RingPen = new(Brush.Parse("#314663"), .025);
@@ -59,15 +98,32 @@ public sealed class GameView : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!ShowPlayer || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        if (e.ClickCount == 2)
+        var pointer = e.GetCurrentPoint(this);
+        var point = pointer.Position;
+        var rect = OrbitBounds;
+        if (!HasOrbit || !rect.Contains(point))
         {
-            _scene.Reset();
+            if (Layout == ViewLayout.Flat || e.ClickCount != 2 || !pointer.Properties.IsLeftButtonPressed) return;
+            Camera.EyeDistance = CameraSettings.DefaultEyeDistance;
+            CameraChanged?.Invoke();
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+        if (e.ClickCount == 2 && pointer.Properties.IsLeftButtonPressed)
+        {
+            if (Layout == ViewLayout.Dual) _expanded = !_expanded;
+            else Camera.Reset();
+            CameraChanged?.Invoke();
             InvalidateVisual();
         }
         else
         {
-            _drag = e.GetPosition(this);
+            if (!pointer.Properties.IsLeftButtonPressed && !pointer.Properties.IsRightButtonPressed) return;
+            var mode = pointer.Properties.IsRightButtonPressed ? Gesture.Pan :
+                ShowInset && point.Y < rect.Y + 23 ? Gesture.Move :
+                ShowInset && point.X < rect.X + 24 && point.Y > rect.Bottom - 24 ? Gesture.Resize : Gesture.Rotate;
+            _drag = (mode, point);
             e.Pointer.Capture(this);
         }
         e.Handled = true;
@@ -76,21 +132,42 @@ public sealed class GameView : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!ShowPlayer || _drag is not { } previous) return;
-        var current = e.GetPosition(this);
-        _scene.Rotate(current - previous);
-        _drag = current;
+        if (_drag is not { } drag) return;
+        var point = e.GetPosition(this);
+        var delta = point - drag.Last;
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) delta *= .25;
+        var rect = OrbitBounds;
+        switch (drag.Mode)
+        {
+            case Gesture.Rotate:
+                Camera.Yaw = MathF.IEEERemainder(Camera.Yaw - (float)delta.X * .008f, MathF.Tau);
+                Camera.Pitch = Math.Clamp(Camera.Pitch + (float)delta.Y * .007f, -.55f, 1.54f);
+                break;
+            case Gesture.Pan:
+                Camera.Pan(delta, rect.Height);
+                break;
+            case Gesture.Move:
+                Camera.InsetX = Math.Clamp(Camera.InsetX + delta.X / Math.Max(1, Bounds.Width - rect.Width - 20), 0, 1);
+                Camera.InsetY = Math.Clamp(Camera.InsetY + delta.Y / Math.Max(1, Bounds.Height - rect.Height - 20), 0, 1);
+                break;
+            case Gesture.Resize:
+                Camera.InsetWidth = Math.Clamp((rect.Width - delta.X) / Bounds.Width, .20, .56);
+                break;
+        }
+        _drag = (drag.Mode, point);
         InvalidateVisual();
+        e.Handled = true;
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (_drag is not null) e.Pointer.Capture(null);
+        if (_drag != null) e.Pointer.Capture(null);
     }
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
+        if (_drag != null) CameraChanged?.Invoke();
         _drag = null;
         base.OnPointerCaptureLost(e);
     }
@@ -98,14 +175,21 @@ public sealed class GameView : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        if (!ShowPlayer) return;
-        _scene.Zoom(e.Delta.Y);
+        if (Layout == ViewLayout.Flat) return;
+        float steps = (float)e.Delta.Y * (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? .25f : 1);
+        if (HasOrbit && OrbitBounds.Contains(e.GetPosition(this)))
+            Camera.Distance = Math.Clamp(Camera.Distance * MathF.Pow(.89f, steps), .45f, 52);
+        else
+            Camera.EyeDistance = Math.Clamp(Camera.EyeDistance * MathF.Pow(.95f, steps), 1.8f, 3.4f);
+        CameraChanged?.Invoke();
         InvalidateVisual();
         e.Handled = true;
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        _idle.Stop();
+        _idleClock.Reset();
         _scene.Dispose();
         base.OnDetachedFromVisualTree(e);
     }
@@ -117,14 +201,36 @@ public sealed class GameView : Control
         var unit = Math.Min(Bounds.Width, Bounds.Height) / 11.8;
         if (unit <= 0) return;
         using var clip = context.PushClip(new Rect(Bounds.Size));
-        if (ShowPlayer)
+        if (Layout != ViewLayout.Flat)
         {
-            _scene.Draw(context, Bounds.Size, _motion!, Session!, Time, DrawChart, Ending);
+            var layout = _expanded ? ViewLayout.ThirdPerson : Layout;
+            _scene.Draw(context, Bounds.Size, layout, Camera, HasHandMotion ? _motion : null,
+                Session, WaitingForPlan, Buttons, Time, DrawChart, Ending);
+            if (AnimateIdle && !_idle.IsEnabled && TopLevel.GetTopLevel(this) != null)
+            {
+                _idleClock.Restart();
+                _idle.Start();
+            }
+            if (!AnimateIdle) _scene.IdleTime = 0;
+            if (ShowInset && RenderFailure == null)
+            {
+                var rect = OrbitBounds;
+                context.DrawRectangle(null, new Pen(Brushes.SlateGray, 1), rect);
+                context.DrawLine(new Pen(Brushes.LightGray, 3), new(rect.Center.X - 14, rect.Top + 9), new(rect.Center.X + 14, rect.Top + 9));
+                context.DrawLine(new Pen(Brushes.LightGray, 2), new(rect.Left + 5, rect.Bottom - 14), new(rect.Left + 14, rect.Bottom - 5));
+            }
         }
-        else
+        if (Layout == ViewLayout.Flat || RenderFailure != null)
         {
-            using var transform = context.PushTransform(Matrix.CreateScale(unit, unit) * Matrix.CreateTranslation(Bounds.Width / 2, Bounds.Height / 2));
-            DrawChart(context);
+            using (context.PushTransform(Matrix.CreateScale(unit, unit) * Matrix.CreateTranslation(Bounds.Width / 2, Bounds.Height / 2)))
+                DrawChart(context);
+            if (Layout != ViewLayout.Flat && RenderFailure is { } failure)
+            {
+                var message = new FormattedText(failure, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                    new Typeface(FontFamily.Default), 13, Brushes.LightSalmon) { MaxTextWidth = Math.Max(1, Bounds.Width - 24) };
+                context.FillRectangle(BackgroundBrush, new Rect(0, 0, Bounds.Width, message.Height + 24));
+                context.DrawText(message, new Point(12, 12));
+            }
         }
     }
 
@@ -135,7 +241,7 @@ public sealed class GameView : Control
         {
             if (Ending < AllPerfect.TitleDuration)
             {
-                if (!ShowPlayer) AllPerfect.Draw(context, Ending);
+                AllPerfect.Draw(context, Ending);
             }
             else Text(context, Session?.Achievement.DisplayText ?? "—", default, .65, Brushes.White);
             return;
@@ -569,7 +675,7 @@ public sealed class GameView : Control
     private static void Text(DrawingContext context, string value, Point center, double size, IBrush brush)
     {
         var text = new FormattedText(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"), size, brush);
+            new Typeface("Segoe UI, Microsoft YaHei UI, PingFang SC, Heiti SC"), size, brush);
         context.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2));
     }
     private static StreamGeometry Polygon(params Point[] points)

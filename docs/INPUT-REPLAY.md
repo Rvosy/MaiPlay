@@ -4,7 +4,7 @@
 
 ## 求解手顺
 
-默认进入算法游玩。没有加载日志时，打开歌曲或切换难度后自动生成手顺。整曲实际输入核验完成后点「播放」，判定器重新消费动作输入。无法分配的音符保留缺口，部分解仍可播放。位置列表和时间轴红线标出缺口与非 CP 音符。切换谱面清除已生成手顺，重开和切换 Auto Play 保留当前手顺。生成结果不写入个人设置。
+默认进入算法游玩。没有加载日志时，打开歌曲或切换难度后进入待机，点「计算手顺」生成动作。整曲实际输入核验完成后点「播放」，判定器重新消费动作输入。无法分配的音符保留缺口，部分解仍可播放。位置列表和时间轴红线标出缺口与非 CP 音符。切换谱面清除已生成手顺，重开和切换 Auto Play 保留当前手顺。生成结果不写入个人设置。
 
 手顺生成只使用 `HumanPlanner`，按配置生成局部打法候选，在同一次搜索中组合普通击打、交互、扫键和双路扫键。生成的全部移动使用同一速度模型，整曲输入由 `PlaybackSession` 核验。算法边界、毫米估算和调用方式见[配置与动作规划](HUMAN-PLANNER.md)。
 
@@ -36,7 +36,7 @@ dotnet run --project tests/MaiPlay.GameplayHarness -- --plan "歌曲目录" arti
 dotnet run --project src/MaiPlay -- samples/HandReplay --difficulty 4 --input samples/HandReplay/hands.json --preview-at 2.375 --preview-name "手顺对照"
 ```
 
-预览窗口不会写回日常设置。换谱后解除原日志并重新求解。缺少谱面或手部轨迹时，窗口会显示错误并停止预览。
+预览窗口不会写回日常设置。换谱后解除原日志，等待手动计算。缺少谱面或手部轨迹时，窗口会显示错误并停止预览。
 
 ### 批量评估
 
@@ -133,7 +133,7 @@ dotnet run --project src/MaiPlay -- samples/Gameplay/maidata.txt --input samples
 
 设置 → 判定与诊断可以加载或清空 JSON，并查看最近输入、最终判定和 Slide 剩余区。加载和清空都会重新开始。打开设置先暂停，关闭后继续保持暂停。开启传感区显示可检查按钮和各 Touch 区的 ON/OFF。
 
-默认模式为算法游玩，兼容 `--algorithm`。已保存的输入日志优先使用，清空日志后重新求解。要检查无输入状态，可用不指定日志的离线 Harness。Auto Play 走独立理想路径，不用于验证输入。
+默认模式为算法游玩，兼容 `--algorithm`。已保存的输入日志优先使用，清空日志后可点「计算手顺」。要检查无输入状态，可用不指定日志的离线 Harness。Auto Play 走独立理想路径，不用于验证输入。
 
 ## 双手回放示例
 
@@ -141,7 +141,7 @@ dotnet run --project src/MaiPlay -- samples/Gameplay/maidata.txt --input samples
 dotnet run --project src/MaiPlay -- samples/HandReplay/maidata.txt --input samples/HandReplay/hands.json
 ```
 
-示例包含普通击打、双手接双押、Touch、连续星头与换手滑动。首次启动会重新规划这份谱面。特殊技巧的手写接触用例保留在 `samples/HandTechniques`，只用于测试接触表达能力。
+示例包含普通击打、双手接双押、Touch、连续星头与换手滑动。首次启动时载入这份谱面，点「计算手顺」可重新规划。特殊技巧的手写接触用例保留在 `samples/HandTechniques`，只用于测试接触表达能力。
 
 设置 → 显示提供区域边界与编号、触区亮起、左右手位和运动拖尾四个独立开关，新配置默认全部开启，已有显式关闭的设置继续保留。蓝色实心圆代表左手，红色实心圆代表右手；按下反馈、拖尾和遮挡规则见[显示契约](specs/player-settings.md#二级设置内容)。区域底色读取判定器当前实际输入，两手同时覆盖时分为蓝、红两半。无手部归属的旧日志使用绿色，不根据 `source` 的名称猜测左右手。
 

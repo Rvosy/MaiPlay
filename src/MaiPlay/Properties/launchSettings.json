@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "MaiPlay": { "commandName": "Project" },
+    "Player3D": {
+      "commandName": "Project",
+      "environmentVariables": { "MAIPLAY_DATA_DIRECTORY": "artifacts/player-3d-data" }
+    }
+  }
+}
