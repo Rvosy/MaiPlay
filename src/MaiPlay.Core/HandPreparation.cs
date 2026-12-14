@@ -25,7 +25,7 @@ internal static class HandPreparation
         }
         if (changes.Count == 0) return plan;
 
-        var before = plan.Tracks.Count == 2 ? new PlayerMotion(plan.Replay) : null;
+        var before = plan.Tracks.Count == 2 ? TechniqueVerification.Motion(plan.Replay) : null;
         while (changes.Count > 0)
         {
             token.ThrowIfCancellationRequested();
@@ -37,7 +37,7 @@ internal static class HandPreparation
             if (!replay.Events.SequenceEqual(plan.Replay.Events)) return plan;
             if (before != null)
             {
-                var after = new PlayerMotion(replay);
+                var after = TechniqueVerification.Motion(replay);
                 // 同时考虑另一只手的避让，撤销会新增穿臂的区间，再核验留下的组合。
                 var retry = false;
                 for (var i = changes.Count - 1; i >= 0; i--)
@@ -76,8 +76,8 @@ internal static class HandPreparation
 
     private static bool Interferes(Change c, PlayerMotion before, PlayerMotion after)
     {
-        // 身体重心以当前帧前后 200ms 的手位计算，绕行可能影响这一小段相邻帧。
-        var margin = c.Detour ? .2 : 0;
+        // 绕行也会影响前后几拍的转身。
+        var margin = c.Detour ? PlayerMotion.FocusWindow : 1d / 10;
         var improved = false;
         for (var i = (long)Math.Ceiling((c.Start - margin) * PlaybackSession.LogicHz); i < (c.End + margin) * PlaybackSession.LogicHz; i++)
         {
@@ -101,7 +101,7 @@ internal static class HandPreparation
         var cadence = model.PreferredStrikeIntervalSeconds;
         var rest = new ChartPoint(track.Hand == HandSide.Left ? -.77 : .77, .64);
         var gap = (landing?.Time ?? double.PositiveInfinity) - start;
-        if (gap < cadence) return null;
+        if (gap <= PlaybackSession.LogicStep) return null;
 
         // 平滑起停的峰速为均速的 1.5 倍。够往返、放松和提前就位时才回正。
         double Travel(ChartPoint a, ChartPoint b) => Math.Max(cadence,
@@ -109,13 +109,13 @@ internal static class HandPreparation
         var recover = Travel(from, rest);
         var home = landing == null || gap >= recover + Travel(rest, landing.Position) + 3 * cadence;
         var target = home ? rest : landing!.Position;
-        var travel = Math.Min(gap, Travel(from, target));
+        var exit = Velocity(frames[i - 1], release);
+        var entry = landing != null && next + 1 < frames.Count ? Velocity(landing, frames[next + 1]) : default;
+        var travel = !home && entry != default ? gap : Math.Min(gap, Travel(from, target));
         if (travel * PlaybackSession.LogicHz > HandReplay.MaximumSamples) return null;
-        // 本来就要立刻移动的快速交接保持原时序，避免减速段提前接近另一手。
-        if (!home && travel >= gap && (frames[i + 1].Position != from ||
-            frames[i + 1].Time - start < ContactTrajectoryCompiler.Pulse)) return null;
-        if (!home && (from == target || 1.5 * model.Geometry.DistanceMillimeters(from, target) >
-            travel * model.MaxSpeedMillimetersPerSecond)) return null;
+        // 为相邻采样点相减的舍入误差留出相对余量。
+        var speedRatio = model.Geometry.DistanceMillimeters(from, target) / (travel * model.MaxSpeedMillimetersPerSecond) * (1 + 1e-9);
+        if (!home && (from == target && exit == default && entry == default || speedRatio >= 1)) return null;
 
         // 双滑出口可能先原地等候再沿直线分多帧接键。保留有意安排的绕行、折返和换轨。
         // 原有帧时刻也可能参与另一只手的接触采样。
@@ -132,7 +132,7 @@ internal static class HandPreparation
         }
         var end = landing?.Time ?? start + travel;
         var prepare = home && landing != null ? Travel(rest, landing.Position) : 0;
-        var depart = end - cadence - prepare;
+        var depart = end - (entry == default ? cadence : 0) - prepare;
         // 跨到另一侧划完后，空档足够时试从身体同侧下方回手，绕开另一只正在横划的手。
         var detour = false;
         if (tryDetour && !home && from.X * rest.X < 0 && gap >= 2 * cadence && landing != null)
@@ -147,16 +147,54 @@ internal static class HandPreparation
                 depart = start + travel;
             }
         }
+        // 快速换位也要加减速。速度余量不足以走完整条三次曲线时，只缩短两端的加减速段。
+        var ramp = detour ? .5 : Math.Min(.5, 1.5 * (1 - speedRatio));
         Sample(start, travel);
         if (prepare > 0) Sample(depart, prepare);
-        var air = times.Select(time =>
+        var air = new HandFrame[times.Count];
+        // 滑条末端沿原切线抬手，接下一条扫线时也提前转向。先保留完整切向速度，
+        // 在关键帧上逐段核对速度上限，余量不足才减小惯性。
+        var carry = exit == default && entry == default ? 0d : 1d;
+        while (true)
         {
-            var p = prepare > 0 && time >= depart
-                ? ChartPoint.Lerp(rest, landing!.Position, Smooth((time - depart) / prepare))
-                : ChartPoint.Lerp(from, target, Smooth((time - start) / travel));
-            return new HandFrame(time, p, []);
-        }).ToArray();
-        return new(track.Hand, i, next, start, end, air, detour);
+            var previous = release;
+            var index = 0;
+            foreach (var time in times)
+            {
+                var p = prepare > 0 && time >= depart
+                    ? ChartPoint.Lerp(rest, landing!.Position, PlayerMotion.Ease((time - depart) / prepare, .5))
+                    : ChartPoint.Lerp(from, target, PlayerMotion.Ease((time - start) / travel, ramp));
+                if (carry > 0)
+                {
+                    p = Glide(p, exit, time - start, travel);
+                    if (landing != null) p = Glide(p, entry, end - time, prepare > 0 ? prepare : travel, -1);
+                }
+                var frame = new HandFrame(time, p, []);
+                if (!Reachable(previous, frame)) break;
+                air[index++] = previous = frame;
+            }
+            if (index == air.Length && (landing == null || Reachable(previous, landing)))
+                return new(track.Hand, i, next, start, end, air, detour);
+            if (carry == 0) return null;
+            carry = carry == 1 ? .5 : 0;
+        }
+
+        bool Reachable(HandFrame a, HandFrame b) => model.Geometry.DistanceMillimeters(a.Position, b.Position) <=
+            (b.Time - a.Time) * model.MaxSpeedMillimetersPerSecond;
+
+        static ChartPoint Velocity(HandFrame a, HandFrame b) => new((b.Position.X - a.Position.X) / (b.Time - a.Time),
+            (b.Position.Y - a.Position.Y) / (b.Time - a.Time));
+
+        ChartPoint Glide(ChartPoint point, ChartPoint velocity, double elapsed, double duration, int sign = 1)
+        {
+            if (velocity == default || elapsed >= duration) return point;
+            // Hermite 切向项 u(1-u)² 的最大值为 4/27。余势最多再送出一个掌宽的一半。
+            var distance = model.HandBodyRadiusMillimeters / model.Geometry.JudgementRadiusMillimeters;
+            duration = Math.Min(duration, 27 * distance / (4 * velocity.DistanceTo(default)));
+            if (elapsed >= duration) return point;
+            var weight = sign * carry * elapsed * Math.Pow(1 - elapsed / duration, 2);
+            return new(point.X + velocity.X * weight, point.Y + velocity.Y * weight);
+        }
 
         // 只在回放原有的 240 Hz 采样格上补帧。等待段由端点插值即可。
         void Sample(double begin, double duration)
@@ -164,19 +202,13 @@ internal static class HandPreparation
             const int hz = PlaybackSession.LogicHz;
             var first = (long)Math.Floor(begin * hz);
             var last = (long)Math.Ceiling((begin + duration) * hz);
-            for (var k = first; k < last; k += 4) Add(k);
+            for (var k = first; k < last; k += 2) Add(k);
             Add(last);
             void Add(long tick)
             {
                 var t = tick / (double)hz;
                 if (t > start && (landing == null || t < end)) times.Add(t);
             }
-        }
-
-        static double Smooth(double t)
-        {
-            t = Math.Clamp(t, 0, 1);
-            return t * t * (3 - 2 * t);
         }
     }
 }

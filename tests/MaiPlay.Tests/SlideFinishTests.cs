@@ -5,10 +5,30 @@ namespace MaiPlay.Tests;
 public sealed class SlideFinishTests
 {
     [Theory]
+    [InlineData("7/3<6[8:1],7/3h[4:1],,,7/4", HandSide.Left)]
+    [InlineData("2/6>3[8:1],2/6h[4:1],,,2/5", HandSide.Right)]
+    public void AFreeHandCanPickUpTheSlideInsideTheHeldButton(string notes, HandSide moving)
+    {
+        var chart = SimaiParser.ParseChart($"(145){{8}}{notes},E", first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved);
+        var note = chart.Notes.Single(n => n.Kind == NoteKind.Slide);
+        var hold = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Kind == NoteKind.Hold);
+        var path = Assert.Single(plan.Strokes, s => s.NoteId == note.Id);
+        Assert.Equal(moving, path.Hand);
+        Assert.NotEqual(hold.Hand, path.Hand);
+        Assert.Equal(note.SlideStartTime, path.Start, 6);
+        Assert.Equal(chart.Notes[hold.NoteId].EndTime, hold.End, 6);
+        var point = plan.Replay.PoseAt(path.Hand, path.Start)!.Position;
+        Assert.True(point.DistanceTo(default) < 1);
+        Assert.Equal(0, plan.Replay.PoseAt(path.Hand, path.End)!.Position.DistanceTo(note.SlidePath!.PointAt(1)), 6);
+    }
+
+    [Theory]
     [InlineData("1-5[4:1]")]
     [InlineData("7>2[4:2]")]
     [InlineData("4p8[4:2]")]
-    [InlineData("8-4[4:4]")]
+    [InlineData("8-4[4:2]")]
     public void CleanSlideContinuesAlongPathAfterFirstPerfect(string source)
     {
         var chart = SimaiParser.ParseChart($"(150){{1}}{source},E", first: 1);

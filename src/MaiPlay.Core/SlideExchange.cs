@@ -74,8 +74,8 @@ internal static class SlideExchange
         if (relay)
         {
             // 双手换轨可能把交叉移到末尾。只接受整个动作的三维干涉减少的换手。
-            var before = new PlayerMotion(plan.Replay);
-            var after = new PlayerMotion(replay);
+            var before = TechniqueVerification.Motion(plan.Replay);
+            var after = TechniqueVerification.Motion(replay);
             var gain = 0;
             for (var i = (int)(lift * PlaybackSession.LogicHz); i < end * PlaybackSession.LogicHz; i++)
             {

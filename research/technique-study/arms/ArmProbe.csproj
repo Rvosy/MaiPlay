@@ -11,6 +11,6 @@
       <HintPath>$(CoreAssembly)</HintPath>
     </Reference>
     <PackageReference Include="Avalonia" Version="11.3.22" />
-    <Compile Include="$(Motion);$(Rendering)/PlayerModel.cs;$(Rendering)/SceneCamera.cs;$(Rendering)/CabinetModel.cs" />
+    <Compile Include="$(Motion);$([System.IO.Path]::GetDirectoryName('$(Motion)'))/PlayerMotion.*.cs;$(Rendering)/PlayerModel.cs;$(Rendering)/SceneCamera.cs;$(Rendering)/CabinetModel.cs" />
   </ItemGroup>
 </Project>

@@ -126,12 +126,37 @@ internal sealed class Observation
     private readonly SortedDictionary<string, int> _parts = new(StringComparer.Ordinal);
     private readonly List<Window> _windows = [];
     private int _limbTicks;
-    private readonly PalmMotion _left = new(), _right = new();
+    private readonly JointMotion _left = new(), _right = new();
+    private readonly JointMotion _leftElbow = new(), _rightElbow = new();
+    private Vector3? _previousChest;
+    private double _lateralTravel;
+    private int _bent;
+    private float _minWristDot = 1;
+    private float _peakLean, _peakTurn, _peakShoulderDrift;
+    private readonly JointMotion _leftShoulder = new(), _rightShoulder = new();
 
     public void Add(PlayerPose pose, long tick, int down, HashSet<(string Left, string Right)> pairs)
     {
         _left.Add(pose.Left.Palm);
         _right.Add(pose.Right.Palm);
+        _leftElbow.Add(pose.Left.Elbow);
+        _rightElbow.Add(pose.Right.Elbow);
+        if (_previousChest is { } previous) _lateralTravel += Math.Abs(pose.Chest.X - previous.X);
+        _previousChest = pose.Chest;
+        _peakLean = Math.Max(_peakLean, Math.Abs(pose.Chest.X));
+        var forward = Vector3.Transform(Vector3.UnitZ, pose.Torso);
+        _peakTurn = Math.Max(_peakTurn, Math.Abs(MathF.Atan2(forward.X, forward.Z)));
+        var center = pose.Chest - forward * .37f;
+        var span = Vector3.Transform(Vector3.UnitX, pose.Torso) * 1.04f;
+        _leftShoulder.Add(pose.Left.Shoulder);
+        _rightShoulder.Add(pose.Right.Shoulder);
+        _peakShoulderDrift = Math.Max(_peakShoulderDrift, Math.Max(
+            Vector3.Distance(center - span, pose.Left.Shoulder), Vector3.Distance(center + span, pose.Right.Shoulder)));
+        static float Flexion(ArmPose arm) => Vector3.Dot(Vector3.Normalize(arm.Palm - arm.Wrist),
+            Vector3.Normalize(arm.Wrist - arm.Elbow));
+        var flex = Math.Min(Flexion(pose.Left), Flexion(pose.Right));
+        if (flex < .7071f) _bent++;
+        _minWristDot = Math.Min(_minWristDot, flex);
         if (pairs.Count == 0) return;
         _touching[down]++;
         if (_windows.Count == 0 || _windows[^1].End != tick) _windows.Add(new(tick));
@@ -156,6 +181,16 @@ internal sealed class Observation
         palmDistance = Math.Round(_left.Distance + _right.Distance, 4),
         peakPalmSpeed = Math.Round(Math.Max(_left.PeakSpeed, _right.PeakSpeed), 4),
         peakVelocityChange = Math.Round(Math.Max(_left.PeakVelocityChange, _right.PeakVelocityChange), 4),
+        palmVelocityChangeRms = JointMotion.Rms(_left, _right),
+        elbowVelocityChangeRms = JointMotion.Rms(_leftElbow, _rightElbow),
+        peakElbowSpeed = Math.Round(Math.Max(_leftElbow.PeakSpeed, _rightElbow.PeakSpeed), 4),
+        bentWristTicks = _bent, peakWristDegrees = Math.Round(Math.Acos(Math.Clamp(_minWristDot, -1, 1)) * 180 / Math.PI, 4),
+        peakShoulderDrift = Math.Round(_peakShoulderDrift, 4),
+        peakShoulderSpeed = Math.Round(Math.Max(_leftShoulder.PeakSpeed, _rightShoulder.PeakSpeed), 4),
+        shoulderVelocityChangeRms = JointMotion.Rms(_leftShoulder, _rightShoulder),
+        lateralTravel = Math.Round(_lateralTravel, 4),
+        peakLateralOffset = Math.Round(_peakLean, 4),
+        peakTurnDegrees = Math.Round(_peakTurn * 180 / Math.PI, 4),
         partPairTicks = _parts, windows = _windows.Count,
         intervals = _windows.Select(w => new[] { w.Start, w.End }),
         longest = _windows.OrderByDescending(w => w.End - w.Start).Take(3).Select(w => new
@@ -168,9 +203,13 @@ internal sealed class Observation
     };
 }
 
-internal sealed class PalmMotion
+internal sealed class JointMotion
 {
     private Vector3? _position, _velocity;
+    private double _squaredChanges;
+    private int _samples;
+    public static double Rms(JointMotion left, JointMotion right) =>
+        Math.Round(Math.Sqrt((left._squaredChanges + right._squaredChanges) / Math.Max(1, left._samples + right._samples)), 6);
     public double Distance { get; private set; }
     public float PeakSpeed { get; private set; }
     public float PeakVelocityChange { get; private set; }
@@ -183,7 +222,11 @@ internal sealed class PalmMotion
             var velocity = (point - previous) * PlaybackSession.LogicHz;
             PeakSpeed = Math.Max(PeakSpeed, velocity.Length());
             if (_velocity is { } before)
+            {
                 PeakVelocityChange = Math.Max(PeakVelocityChange, Vector3.Distance(before, velocity));
+                _squaredChanges += Vector3.DistanceSquared(before, velocity);
+                _samples++;
+            }
             _velocity = velocity;
         }
         _position = point;

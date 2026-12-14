@@ -48,7 +48,7 @@ internal static class LockedSweep
             while (end < demands.Count && Inner(demands[end]))
             {
                 var gap = demands[end].Start - demands[end - 1].Start;
-                var step = SectorStep(demands[end - 1], demands[end]);
+                var step = TouchArc.SectorStep(demands[end - 1], demands[end]);
                 if (gap <= 0 || gap > HumanMotionModel.FastSweepIntervalSeconds ||
                     Math.Abs(step) is not (1 or 2) || direction != 0 && Math.Sign(step) != direction) break;
                 direction = Math.Sign(step);
@@ -85,10 +85,6 @@ internal static class LockedSweep
         static bool Inner(GameplayDemand d) => d.Note is { Kind: NoteKind.Touch, TouchArea: ['B' or 'E', _] };
     }
 
-    // 从正上方起每半键为一格。外键、A 和 B 在奇数格，E 在偶数格。
-    private static int Sector(GameplayDemand d) => 2 * (d.Target[^1] - '1') + (d.Target[0] == 'E' ? 0 : 1);
-    private static int SectorStep(GameplayDemand a, GameplayDemand b) => (Sector(b) - Sector(a) + 24) % 16 - 8;
-
     private static int? SkippedKey(PatternSegment p)
     {
         if (p.Kind is not (PatternKind.HoldSweep or PatternKind.Stair)) return null;
@@ -110,44 +106,10 @@ internal static class LockedSweep
 
         public void Sweep(HandSide hand, GameplayDemand[] notes)
         {
-            var points = new List<ContactPoint>();
-            // 掌缘先于掌心触发普通键，给输入采样留一帧。
-            var shift = notes.Any(n => n.Note.Kind == NoteKind.Tap && !n.Note.IsEx)
-                ? HeadJudgements.TapCriticalWindow - PlaybackSession.LogicStep : 0;
-            for (var i = 0; i < notes.Length; i++)
-            {
-                var n = notes[i];
-                var next = i + 1 < notes.Length ? notes[i + 1] : null;
-                var start = n.Start + shift;
-                var end = next?.Start + shift ?? Math.Max(n.End, start + PlaybackSession.LogicStep);
-                // 沿圆弧连续转动。收在长条上时，最后一格逐渐向外展开，给下一圈的手让位。
-                var count = next == null ? 1 : (int)Math.Ceiling((end - start) * PlaybackSession.LogicHz);
-                var sector = Sector(n);
-                var step = next == null ? 0 : SectorStep(n, next);
-                var radius = Radius(n);
-                var delta = next == null ? 0 : Radius(next) - radius;
-                for (var j = 0; j < count; j++)
-                {
-                    var t = (double)j / count;
-                    var point = SlidePath.Polar((sector + step * t - 4) * Math.PI / 8, radius + delta * t);
-                    points.Add(new(start + (end - start) * t, point));
-                }
-                _strokes.Add(new(n.Id, hand, start, end, InputChannel.Touch, HandTechnique.Rotation)
-                {
-                    Method = "locked-sweep", SweepFromNoteId = i == 0 ? null : notes[i - 1].Id
-                });
-            }
-            points.Add(points[^1] with { Time = _strokes[^1].End });
-            Frames(hand).AddRange(ContactFrames(points.ToArray(), InputChannel.Touch, 0));
+            var arc = TouchArc.Trace(hand, notes, "locked-sweep");
+            _strokes.AddRange(arc.Strokes);
+            Frames(hand).AddRange(arc.Frames);
         }
-
-        private static double Radius(GameplayDemand d) => d.Note.Kind switch
-        {
-            // B、E 两圈的中心距比掌半径略小。掌心保持在 B 圈，用掌缘扫 E，给压在外侧的手腕让位。
-            NoteKind.Touch => SlidePath.TouchPosition("B1").DistanceTo(default),
-            NoteKind.Hold => 1,
-            _ => SlidePath.TouchPosition("A1").DistanceTo(default)
-        };
 
         public void Return(HandSide hand, ChartNote n)
         {

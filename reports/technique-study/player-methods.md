@@ -107,3 +107,21 @@ dotnet run --project "$study/dual" -c Release -- --cut $chart 6 814 "$out/000833
 ```powershell
 BBDown https://www.bilibili.com/video/BV1uyyWYTEb2/ --interactive false --skip-cover --skip-subtitle --force-http false --video-only --video-ascending -q "360P 流畅,480P 清晰" -p 1
 ```
+
+## 连扫、预划与锁手对照
+
+以 `8e011be` 为基线，用同一批 226 张 14、85 张 14+ 和 3 张 15 分别运行 `--plan-human`，再用各自版本的角色姿势驱动 [ArmProbe](../../research/technique-study/arms)。下表只列看过的重点窗口。录像时间与谱面时间均以秒为单位，视频用于辨认大致分工，实际命中和区队列由回放核验。
+
+| 录像与视频时间 | 观察 | 对应的谱面动作 |
+|---|---|---|
+| [如龙扫教学](https://www.bilibili.com/video/BV1NCkLBtEcY/?t=97) 97、[三扫如龙讲解](https://www.bilibili.com/video/BV1oV51z3EXf/?t=98) 98–100.6、[Regulus](https://www.bilibili.com/video/BV1365J6mE1n/?t=88) 88.5–89.95 | 教学能看到单手整扫和分段处理两种选择 | 87.170 起右手 2345、左手 3456。88.585 的 5432、91.415 的 7812 都保留四键，后者由右手接 2 长按 |
+| [Re:Unknown X](https://www.bilibili.com/video/BV1D2nbzKE9x/?t=129) 129.6–151 | 三键为一组交替，接一条长扫 | 123.789 起左 765、右 876、左 187、右 218、左 3218765 |
+| [Sage](https://www.bilibili.com/video/BV1oHyrBsE5d/?t=30) 30.97–31.7 | 右手顺右侧快速下扫 | 34.371 起右手连扫 1234 |
+| [系ぎて 白谱](https://www.bilibili.com/video/BV1WJPie6EuC/?t=112) 112.32–117.5 | 两手迅速划过镜像回环，等拍再接尾 | 114.974–115.470 预划两轨，119.207 再入屏补尾 |
+| [Straight into the lights](https://www.bilibili.com/video/BV1H4Q6BmEXX/?t=65) 65.18–69.5 | 左掌守 C，右手沿多段轨道划到折点后离屏 | 69.333–70.133 右手预划。72.000 右手守下一根 C，73.800 左手补尾 |
+| [エータ・ベータ・イータ](https://www.bilibili.com/video/BV1gRs5zuEEC/?t=51) 51.7–60.6 | 一手守 C，另一手绕圈 | 52.90–56.77 和 58.065–60.645 的双臂网格相交采样分别从 314、242 降到 0 |
+| [False Amber](https://www.bilibili.com/video/BV1XwMz6XEh5/?t=27) 27.5–28.45 | 左掌沿外圈连续扫过 | 13.636 起左掌沿 D/A 圈连扫，14.318 接末拍触区组 |
+
+按配置识别结果，去掉首尾双押中不参与扫动的另一键。同侧快扫取全部落在 1–4 或 5–8 的同向相邻串，至少三键，每步至多 100 毫秒。如龙扫另按每四键一组统计。整串须同手，且第二键起每颗都续接前一键。同侧快扫从 2,206/2,603 增至 2,603/2,603，如龙扫从 23/29 增至 29/29。此范围不含所有跨侧扫或未识别片段。
+
+两版逐音符判定等级一致，均解出 294/314 张，20 张未解谱均为 14。按 240 Hz 检查两臂渲染三角面，含手指的相交采样从 79,531 降至 11,828。312 张减少，2 张持平。持续相交会跨多个采样，另有 2,340 个原先未相交的时刻出现相交。峰值转身角从 27.48° 降至 12.43°。按各谱采样数加权，掌心相邻采样速度变化的均方根从 1.486 降至 1.131，肘部从 1.188 降至 0.948。数值使用角色场景坐标，不能代替真人动作测量。
