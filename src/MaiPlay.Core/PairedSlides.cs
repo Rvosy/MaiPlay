@@ -100,6 +100,8 @@ internal static class PairedSlides
     {
         var touches = plan.Chart.Notes.Where(n => n.Kind == NoteKind.Touch && Math.Abs(n.Time - a.SlideStartTime) < Epsilon)
             .Select(n => n.Id).ToHashSet();
+        if (touches.Count == 0) return null;
+        if (PullFromChord(plan, a, b, touches, model, token) is { } pulled) return pulled;
         var removed = plan.Strokes.Where(s => touches.Contains(s.NoteId)).ToArray();
         if (removed.Length == 0) return null;
         var trial = plan with { Strokes = plan.Strokes.Except(removed).ToArray() };
@@ -121,19 +123,54 @@ internal static class PairedSlides
         var left = FindWindow(trial, HandSide.Left, a, b, model);
         var right = FindWindow(trial, HandSide.Right, a, b, model);
         if (left is null || right is null) return null;
-        var result = TryPair(trial, left, right, a, b, model, token, touches: touches);
-        if (result == trial) return null;
-        var diagnostics = result.Diagnostics!;
-        var usage = new Dictionary<string, int>(diagnostics.TechniqueUsage);
-        foreach (var stroke in removed)
+        var result = TryPair(plan, left, right, a, b, model, token, touches: touches);
+        return result == plan ? null : result;
+    }
+
+    // 同拍复打和 Touch 群一起出现时，先在两条轨的起点按键，再就地入屏。逐点分手会占掉复打的手。
+    private static HandPlan? PullFromChord(HandPlan plan, ChartNote a, ChartNote b, IReadOnlySet<int> touches,
+        HumanMotionModel model, CancellationToken token)
+    {
+        if (a.StartPosition == b.StartPosition || a.SlidePath!.IsWifi) return null;
+        var at = a.SlideStartTime;
+        var keys = plan.Chart.Notes.Where(n => n.Kind == NoteKind.Tap && Math.Abs(n.Time - at) < Epsilon &&
+            (n.StartPosition == a.StartPosition || n.StartPosition == b.StartPosition)).ToArray();
+        if (keys.Length != 2 || keys[0].StartPosition == keys[1].StartPosition) return null;
+        var ids = new HashSet<int>(touches) { a.Id, b.Id, keys[0].Id, keys[1].Id };
+        var local = new List<HandTrack>();
+        var added = new List<PlannedStroke>();
+        foreach (var slide in new[] { a, b }.OrderBy(n => SlidePath.ButtonPosition(n.StartPosition).X))
         {
-            if (!usage.TryGetValue(stroke.Method, out var count)) continue;
-            if (count == 1) usage.Remove(stroke.Method);
-            else usage[stroke.Method] = count - 1;
+            var hand = local.Count == 0 ? HandSide.Left : HandSide.Right;
+            var key = keys.Single(k => k.StartPosition == slide.StartPosition);
+            var button = SlidePath.ButtonPosition(key.StartPosition, CabinetGeometry.ButtonRadius);
+            // 按照从键帽入屏和沿轨下推的路程分配时间，避免压键后留在原地再超速追尾。
+            var path = slide.SlidePath!;
+            var reach = CabinetGeometry.ButtonFace(button).DistanceTo(path.PointAt(0));
+            var travel = (slide.EndTime - at - Pulse) * reach / (reach + path.Length);
+            var start = at + Pulse + Math.Max(PlaybackSession.LogicStep, travel);
+            if (start + PlaybackSession.LogicStep >= slide.EndTime) return null;
+            var press = ContactFrames([new(at, button), new(at + Pulse, button)], InputChannel.Button, 0);
+            var pull = ContactFrames(SlidePoints(slide, slide.EndTime - start), InputChannel.Touch, start - slide.SlideStartTime);
+            local.Add(new(hand, [.. press, .. pull]));
+            added.Add(new(key.Id, hand, at, at + Pulse, InputChannel.Button) { Method = "paired-slide-button" });
+            added.Add(new(slide.Id, hand, start, pull[^1].Time, InputChannel.Touch, HandTechnique.Slide) { Method = "paired-slide" });
         }
-        var covered = diagnostics.CoveredDemands.Where(c => !touches.Contains(c.DemandId))
-            .Concat(touches.Select(id => new CoveredDemand(id, [a.Id, b.Id]))).ToArray();
-        return result with { Diagnostics = diagnostics with { TechniqueUsage = usage, CoveredDemands = covered } };
+
+        if (!model.Analyze(local).SatisfiesMotionConstraints) return null;
+        var notes = plan.Chart.Notes.Where(n => ids.Contains(n.Id));
+        if (!new DemandCoverageProbe(plan.Chart).IsCoveredTogether(notes, new HandReplay(local).Events)) return null;
+        var tracks = new List<HandTrack>();
+        foreach (var t in local)
+        {
+            var strokes = plan.Strokes.Where(s => s.Hand == t.Hand).ToArray();
+            var track = FanSweep.Join(plan.Replay.TrackFor(t.Hand), strokes.Where(s => !ids.Contains(s.NoteId)),
+                strokes.Where(s => ids.Contains(s.NoteId)).ToArray(), t.Frames.ToArray(), model);
+            if (track == null) return null;
+            tracks.Add(track);
+        }
+        return TechniqueVerification.Replace(plan, tracks.ToArray(), added, model, token, replaced: touches,
+            covered: touches.Select(id => new CoveredDemand(id, [a.Id, b.Id])).ToArray());
     }
 
     private static Window? FindWindow(HandPlan plan, HandSide hand, ChartNote a, ChartNote b, HumanMotionModel model)
@@ -296,13 +333,18 @@ internal static class PairedSlides
             }
         }
         var probe = new DemandCoverageProbe(plan.Chart);
+        var covered = touches?.Select(id => new CoveredDemand(id, [a.Id, b.Id])).ToArray();
+        var group = touches == null ? null : plan.Chart.Notes.Where(n => n.Id == a.Id || n.Id == b.Id || touches.Contains(n.Id)).ToArray();
+        bool CanPull(IReadOnlyList<InputEvent> inputs) => group == null
+            ? probe.IsCoveredByInputs(a, inputs) && probe.IsCoveredByInputs(b, inputs)
+            : probe.IsCoveredTogether(group, inputs);
         foreach (var (l, r, _, _, _) in candidates.OrderBy(c => c.Pinched).ThenBy(c => c.Swapped)
                      .ThenBy(c => c.Left.Ending).ThenBy(c => c.Cost))
         {
             token.ThrowIfCancellationRequested();
             HandTrack[] local = [new(HandSide.Left, l.Frames), new(HandSide.Right, r.Frames)];
             var inputs = new HandReplay(local).Events;
-            if (!probe.IsCoveredByInputs(a, inputs) || !probe.IsCoveredByInputs(b, inputs)) continue;
+            if (!CanPull(inputs)) continue;
             var added = new List<PlannedStroke>();
             foreach (var (route, hand) in new[] { (l, HandSide.Left), (r, HandSide.Right) })
             {
@@ -320,7 +362,7 @@ internal static class PairedSlides
             }
             if (exit != null) added.Add(exit with { Method = "paired-slide-exit" });
             HandPlan? Test(Route x, Route y) => TechniqueVerification.Replace(plan,
-                [Join(left, x, model), Join(right, y, model)], added, model, token, touches);
+                [Join(left, x, model), Join(right, y, model)], added, model, token, replaced: touches, covered: covered);
             if (Test(l, r) is { } improved) return improved;
 
             // 屏上有下一条等待激活的轨时，整掌可能先扫掉它的起判区。尝试让一侧收指，维持手心轨迹和实体宽度。
@@ -329,7 +371,7 @@ internal static class PairedSlides
             foreach (var (x, y) in new[] { (l.Narrow(), r), (l, r.Narrow()) })
             {
                 var narrow = new HandReplay([new(HandSide.Left, x.Frames), new(HandSide.Right, y.Frames)]).Events;
-                if (probe.IsCoveredByInputs(a, narrow) && probe.IsCoveredByInputs(b, narrow) && Test(x, y) is { } safe)
+                if (CanPull(narrow) && Test(x, y) is { } safe)
                     return safe;
             }
         }

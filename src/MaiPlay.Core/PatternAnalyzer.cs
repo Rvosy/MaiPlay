@@ -32,6 +32,15 @@ public static class PatternAnalyzer
             {
                 segments.Add(chordStream);
                 index += chordStream.Demands.Count;
+                // 双列反向扫到同一颗键时，末拍可由任一列顺势收下。单独保留它的
+                // 续扫候选，避免被后面的交互、锚点或散打吸收。
+                if (index < ordered.Length && IsStrike(ordered[index]) &&
+                    (index + 1 == ordered.Length || time(ordered[index + 1]) > time(ordered[index]) + Epsilon) &&
+                    chordStream.Direction != chordStream.SecondDirection &&
+                    time(ordered[index]) - time(chordStream.Demands[^1]) <= HumanMotionModel.FastSweepIntervalSeconds + Epsilon &&
+                    ButtonStep(chordStream.Demands[^2].Note.StartPosition, ordered[index].Note.StartPosition) == chordStream.Direction &&
+                    ButtonStep(chordStream.Demands[^1].Note.StartPosition, ordered[index].Note.StartPosition) == chordStream.SecondDirection)
+                    segments.Add(Single(ordered[index++]));
                 continue;
             }
             var end = index + 1;

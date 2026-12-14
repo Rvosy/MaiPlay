@@ -2,7 +2,7 @@ using static MaiPlay.Core.ContactTrajectoryCompiler;
 
 namespace MaiPlay.Core;
 
-/// <summary>复打后两掌同步下拉 Wi-Fi，预留离屏分手接下一拍外键的时间。</summary>
+/// <summary>复打后或借同拍 Touch 双掌下拉 Wi-Fi，预留离屏分手接下一拍外键的时间。</summary>
 internal static class WifiExit
 {
     private const double Epsilon = 1e-8;
@@ -14,14 +14,16 @@ internal static class WifiExit
         {
             token.ThrowIfCancellationRequested();
             var at = wifi.SlideStartTime;
-            if (notes.Any(n => n.Kind == NoteKind.Slide && n.Id != wifi.Id && Math.Abs(n.SlideStartTime - at) < Epsilon) ||
-                !notes.Any(n => n.Kind == NoteKind.Tap && n.StartPosition == wifi.StartPosition && Math.Abs(n.Time - at) < Epsilon))
-                continue;
-            var keys = notes.Where(n => n.Kind is NoteKind.Tap or NoteKind.Hold &&
-                n.Time > at + Epsilon && n.Time <= wifi.EndTime + HeadJudgements.EarlyInputWindow).ToArray();
-            if (keys.Length == 0) continue;
-            var next = keys.Min(k => k.Time);
-            var chord = keys.Where(n => Math.Abs(n.Time - next) < Epsilon)
+            if (notes.Any(n => n.Kind == NoteKind.Slide && n.Id != wifi.Id && Math.Abs(n.SlideStartTime - at) < Epsilon)) continue;
+            var failed = plan.Results.Any(e => e.Note.Id == wifi.Id && e.Grade != AchievementGrade.Perfect);
+            var touches = notes.Where(n => n.Kind == NoteKind.Touch && Math.Abs(n.Time - at) < Epsilon).ToArray();
+            if (!failed && touches.Length == 0 && !notes.Any(n => n.Kind == NoteKind.Tap &&
+                n.StartPosition == wifi.StartPosition && Math.Abs(n.Time - at) < Epsilon)) continue;
+            // 抢判风险跟实际收手时刻有关。若漏划的是 Wi-Fi 本身，下一拍更远也应尝试拉完。
+            var release = plan.Strokes.Where(s => s.NoteId == wifi.Id).Select(s => s.End).DefaultIfEmpty(wifi.EndTime).Max();
+            var next = notes.Where(n => n.Kind is NoteKind.Tap or NoteKind.Hold && n.Time > at + Epsilon).MinBy(n => n.Time);
+            if (next == null || !failed && next.Time > release + HeadJudgements.EarlyInputWindow) continue;
+            var chord = notes.Where(n => n.Kind is NoteKind.Tap or NoteKind.Hold && Math.Abs(n.Time - next.Time) < Epsilon)
                 .OrderBy(n => SlidePath.ButtonPosition(n.StartPosition).X).ToArray();
             if (chord.Length > 2) continue;
             bool Exit(int id) => chord.Any(n => n.Id == id);
@@ -29,21 +31,23 @@ internal static class WifiExit
             // A 区有时会意外吃掉两键。只在没有独立落键时补双押，已有的长按和分手不改。
             if (strikes.Length == 0)
             {
-                if (chord.Length != 2 || chord.Any(n => n.Kind != NoteKind.Tap)) continue;
+                if (next.Time > release + HeadJudgements.EarlyInputWindow ||
+                    chord.Length != 2 || chord.Any(n => n.Kind != NoteKind.Tap)) continue;
             }
             else if (strikes.Length != chord.Length || strikes.DistinctBy(s => s.Hand).Count() != chord.Length ||
                 strikes.DistinctBy(s => s.NoteId).Count() != chord.Length ||
-                !plan.Errors.Any(e => e.Note.Id == wifi.Id || Exit(e.Note.Id))) continue;
-            plan = TryExit(plan, wifi, chord, strikes, model, token);
+                !failed && !plan.Errors.Any(e => Exit(e.Note.Id))) continue;
+            plan = TryExit(plan, wifi, chord, strikes, touches, model, token);
         }
         return plan;
     }
 
     private static HandPlan TryExit(HandPlan plan, ChartNote wifi, ChartNote[] chord, PlannedStroke[] strikes,
-        HumanMotionModel model, CancellationToken token)
+        ChartNote[] touches, HumanMotionModel model, CancellationToken token)
     {
-        var old = plan.Strokes.Where(s => s.NoteId == wifi.Id).ToArray();
-        var keep = plan.Strokes.Where(s => s.NoteId != wifi.Id).ToArray();
+        var touchIds = touches.Select(n => n.Id).ToHashSet();
+        var old = plan.Strokes.Where(s => s.NoteId == wifi.Id || touchIds.Contains(s.NoteId)).ToArray();
+        var keep = plan.Strokes.Where(s => s.NoteId != wifi.Id && !touchIds.Contains(s.NoteId)).ToArray();
         double Onset(PlannedStroke stroke)
         {
             var note = plan.Chart.Notes[stroke.NoteId];
@@ -80,6 +84,8 @@ internal static class WifiExit
             finish = Math.Min(finish, (strike?.Start ?? key.Time) - depart - PlaybackSession.LogicStep);
         }
         var probe = new DemandCoverageProbe(plan.Chart);
+        var targets = touches.Prepend(wifi);
+        var covered = touches.Select(n => new CoveredDemand(n.Id, [wifi.Id])).ToArray();
         // 先按进掌和拉动的路程分配时间。若掌沿擦到下一拍的 A 区，再提前入场或赶在抢判窗口前收手。
         var deadline = PlannerTimingFeedback.LastTickBeforeEarlyWindow(chord[0].Time);
         foreach (var (enter, end) in new[] { (Math.Max(preferred, start), finish), (start, finish), (start, deadline) }.Distinct())
@@ -90,7 +96,7 @@ internal static class WifiExit
                 InputChannel.Touch, 0))).ToArray();
             var inputs = new HandReplay(local).Events;
             if (inputs.Any(e => e.IsDown && e.Time > deadline && chord.Any(n => e.Area == $"A{n.StartPosition}")) ||
-                !probe.IsCoveredByInputs(wifi, inputs)) continue;
+                !probe.IsCoveredTogether(targets, inputs)) continue;
             var tracks = new List<HandTrack>();
             var added = new List<PlannedStroke>();
             for (var i = 0; i < hands.Length; i++)
@@ -111,8 +117,10 @@ internal static class WifiExit
                 if (track == null) break;
                 tracks.Add(track);
             }
-            if (tracks.Count == 2 && TechniqueVerification.Replace(plan, tracks.ToArray(), added, model, token) is { } result)
-                return result;
+            if (tracks.Count != 2) continue;
+            // 确认整谱中同拍 Touch 也全部达到 CP，才把原先逐个点按改记为覆盖。
+            if (TechniqueVerification.Replace(plan, tracks.ToArray(), added, model, token,
+                replaced: touchIds, covered: covered) is { } result) return result;
         }
         return plan;
     }

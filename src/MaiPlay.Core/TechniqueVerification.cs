@@ -3,12 +3,56 @@ namespace MaiPlay.Core;
 /// <summary>跨多个节拍重排动作后，用搜索时的谱面分段核对最终判定。</summary>
 internal static class TechniqueVerification
 {
+    // 局部方案只接入第一次落手到最后一次抬手。前后离屏移动由原谱相邻动作决定，
+    // 移交给另一手后，原手可以只重连空档，也可以整条撤下。
+    internal static HandTrack[]? Join(HandPlan plan, IReadOnlySet<int> ids,
+        Func<HandSide, IReadOnlyList<HandFrame>?> framesFor, HumanMotionModel model)
+    {
+        var tracks = new List<HandTrack>();
+        foreach (var hand in new[] { HandSide.Left, HandSide.Right })
+        {
+            var track = plan.Replay.TrackFor(hand);
+            var frames = framesFor(hand);
+            var old = plan.Strokes.Where(s => s.Hand == hand && ids.Contains(s.NoteId)).ToArray();
+            if (frames is not { Count: > 0 } && old.Length == 0)
+            {
+                if (track != null) tracks.Add(track);
+                continue;
+            }
+
+            HandFrame[] contact = [];
+            if (frames is { Count: > 0 })
+            {
+                var first = 0;
+                var last = frames.Count - 1;
+                while (first < frames.Count && frames[first].Contacts.Count == 0) first++;
+                while (last > first && frames[last - 1].Contacts.Count == 0) last--;
+                if (first >= last || frames[last].Contacts.Count != 0) return null;
+                contact = frames.Skip(first).Take(last - first + 1).ToArray();
+            }
+
+            var keep = plan.Strokes.Where(s => s.Hand == hand && !ids.Contains(s.NoteId)).ToArray();
+            if (keep.Length == 0)
+            {
+                if (contact.Length > 0) tracks.Add(new(hand, contact));
+                continue;
+            }
+            var joined = FanSweep.Join(track, keep, old, contact, model);
+            if (joined == null) return null;
+            tracks.Add(joined);
+        }
+        return tracks.ToArray();
+    }
+
     // 本地验证只能说明动作可行。替换后整谱重放，目标须全 CP，其他音符只允许保持原判或提升为 CP。
     internal static HandPlan? Replace(HandPlan plan, HandTrack[] tracks, IReadOnlyList<PlannedStroke> added,
         HumanMotionModel model, CancellationToken token, IReadOnlySet<int>? affected = null,
-        Func<IReadOnlyList<SlideTrace>, bool>? acceptTrace = null)
+        Func<IReadOnlyList<SlideTrace>, bool>? acceptTrace = null, IReadOnlySet<int>? replaced = null,
+        IReadOnlyList<CoveredDemand>? covered = null)
     {
         var ids = added.Select(s => s.NoteId).ToHashSet();
+        // 覆盖和交接可以让原动作消失。仍要求这些音符由新轨迹通过实际判定。
+        if (replaced != null) ids.UnionWith(replaced);
         var strokes = plan.Strokes.Where(s => !ids.Contains(s.NoteId)).Concat(added).OrderBy(s => s.Start).ToArray();
         var movement = model.Analyze(tracks, strokes);
         if (!movement.SatisfiesMotionConstraints) return null;
@@ -35,15 +79,21 @@ internal static class TechniqueVerification
             else usage[s.Method] = count - 1;
         }
         foreach (var s in added) usage[s.Method] = usage.GetValueOrDefault(s.Method) + 1;
+        var connections = diagnostics.SlideConnections;
+        if (connections.Any(link => ids.Contains(link.PreviousId) || ids.Contains(link.NextId)))
+            connections = SlideConnections.Measure(plan.Chart, tracks, strokes, model.Geometry);
+        var remaining = diagnostics.CoveredDemands.Where(c => !ids.Contains(c.DemandId));
         return plan with
         {
             Tracks = tracks, Replay = replay, Strokes = strokes, Results = results, Achievement = achievement,
             DXScore = dx, Gaps = plan.Gaps.Where(g => failed.Contains(g.NoteId)).ToArray(),
             Diagnostics = diagnostics with
             {
-                Movement = movement, TechniqueUsage = usage,
+                Movement = movement, TechniqueUsage = usage, SlideConnections = connections,
                 Patterns = failed.Count == plan.Errors.Count ? diagnostics.Patterns : Patterns(plan.Chart, results, token),
-                CoveredDemands = diagnostics.CoveredDemands.Where(c => !ids.Contains(c.DemandId)).ToArray()
+                CoveredDemands = covered is { Count: > 0 }
+                    ? remaining.Concat(covered).OrderBy(c => c.DemandId).ToArray()
+                    : remaining.ToArray()
             }
         };
     }

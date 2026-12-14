@@ -85,6 +85,43 @@ internal static class SlowSlide
         return plan;
     }
 
+    // 先让短轨走完，再清慢轨的前段。两条轨须一起重判，提前单独评估预划会漏掉这个解。
+    private static HandPlan? DeferPrefix(HandPlan plan, Dictionary<HandSide, HandTrack> tracks,
+        List<PlannedStroke> keep, PlannedStroke prefix, PlannedStroke tail, Split split,
+        HumanMotionModel model, CancellationToken token)
+    {
+        foreach (var gap in plan.Gaps)
+        {
+            var note = plan.Chart.Notes[gap.NoteId];
+            if (note.SlidePath is not { IsWifi: false, Segments.Count: 1 } || note.IsHeadless ||
+                note.SlideStartTime >= prefix.End || note.EndTime <= prefix.Start || note.EndTime >= tail.Start ||
+                plan.Diagnostics!.SlideConnections.Any(c => c.PreviousId == note.Id || c.NextId == note.Id)) continue;
+            var motion = CreateMotions(plan.Chart with { Notes = [note] }, token).Single();
+            var path = ContactFrames(motion.FullPath ?? motion.Points, InputChannel.Touch, 0);
+            var shift = path[^1].Time + model.PreferredStrikeIntervalSeconds - prefix.Start;
+            if (shift <= 0 || prefix.End + shift >= tail.Start) continue;
+            var delayed = split.Prefix.Select(f => f with { Time = f.Time + shift }).ToArray();
+            var other = Other(prefix.Hand);
+            var booked = keep.Append(tail);
+            var first = Insert(tracks.GetValueOrDefault(other), other, booked, [], path, model);
+            if (first == null) continue;
+            var second = Insert(tracks[prefix.Hand], prefix.Hand, booked, [prefix], delayed, model);
+            if (second == null) continue;
+            var added = new PlannedStroke[]
+            {
+                new(note.Id, other, path[0].Time, path[^1].Time, InputChannel.Touch, HandTechnique.Slide)
+                    { Method = "slide-gap" },
+                prefix with { Start = delayed[0].Time, End = delayed[^1].Time },
+                tail
+            };
+            var adjusted = split with { Prefix = delayed };
+            if (TechniqueVerification.Replace(plan, new[] { first, second }.OrderBy(t => t.Hand).ToArray(),
+                added, model, token, acceptTrace: trace => adjusted.WaitsForTail(prefix.NoteId, trace)) is { } result)
+                return result;
+        }
+        return null;
+    }
+
     // 两条慢轨可以错开出发。仅在尾判同拍、各有独立划手、前段之后有共同空档时成对尝试。
     private static HandPlan? Pair(HandPlan plan, ChartNote a, ChartNote b, HumanMotionModel model,
         double radiusTime, double slack, CancellationToken token)
@@ -216,6 +253,9 @@ internal static class SlowSlide
                 tracks[hand] = prefix;
                 tracks[finish] = completed;
                 var close = stroke with { Hand = finish, Start = split.Resume, End = tail[^1].Time, Method = "slide-resume" };
+                if (plan.Gaps.Count > 0 &&
+                    DeferPrefix(plan, tracks, keep, stroke, close, split, model, token) is { } deferredPair)
+                    return deferredPair;
                 var assigned = new List<PlannedStroke> { stroke, close };
                 var arranged = new Dictionary<HandSide, HandTrack>(tracks);
                 Reassign(plan, stroke, close, [.. keep, stroke, close], arranged, assigned, model, token);

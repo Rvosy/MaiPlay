@@ -1,6 +1,6 @@
 namespace MaiPlay.Core;
 
-/// <summary>用单音符回放确认既有接触是否直接达到 CP，仅供搜索排序使用。</summary>
+/// <summary>用局部回放检查候选动作，最终成绩仍以整谱判定为准。</summary>
 internal sealed class DemandCoverageProbe(Chart source)
 {
     public bool IsCovered(ChartNote note, IReadOnlyList<HandTrack> tracks) =>
@@ -18,5 +18,15 @@ internal sealed class DemandCoverageProbe(Chart source)
             inputs.Select(input => input with { Time = input.Time - origin }));
         session.Advance(session.FinishTime);
         return session.GetResult(localNote)?.Grade == AchievementGrade.Perfect;
+    }
+
+    // 同拍 Touch 可能成组结算，也可能和按键共用边沿。一起回放，保留原时间轴的采样相位。
+    public bool IsCoveredTogether(IEnumerable<ChartNote> group, IReadOnlyList<InputEvent> inputs)
+    {
+        var notes = group.Select((note, i) => note with { Id = i }).ToArray();
+        var chart = source with { Notes = notes, Duration = notes.Max(n => n.EndTime) };
+        var session = new PlaybackSession(chart, PlayMode.Algorithm, inputs);
+        session.Advance(session.FinishTime);
+        return notes.All(n => session.GetResult(n)?.Grade == AchievementGrade.Perfect);
     }
 }

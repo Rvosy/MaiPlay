@@ -5,7 +5,7 @@ namespace MaiPlay.Core;
 /// <summary>分手和接触确定后，利用离屏的余量回正或提前移到下一拍上方。</summary>
 internal static class HandPreparation
 {
-    private sealed record Change(HandSide Hand, int Release, int Next, double Start, double End, HandFrame[] Air);
+    private sealed record Change(HandSide Hand, int Release, int Next, double Start, double End, HandFrame[] Air, bool Detour = false);
 
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
@@ -19,7 +19,7 @@ internal static class HandPreparation
                 if (frames[i].Contacts.Count != 0 || frames[i - 1].Contacts.Count == 0) continue;
                 var next = i + 1;
                 while (next < frames.Count && frames[next].Contacts.Count == 0) next++;
-                if (Prepare(track, i, next, model) is { } change) changes.Add(change);
+                if (Prepare(track, i, next, model, plan.Tracks.Count == 2) is { } change) changes.Add(change);
                 i = next - 1;
             }
         }
@@ -39,7 +39,19 @@ internal static class HandPreparation
             {
                 var after = new PlayerMotion(replay);
                 // 同时考虑另一只手的避让，撤销会新增穿臂的区间，再核验留下的组合。
-                if (changes.RemoveAll(c => Interferes(c, before, after)) > 0) continue;
+                var retry = false;
+                for (var i = changes.Count - 1; i >= 0; i--)
+                {
+                    var c = changes[i];
+                    if (!Interferes(c, before, after)) continue;
+                    // 绕行不合适时仍可按原计划直达下一拍。
+                    if (c.Detour && Prepare(plan.Replay.TrackFor(c.Hand)!, c.Release, c.Next, model, false) is { } direct)
+                        changes[i] = direct;
+                    else
+                        changes.RemoveAt(i);
+                    retry = true;
+                }
+                if (retry) continue;
             }
             var movement = model.Analyze(tracks, plan.Strokes);
             if (!movement.SatisfiesMotionConstraints) return plan;
@@ -64,15 +76,22 @@ internal static class HandPreparation
 
     private static bool Interferes(Change c, PlayerMotion before, PlayerMotion after)
     {
-        for (var i = (long)Math.Ceiling(c.Start * PlaybackSession.LogicHz); i < c.End * PlaybackSession.LogicHz; i++)
+        // 身体重心以当前帧前后 200ms 的手位计算，绕行可能影响这一小段相邻帧。
+        var margin = c.Detour ? .2 : 0;
+        var improved = false;
+        for (var i = (long)Math.Ceiling((c.Start - margin) * PlaybackSession.LogicHz); i < (c.End + margin) * PlaybackSession.LogicHz; i++)
         {
             var time = i / (double)PlaybackSession.LogicHz;
-            if (PlayerMotion.Overlap(after.At(time)) && !PlayerMotion.Overlap(before.At(time))) return true;
+            var hit = PlayerMotion.Overlap(after.At(time));
+            if (!hit && !c.Detour) continue;
+            var was = PlayerMotion.Overlap(before.At(time));
+            if (hit && !was) return true;
+            improved |= was && !hit && time >= c.Start && time < c.End;
         }
-        return false;
+        return c.Detour && !improved;
     }
 
-    private static Change? Prepare(HandTrack track, int i, int next, HumanMotionModel model)
+    private static Change? Prepare(HandTrack track, int i, int next, HumanMotionModel model, bool tryDetour)
     {
         var frames = track.Frames;
         var release = frames[i];
@@ -114,6 +133,20 @@ internal static class HandPreparation
         var end = landing?.Time ?? start + travel;
         var prepare = home && landing != null ? Travel(rest, landing.Position) : 0;
         var depart = end - cadence - prepare;
+        // 跨到另一侧划完后，空档足够时试从身体同侧下方回手，绕开另一只正在横划的手。
+        var detour = false;
+        if (tryDetour && !home && from.X * rest.X < 0 && gap >= 2 * cadence && landing != null)
+        {
+            var via = new ChartPoint(rest.X, 1);
+            var distance = Math.Max(from.DistanceTo(via), via.DistanceTo(to));
+            if (3 * distance * model.Geometry.JudgementRadiusMillimeters <= gap * model.MaxSpeedMillimetersPerSecond)
+            {
+                detour = true;
+                target = rest = via;
+                travel = prepare = gap / 2;
+                depart = start + travel;
+            }
+        }
         Sample(start, travel);
         if (prepare > 0) Sample(depart, prepare);
         var air = times.Select(time =>
@@ -123,7 +156,7 @@ internal static class HandPreparation
                 : ChartPoint.Lerp(from, target, Smooth((time - start) / travel));
             return new HandFrame(time, p, []);
         }).ToArray();
-        return new(track.Hand, i, next, start, end, air);
+        return new(track.Hand, i, next, start, end, air, detour);
 
         // 只在回放原有的 240 Hz 采样格上补帧。等待段由端点插值即可。
         void Sample(double begin, double duration)

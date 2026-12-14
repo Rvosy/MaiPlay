@@ -5,6 +5,22 @@ namespace MaiPlay.Tests;
 public sealed class SlowSlideTests
 {
     [Theory]
+    [InlineData(1, 5, 7, 3)]
+    [InlineData(8, 4, 2, 6)]
+    public void OppositeSlidesCanLeaveTheLongerPrefixUntilAfterTheShortSlide(int a, int b, int from, int to)
+    {
+        var source = $"(165){{4}}{a}s{b}[8:13]/{b}s{a}[4:3],,,,,,{from}-{to}[8:1],,{b}/{from},E";
+        var chart = SimaiParser.ParseChart(source, first: 16d / 11);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved, string.Join(", ", plan.Errors.Select(e => $"{e.Note.Source} {e.Grade}")));
+        var slides = chart.Notes.Where(n => n.Kind == NoteKind.Slide).ToArray();
+        var quick = Assert.Single(plan.Strokes, s => s.NoteId == slides[1].Id);
+        var longer = plan.Strokes.Where(s => s.NoteId == slides[0].Id).ToArray();
+        Assert.True(quick.End <= longer[0].Start);
+        Assert.True(longer[^1].End > slides[1].EndTime);
+    }
+
+    [Theory]
     [InlineData("1>1[1:2]")]
     [InlineData("8<8[1:2]")]
     [InlineData("3-7[1:2]")]
