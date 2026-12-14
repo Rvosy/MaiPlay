@@ -13,6 +13,7 @@ internal sealed class HeadJudgements
     private readonly Runtime[] _notes;
     private readonly Runtime?[] _byId;
     private readonly Runtime[][] _byKind;
+    private readonly int[] _firstPending = new int[Enum.GetValues<NoteKind>().Length];
     private readonly Queue[] _queues;
     private readonly Group[] _groups;
     private readonly BodyGroup[] _bodyGroups;
@@ -73,7 +74,7 @@ internal sealed class HeadJudgements
 
     private void ProcessHeads(NoteKind kind, double time, InputState inputs, List<PlaybackEvent> events)
     {
-        foreach (var state in _byKind[(int)kind])
+        foreach (var state in Pending(kind))
         {
             if (state.Note.Time - EarlyInputWindow > time + BoundaryTolerance) break;
             if (state.Ended) continue;
@@ -84,7 +85,7 @@ internal sealed class HeadJudgements
 
     private void ProcessLongNotes(NoteKind kind, double time, double delta, InputState inputs, List<PlaybackEvent> events)
     {
-        foreach (var state in _byKind[(int)kind])
+        foreach (var state in Pending(kind))
         {
             if (state.Note.Time - 9 * Frame > time + BoundaryTolerance) break;
             if (state.Ended) continue;
@@ -100,6 +101,15 @@ internal sealed class HeadJudgements
                 state.Note.Duration - ignored, state.ReleaseTime);
             Finish(state, time, events);
         }
+    }
+
+    // 每类按时间排序。只退役连续完成的前缀，长按尚未松手时不能跳过它。
+    private ReadOnlySpan<Runtime> Pending(NoteKind kind)
+    {
+        var notes = _byKind[(int)kind];
+        ref var first = ref _firstPending[(int)kind];
+        while (first < notes.Length && notes[first].Ended) first++;
+        return notes.AsSpan(first);
     }
 
     private static void CheckHead(Runtime state, double time, InputState inputs, List<PlaybackEvent> events)
@@ -263,6 +273,7 @@ internal sealed class HeadJudgements
 
     public void Reset()
     {
+        Array.Clear(_firstPending);
         foreach (var queue in _queues) queue.Current = 0;
         foreach (var group in _groups) group.Reset();
         foreach (var group in _bodyGroups) group.Reset();

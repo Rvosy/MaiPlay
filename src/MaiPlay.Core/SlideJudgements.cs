@@ -13,6 +13,7 @@ internal sealed class SlideJudgements
     private const double BoundaryTolerance = 1e-10;
     private readonly Chart _chart;
     private Track[] _tracks = [];
+    private int _first, _limit;
     private readonly List<SlideTrace> _trace = [];
     public IReadOnlyList<SlideTrace> Trace => _trace;
 
@@ -25,13 +26,20 @@ internal sealed class SlideJudgements
     public void Reset()
     {
         _tracks = _chart.Notes.Where(note => note.Kind == NoteKind.Slide).Select(note => new Track(note)).ToArray();
+        _first = _limit = 0;
+        // 自定义谱面也可乱序传入，保留原有同帧事件次序。
+        for (var i = 1; i < _tracks.Length; i++)
+            if (_tracks[i].Note.Time < _tracks[i - 1].Note.Time) _limit = _tracks.Length;
         _trace.Clear();
     }
 
     public void Process(double time, InputState inputs, List<PlaybackEvent> output)
     {
+        while (_first < _limit && _tracks[_first].Finished) _first++;
+        while (_limit < _tracks.Length && time + BoundaryTolerance >= _tracks[_limit].Note.Time - .05) _limit++;
+        var active = _tracks.AsSpan(_first, _limit - _first);
         // 上游先检查上一采样的完成状态，再推进本次采样的区域队列。
-        foreach (var track in _tracks)
+        foreach (var track in active)
         {
             if (track.Finished) continue;
             for (var i = 0; i < track.Segments.Length; i++)
@@ -52,7 +60,7 @@ internal sealed class SlideJudgements
                 Finish(track, time, grade, null, $"超时，末段剩余 {last.Remaining} 区", output);
             }
         }
-        foreach (var track in _tracks)
+        foreach (var track in active)
         {
             if (track.Finished) continue;
             for (var i = 0; i < track.Segments.Length; i++)
@@ -173,7 +181,15 @@ internal sealed class SlideJudgements
     private sealed class Segment
     {
         public Queue[] Queues { get; }
-        public int Remaining => Queues.Max(queue => queue.Remaining);
+        public int Remaining
+        {
+            get
+            {
+                var remaining = Queues[0].Remaining;
+                for (var i = 1; i < Queues.Length; i++) remaining = Math.Max(remaining, Queues[i].Remaining);
+                return remaining;
+            }
+        }
         public double TailConstant { get; }
         public int ArrowCount { get; }
         public bool Checkable;

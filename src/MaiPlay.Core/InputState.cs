@@ -24,6 +24,7 @@ public sealed class InputState
     private readonly bool[] _on = new bool[41];
     private readonly bool[] _clicked = new bool[41];
     private readonly bool[] _used = new bool[41];
+    private ulong _lastChanges;
 
     public bool IsButtonOn(int button) => _on[button - 1];
     public bool IsSensorOn(SensorArea area) => _on[8 + (int)area];
@@ -36,10 +37,18 @@ public sealed class InputState
 
     internal void Sample(IEnumerable<InputEvent> changes)
     {
-        foreach (var sources in _activeSources) sources.Clear();
+        // 同帧按下再抬起要保持一帧。下一帧再同步该区，其他稳定区域不必重复合并来源集合。
+        var refresh = _lastChanges;
+        _lastChanges = 0;
+        for (var bits = refresh; bits != 0; bits &= bits - 1)
+            _activeSources[System.Numerics.BitOperations.TrailingZeroCount(bits)].Clear();
         foreach (var change in changes)
         {
             var index = change.Channel == InputChannel.Button ? int.Parse(change.Area) - 1 : 8 + (int)Enum.Parse<SensorArea>(change.Area);
+            var bit = 1UL << index;
+            if ((refresh & bit) == 0) _activeSources[index].Clear();
+            refresh |= bit;
+            _lastChanges |= bit;
             if (change.IsDown)
             {
                 _sources[index].Add(change.Source);
@@ -47,8 +56,9 @@ public sealed class InputState
             }
             else _sources[index].Remove(change.Source);
         }
-        for (var i = 0; i < _on.Length; i++)
+        for (; refresh != 0; refresh &= refresh - 1)
         {
+            var i = System.Numerics.BitOperations.TrailingZeroCount(refresh);
             _activeSources[i].UnionWith(_sources[i]);
             var next = _activeSources[i].Count != 0;
             _clicked[i] = !_on[i] && next;
@@ -66,6 +76,7 @@ public sealed class InputState
 
     internal void Reset()
     {
+        _lastChanges = 0;
         foreach (var sources in _sources) sources.Clear();
         foreach (var sources in _activeSources) sources.Clear();
         Array.Clear(_on);

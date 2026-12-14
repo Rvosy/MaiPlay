@@ -117,21 +117,37 @@ public sealed class HandReplay
 
     private IEnumerable<ContactEvent> GenerateContacts()
     {
-        var times = new SortedSet<double>(_tracks.Values.SelectMany(t => t.Frames).Select(f => f.Time));
-        foreach (var track in _tracks.Values)
-        {
-            var first = (long)Math.Ceiling(track.Frames[0].Time * PlaybackSession.LogicHz);
-            var last = (long)Math.Floor(track.Frames[^1].Time * PlaybackSession.LogicHz);
-            for (var tick = first; tick <= last; tick++) times.Add(tick / (double)PlaybackSession.LogicHz);
-        }
+        // 两条轨迹的关键帧已升序。与逻辑采样时刻直接归并，同刻仍先释放后按下。
+        var tracks = Hands.Select(hand => _tracks[hand]).ToArray();
+        var indices = new int[tracks.Length];
+        Array.Fill(indices, -1);
+        var time = double.NegativeInfinity;
         var previous = new Dictionary<(string Source, InputChannel Channel), ContactEvent>();
         var current = new Dictionary<(string Source, InputChannel Channel), ContactEvent>();
-        foreach (var time in times)
+        while (true)
         {
-            foreach (var hand in Hands)
+            var nextTime = double.PositiveInfinity;
+            for (var h = 0; h < tracks.Length; h++)
             {
-                var frames = _tracks[hand].Frames;
-                var index = FrameIndexAt(frames, time);
+                var frames = tracks[h].Frames;
+                var index = indices[h];
+                if (index + 1 < frames.Count) nextTime = Math.Min(nextTime, frames[index + 1].Time);
+            }
+            if (!double.IsFinite(nextTime)) break;
+            // 所有接触都已释放时，空白帧不会产生事件。接触中仍采样双方的全部关键帧。
+            if (previous.Count != 0)
+            {
+                var tick = (long)Math.Floor(time * PlaybackSession.LogicHz);
+                while (tick / (double)PlaybackSession.LogicHz <= time) tick++;
+                nextTime = Math.Min(nextTime, tick / (double)PlaybackSession.LogicHz);
+            }
+            time = nextTime;
+            for (var h = 0; h < tracks.Length; h++)
+            {
+                var hand = tracks[h].Hand;
+                var frames = tracks[h].Frames;
+                var index = indices[h];
+                if (index + 1 < frames.Count && frames[index + 1].Time == time) indices[h] = ++index;
                 if (index < 0) continue;
                 var before = frames[index];
                 var after = index + 1 < frames.Count ? frames[index + 1] : null;
@@ -163,6 +179,7 @@ public sealed class HandReplay
     {
         var hands = new HashSet<HandSide>();
         double samples = 0;
+        var parts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var track in tracks)
         {
             if (track is null || !Enum.IsDefined(track.Hand) || !hands.Add(track.Hand))
@@ -176,7 +193,7 @@ public sealed class HandReplay
                     Math.Abs(frame.Time * PlaybackSession.LogicHz) >= long.MaxValue || !Finite(frame.Position))
                     throw new InvalidDataException("手部帧需要严格递增的有限时间戳和有限坐标。");
                 if (frame.Contacts is null) throw new InvalidDataException("手部帧的 contacts 不能为 null；离屏使用空数组。");
-                var parts = new HashSet<string>(StringComparer.Ordinal);
+                parts.Clear();
                 foreach (var part in frame.Contacts)
                     if (part is null || string.IsNullOrWhiteSpace(part.Id) || !parts.Add(part.Id) ||
                         !Enum.IsDefined(part.Channel) || !Finite(part.Offset) || !double.IsFinite(part.Radius) || part.Radius < 0 ||
