@@ -61,7 +61,7 @@ internal static class CenterHold
             if (actions.Length == 0) continue;
             var begin = hold.Start - model.PreferredStrikeIntervalSeconds;
             var finish = hold.End + model.PreferredStrikeIntervalSeconds;
-            var before = Overlaps(TechniqueVerification.Motion(plan.Replay), begin, finish);
+            var before = Overlaps(PlayerMotion.ForReplay(plan.Replay), begin, finish);
             if (before == 0) continue;
 
             // 把整个锁手期间的星和夹音一起交换。预划和补尾之间确实抬手时可分别交换。
@@ -102,7 +102,7 @@ internal static class CenterHold
                         .. plan.Strokes.Where(s => moved.Contains(s.NoteId) && !actions.Contains(s))];
                 }
                 var trial = TechniqueVerification.Replace(plan, tracks, added, model, token, acceptTrace: acceptTrace);
-                if (trial == null || Overlaps(TechniqueVerification.Motion(trial.Replay), begin, finish) >= before) continue;
+                if (trial == null || Overlaps(PlayerMotion.ForReplay(trial.Replay), begin, finish) >= before) continue;
                 plan = trial;
                 break;
             }

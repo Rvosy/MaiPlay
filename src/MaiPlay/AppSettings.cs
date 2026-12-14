@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using MaiPlay.Rendering;
 
 namespace MaiPlay;
 
@@ -22,14 +24,26 @@ public sealed class AppSettings
     public bool HighlightContacts { get; set; } = true;
     public bool ShowHandMarkers { get; set; } = true;
     public bool ShowHandTrails { get; set; } = true;
-    public bool ThirdPerson { get; set; } = true;
+    [JsonConverter(typeof(JsonStringEnumConverter<ViewLayout>))]
+    public ViewLayout Layout { get; set; } = ViewLayout.Dual;
+    public CameraSettings Camera { get; set; } = new();
     public string? InputLogPath { get; set; }
 
     public static AppSettings Load()
     {
         try
         {
-            return File.Exists(FilePath) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new() : new();
+            if (!File.Exists(FilePath)) return new();
+            using var json = JsonDocument.Parse(File.ReadAllText(FilePath));
+            var settings = json.Deserialize<AppSettings>() ?? new();
+            if (json.RootElement.ValueKind == JsonValueKind.Object &&
+                !json.RootElement.TryGetProperty(nameof(Layout), out _) &&
+                json.RootElement.TryGetProperty("ThirdPerson", out var legacy) &&
+                legacy.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                settings.Layout = legacy.GetBoolean() ? ViewLayout.ThirdPerson : ViewLayout.Flat;
+            if (!Enum.IsDefined(settings.Layout)) settings.Layout = ViewLayout.Dual;
+            settings.Camera ??= new();
+            return settings;
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
     }

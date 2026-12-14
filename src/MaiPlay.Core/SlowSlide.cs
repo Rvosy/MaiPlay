@@ -504,10 +504,10 @@ internal static class SlowSlide
             added, model, token, acceptTrace: accept);
         if (candidate == null) return null;
         // 把离屏回正也计入比较，避免把停在对侧的旧等待姿势误当成整段穿臂。
-        var original = TechniqueVerification.Motion(plan.Replay);
+        var original = PlayerMotion.ForReplay(plan.Replay);
         bool Interferes(HandReplay replay)
         {
-            var proposed = TechniqueVerification.Motion(replay);
+            var proposed = PlayerMotion.ForReplay(replay);
             var delta = 0;
             for (var i = (long)Math.Floor(start / Step); i * Step < end; i++)
             {

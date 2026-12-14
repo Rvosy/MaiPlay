@@ -279,8 +279,8 @@ internal static class SlideFinish
             if (tracks.Length < 2) return result;
             // 离屏时另一只手可以退让，单看接触圆无法判断前臂相交。用实际播放器的
             // 手腕、前臂和手指近似体，比较送手到下一次落手期间的占用时间。
-            var original = TechniqueVerification.Motion(plan.Replay);
-            var proposed = TechniqueVerification.Motion(result.Replay);
+            var original = PlayerMotion.ForReplay(plan.Replay);
+            var proposed = PlayerMotion.ForReplay(result.Replay);
             var finish = tracks.Max(t => t.Frames[^1].Time);
             var safe = batch.Where(entries => entries.All(e =>
             {

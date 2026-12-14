@@ -69,7 +69,7 @@ internal static partial class PlayerModel
             right * (section.Width * Unit * width), forward * ((section.Front + section.Back) * .5f * Unit * width), section.Tint);
     }
 
-    public static void Draw(CharacterMesh mesh, PlayerPose pose)
+    internal static void DrawBody(CharacterMesh mesh, PlayerPose pose, float blink)
     {
         // 视线留在屏幕上，头部只跟随部分转体。上身、腰和髋部连续过渡。
         var head = Quaternion.Slerp(Quaternion.Identity, pose.Torso, .35f);
@@ -89,13 +89,10 @@ internal static partial class PlayerModel
             body[i] = BodyRing(section, center, rotation);
         }
         mesh.Surface(body, 96, 4, PaintBody, new(251, 239, 216));
-        DrawEyes(mesh, Head(32), head, 0);
+        DrawEyes(mesh, Head(32), head, blink);
         DrawSmile(mesh, Head(57), head);
         for (int side = -1; side <= 1; side += 2)
-        {
             DrawLeg(mesh, pose.Hip, side, pelvis: pose.Pelvis);
-            DrawArm(mesh, side == -1 ? pose.Left : pose.Right, side);
-        }
     }
 
     private static float Smooth(float t)
@@ -175,8 +172,7 @@ internal static partial class PlayerModel
     private readonly record struct Joint(Vector3 Center, float Radius, Vector3 Tint, float Depth = 1,
         Vector3 FlattenAlong = default);
 
-    private static void Limb(CharacterMesh mesh, ReadOnlySpan<Joint> path, Vector3 across, int sides, int steps,
-        int blendRoot = 0)
+    private static void Limb(CharacterMesh mesh, ReadOnlySpan<Joint> path, Vector3 across, int sides, int steps)
     {
         Span<Ring> rings = stackalloc Ring[path.Length];
         for (int i = 0; i < path.Length; i++)
@@ -199,10 +195,10 @@ internal static partial class PlayerModel
                 rings[i] = new(point.Center, Offset(across), Offset(normal), point.Tint);
             }
         }
-        mesh.Surface(rings, sides, steps, blendRoot: blendRoot);
+        mesh.Surface(rings, sides, steps);
     }
 
-    private static void DrawArm(CharacterMesh mesh, ArmPose arm, int side, Vector3? outward = null)
+    internal static void DrawArm(CharacterMesh mesh, ArmPose arm, int side, Vector3? outward = null)
     {
         var (shoulder, elbow, wrist, palm) = arm;
         var upper = elbow - shoulder;
@@ -253,7 +249,7 @@ internal static partial class PlayerModel
             new(palm + fingers * .065f, 10.2f, Cocoa, .51f, normal),
             new(palm + fingers * .12f, 5, Dark, .58f, normal),
             new(palm + fingers * .135f, 0, Dark)
-        ], X, 32, 3, 4);
+        ], X, 32, 3);
 
         var drop = arm.FingerDrop;
         for (int i = -1; i <= 1; i++)
@@ -269,7 +265,7 @@ internal static partial class PlayerModel
                 new(knuckle, 3.25f, new(74, 61, 45)),
                 new(tip, ArmPose.FingerRadius, Dark),
                 new(tip + fingers * .019f + normal * float.Lerp(-.012f, .034f, arm.Button), 0, Dark)
-            ], across, 16, 3, 1);
+            ], across, 16, 3);
         }
         var inward = outward.HasValue || fingers.Y < 0 ? across : -across;
         var thumb = palm + (.166f + .018f * spread) * inward;
@@ -278,7 +274,7 @@ internal static partial class PlayerModel
             new(thumb - fingers * .031f, 4.65f, Cocoa),
             new(thumb + .06f * fingers + .051f * inward - .017f * normal, 3.7f, Cocoa),
             new(thumb + .104f * fingers + .046f * inward - .03f * normal, 0, Dark)
-        ], normal, 16, 3, 1);
+        ], normal, 16, 3);
     }
 
     private static void DrawLeg(CharacterMesh mesh, Vector3 hip, int side, float kneeBend = 0, Quaternion? pelvis = null)
@@ -298,7 +294,7 @@ internal static partial class PlayerModel
             new(heel + Y * .095f, 8.8f, new(154, 112, 58), 1.42f),
             new(heel, 10.6f, new(145, 110, 66), 1.53f),
             new(heel - Y * .11f, 3, Cocoa)
-        ], X, 32, 4, 3);
+        ], X, 32, 4);
 
         // 外撇的脚掌分为两个圆钝的趾尖。
         var forward = Vector3.Normalize(new Vector3(.99f * side, 0, -1));
@@ -312,13 +308,13 @@ internal static partial class PlayerModel
             new(Foot(17, 10), 19, new(160, 124, 73), .51f),
             new(Foot(37, 7), 18, new(124, 100, 67), .37f),
             new(Foot(51, 6), 3, Cocoa)
-        ], lateral, 24, 3, 4);
+        ], lateral, 24, 3);
         for (int i = -1; i <= 1; i += 2)
             Limb(mesh, [
                 new(Foot(21, 9, 7*i), 9, new(152, 118, 76), .78f),
                 new(Foot(41, 7, 12*i), 10, new(125, 99, 65), .67f),
                 new(Foot(61, 5, 19*i), 7.2f, Cocoa, .68f),
                 new(Foot(69, 5, 19*i), 0, Dark)
-            ], lateral, 16, 3, 2);
+            ], lateral, 16, 3);
     }
 }

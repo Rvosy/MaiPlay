@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MaiPlay · 双人机台</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:radial-gradient(ellipse at 50% 39%,#52637c,#273449 58%,#121924);color:#f5faff;font:14px "PingFang SC",sans-serif;user-select:none}
+canvas{display:block;width:100%;height:100dvh;touch-action:none}
+header,footer,nav{position:absolute;display:flex;align-items:center;gap:8px}
+header{top:22px;left:26px;right:26px;justify-content:space-between;pointer-events:none}
+header button{pointer-events:auto} strong{font:italic 900 25px "Arial Black",sans-serif;letter-spacing:-1.5px}
+nav{left:24px;top:50%;transform:translateY(-50%);flex-direction:column;gap:4px}
+button{cursor:pointer;color:inherit;font:inherit;border:1px solid transparent;border-radius:9px;padding:10px 16px;background:#162132aa}
+nav button{background:transparent;color:#dae6f5}
+button:hover{background:#ffffff22} button[aria-pressed=true]{background:#def9ff;color:#0c293f;font-weight:650}
+footer{bottom:20px;left:0;right:0;justify-content:center;flex-wrap:wrap;pointer-events:none}
+footer>*{pointer-events:auto}label{background:#162132aa;border-radius:9px;padding:9px 15px;display:flex;align-items:center;gap:8px}
+input{accent-color:#73deff;width:90px;margin:0}output{min-width:37px;font-variant-numeric:tabular-nums}
+aside{position:absolute;right:26px;bottom:25px;text-align:right;line-height:1.9;font-size:12px;color:#d1deee;pointer-events:none}
+@media(max-width:1000px){aside{display:none}}
+@media(max-width:760px){nav{left:0;right:0;top:80px;flex-direction:row;justify-content:center}
+header{inset:12px 14px auto}footer{bottom:12px}button,label{font-size:13px;padding:9px} input{width:54px}}
+</style>
+<canvas aria-label="拖动旋转，滚轮缩放，按住任意键帽试按"></canvas>
+<header><strong>MaiPlay</strong><button id="save">导出 GLB</button></header>
+<nav aria-label="视角">
+<button>全景</button><button>正面</button><button>侧面</button><button>背面</button><button>圆屏</button><button>键帽</button>
+</nav>
+<footer>
+<button id="demo" aria-pressed="false">轮流试按</button>
+<button id="hold">按住 1 号键</button>
+<label>行程估值 <input type="range" min="2" max="8" step="1" value="6"><output>6 mm</output></label>
+</footer>
+<aside>拖动旋转 · 右键平移 · 滚轮缩放<br>点击键帽或按数字 1–8 试按右台</aside>
+<!-- viewer -->
+</html>

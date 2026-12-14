@@ -9,7 +9,7 @@
     <SolidColorBrush x:Key="Muted">#A8AFBB</SolidColorBrush>
     <SolidColorBrush x:Key="Accent">#73E6CD</SolidColorBrush>
     <SolidColorBrush x:Key="Warning">#FF8C96</SolidColorBrush>
-    <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets, Apple Symbols, Heiti SC</FontFamily>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme>
@@ -18,7 +18,7 @@
       </FluentTheme.Palettes>
     </FluentTheme>
     <Style Selector="Window">
-      <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+      <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, PingFang SC, Heiti SC" />
       <Setter Property="FontSize" Value="14" />
       <Setter Property="Foreground" Value="{StaticResource Ink}" />
       <Setter Property="Background" Value="{StaticResource Surface}" />
@@ -37,6 +37,11 @@
     <Style Selector="Button">
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.calculate">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="#0E2524" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.quiet">
       <Setter Property="Background" Value="Transparent" />
@@ -71,7 +76,7 @@
       <Setter Property="Background" Value="#393D46" />
       <Setter Property="Foreground" Value="White" />
     </Style>
-    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+    <Style Selector="Button.calculate:pointerover /template/ ContentPresenter, Button.primary:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="#99F1DE" />
       <Setter Property="Foreground" Value="#0E2524" />
     </Style>

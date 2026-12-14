@@ -25,7 +25,7 @@ internal static class HandPreparation
         }
         if (changes.Count == 0) return plan;
 
-        var before = plan.Tracks.Count == 2 ? TechniqueVerification.Motion(plan.Replay) : null;
+        var before = plan.Tracks.Count == 2 ? PlayerMotion.ForReplay(plan.Replay) : null;
         while (changes.Count > 0)
         {
             token.ThrowIfCancellationRequested();
@@ -37,7 +37,7 @@ internal static class HandPreparation
             if (!replay.Events.SequenceEqual(plan.Replay.Events)) return plan;
             if (before != null)
             {
-                var after = TechniqueVerification.Motion(replay);
+                var after = PlayerMotion.ForReplay(replay);
                 // 同时考虑另一只手的避让，撤销会新增穿臂的区间，再核验留下的组合。
                 var retry = false;
                 for (var i = changes.Count - 1; i >= 0; i--)

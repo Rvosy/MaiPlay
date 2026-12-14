@@ -6,7 +6,7 @@
   <Grid>
     <Grid x:Name="MainPage" RowDefinitions="64,*,132" DragDrop.AllowDrop="True">
       <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="20,0">
-        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="16" VerticalAlignment="Center">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Grid Width="24" Height="24">
               <Ellipse Stroke="{StaticResource Accent}" StrokeThickness="3" />
@@ -16,7 +16,7 @@
             <TextBlock Text="MaiPlay" FontSize="18" FontWeight="SemiBold" />
           </StackPanel>
           <SplitButton x:Name="OpenChartButton" Grid.Column="1" Click="OpenChart_Click" ToolTip.Tip="打开谱面" AutomationProperties.Name="打开谱面">
-            <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE8E5;" FontSize="16" />
+            <TextBlock FontFamily="{StaticResource Icons}" Text="{OnPlatform Default=＋, Windows=&#xE8E5;}" FontSize="16" />
             <SplitButton.Flyout>
               <MenuFlyout>
                 <MenuItem Header="打开歌曲目录…" Click="OpenFolder_Click" />
@@ -28,22 +28,24 @@
             <TextBlock x:Name="SongSubtitle" Classes="caption" TextTrimming="CharacterEllipsis" />
           </StackPanel>
           <ComboBox Grid.Column="3" x:Name="DifficultyPicker" Width="192" SelectionChanged="Difficulty_Changed" />
-          <Border Grid.Column="4" x:Name="ViewControls" IsVisible="False" Background="{StaticResource ControlFill}" CornerRadius="6" Padding="4">
+          <Border Grid.Column="4" x:Name="ViewControls" Background="{StaticResource ControlFill}" CornerRadius="6" Padding="4">
             <StackPanel Orientation="Horizontal">
               <Button x:Name="FlatButton" Classes="quiet segment" Content="2D" Click="Flat_Click" />
-              <Button x:Name="ThirdPersonButton" Classes="quiet segment" Content="3D" Click="ThirdPerson_Click" />
+              <Button x:Name="FirstPersonButton" Classes="quiet segment" Width="76" Content="第一人称" ToolTip.Tip="滚轮调节距离，双击复位" Click="FirstPerson_Click" />
+              <Button x:Name="ThirdPersonButton" Classes="quiet segment" Width="76" Content="第三人称" ToolTip.Tip="左键环绕，右键平移，滚轮调距，双击复位" Click="ThirdPerson_Click" />
+              <Button x:Name="DualButton" Classes="quiet segment" Width="64" Content="双视角" ToolTip.Tip="拖动小窗顶边移动，左下角缩放，双击放大或还原" Click="Dual_Click" />
             </StackPanel>
           </Border>
           <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4">
-            <Button x:Name="FullscreenButton" Classes="glyph quiet" Content="&#xE740;" Click="Fullscreen_Click" ToolTip.Tip="全屏 · F11" AutomationProperties.Name="全屏" />
-            <Button x:Name="SettingsButton" Classes="glyph quiet" Content="&#xE713;" Click="Settings_Click" ToolTip.Tip="设置" AutomationProperties.Name="设置" />
+            <Button x:Name="FullscreenButton" Classes="glyph quiet" Content="{OnPlatform Default=⛶, Windows=&#xE740;}" Click="Fullscreen_Click" ToolTip.Tip="全屏 · F11" AutomationProperties.Name="全屏" />
+            <Button x:Name="SettingsButton" Classes="glyph quiet" Content="{OnPlatform Default=⚙, Windows=&#xE713;}" Click="Settings_Click" ToolTip.Tip="设置" AutomationProperties.Name="设置" />
           </StackPanel>
         </Grid>
       </Border>
 
       <Grid Grid.Row="1" ColumnDefinitions="*,240">
         <render:GameView x:Name="Playfield" />
-        <Border Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="20">
+        <Border Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="18,12">
           <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto">
@@ -58,7 +60,7 @@
                 <TextBlock Grid.Column="1" Grid.Row="1" x:Name="RatingText" HorizontalAlignment="Right" IsVisible="False" />
               </Grid>
             </StackPanel>
-            <Grid Grid.Row="1" Margin="0,20,0,0" RowDefinitions="32,32,32,32,32,32" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+            <Grid Grid.Row="1" Margin="0,12,0,0" RowDefinitions="24,24,24,24,24,24" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
               <Ellipse Grid.Row="0" Height="8" Width="8" Fill="#F6CD67" />
               <TextBlock Grid.Row="0" Grid.Column="1" Text="Critical Perfect" />
               <TextBlock Grid.Row="0" Grid.Column="2" x:Name="CriticalPerfectText" Classes="digits" Text="0" />
@@ -89,7 +91,7 @@
               </Grid>
               <ComboBox x:Name="PlanIssuePicker" IsVisible="False" PlaceholderText="问题音符" SelectionChanged="PlanIssue_Changed" />
               <Button x:Name="OpenMusicButton" Content="补选音乐" IsVisible="False" Click="OpenMusic_Click" HorizontalAlignment="Stretch" />
-              <Button x:Name="GeneratePlanButton" Content="求解手顺" IsVisible="False" Click="GeneratePlan_Click" HorizontalAlignment="Stretch" />
+              <Button x:Name="GeneratePlanButton" Classes="calculate" Content="计算手顺" IsEnabled="False" HorizontalContentAlignment="Center" Click="GeneratePlan_Click" HorizontalAlignment="Stretch" />
             </StackPanel>
           </Grid>
         </Border>
@@ -104,19 +106,19 @@
             </StackPanel>
             <render:SeekTimeline Grid.Column="1" x:Name="Progress" />
             <Panel Grid.Column="2" VerticalAlignment="Top" Margin="0,4,0,0">
-              <Button x:Name="FitTimelineButton" Classes="glyph quiet" Content="&#xE9A6;" Click="FitTimeline_Click" ToolTip.Tip="全曲" AutomationProperties.Name="全曲" />
+              <Button x:Name="FitTimelineButton" Classes="glyph quiet" Content="{OnPlatform Default=↔, Windows=&#xE9A6;}" Click="FitTimeline_Click" ToolTip.Tip="全曲" AutomationProperties.Name="全曲" />
             </Panel>
           </Grid>
           <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*">
             <TextBlock x:Name="TimeText" FontFamily="Cascadia Mono, Consolas" Text="00:00.000 / 00:00.0" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-              <Button x:Name="PreviousFrameButton" Classes="glyph quiet" Content="&#xE892;" Click="PreviousFrame_Click" ToolTip.Tip="上一帧 · ←" AutomationProperties.Name="上一帧" />
-              <Button x:Name="PlayButton" IsEnabled="False" Classes="glyph primary" Content="&#xE768;" Click="Play_Click" ToolTip.Tip="播放 · 空格" AutomationProperties.Name="播放" />
-              <Button x:Name="NextFrameButton" Classes="glyph quiet" Content="&#xE893;" Click="NextFrame_Click" ToolTip.Tip="下一帧 · →" AutomationProperties.Name="下一帧" />
+              <Button x:Name="PreviousFrameButton" Classes="glyph quiet" Content="{OnPlatform Default=◀|, Windows=&#xE892;}" Click="PreviousFrame_Click" ToolTip.Tip="上一帧 · ←" AutomationProperties.Name="上一帧" />
+              <Button x:Name="PlayButton" IsEnabled="False" Classes="glyph primary" Content="{OnPlatform Default=▶, Windows=&#xE768;}" Click="Play_Click" ToolTip.Tip="播放 · 空格" AutomationProperties.Name="播放" />
+              <Button x:Name="NextFrameButton" Classes="glyph quiet" Content="{OnPlatform Default=|▶, Windows=&#xE893;}" Click="NextFrame_Click" ToolTip.Tip="下一帧 · →" AutomationProperties.Name="下一帧" />
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
-              <TextBlock x:Name="ErrorIndicator" FontFamily="{StaticResource Icons}" Foreground="{StaticResource Warning}" FontSize="16" Text="&#xE7BA;" IsVisible="False" />
-              <Button x:Name="RestartButton" Classes="glyph quiet" Content="&#xE72C;" Click="Restart_Click" ToolTip.Tip="重开 · R" AutomationProperties.Name="重开" />
+              <TextBlock x:Name="ErrorIndicator" FontFamily="{StaticResource Icons}" Foreground="{StaticResource Warning}" FontSize="16" Text="{OnPlatform Default=!, Windows=&#xE7BA;}" IsVisible="False" />
+              <Button x:Name="RestartButton" Classes="glyph quiet" Content="{OnPlatform Default=↻, Windows=&#xE72C;}" Click="Restart_Click" ToolTip.Tip="重开 · R" AutomationProperties.Name="重开" />
               <ComboBox x:Name="PlaybackRatePicker" Width="92" SelectedIndex="3" SelectionChanged="PlaybackRate_Changed" ToolTip.Tip="倍速">
                 <ComboBoxItem Content="0.25×" Tag="0.25" />
                 <ComboBoxItem Content="0.5×" Tag="0.5" />
@@ -136,7 +138,7 @@
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="设置" FontSize="20" FontWeight="SemiBold" />
-            <Button x:Name="CloseSettingsButton" Grid.Column="1" Classes="quiet glyph" Content="&#xE711;" AutomationProperties.Name="关闭" Click="CloseSettings_Click" VerticalAlignment="Top" />
+            <Button x:Name="CloseSettingsButton" Grid.Column="1" Classes="quiet glyph" Content="{OnPlatform Default=×, Windows=&#xE711;}" AutomationProperties.Name="关闭" Click="CloseSettings_Click" VerticalAlignment="Top" />
           </Grid>
           <TabControl Grid.Row="1">
             <TabItem Header="显示">
@@ -153,6 +155,23 @@
                   <CheckBox x:Name="ContactHighlightToggle" Content="触区高亮" IsChecked="True" IsCheckedChanged="HandDisplay_Changed" />
                   <CheckBox x:Name="HandMarkerToggle" Content="左右手位" IsChecked="True" IsCheckedChanged="HandDisplay_Changed" />
                   <CheckBox x:Name="HandTrailToggle" Content="运动拖尾" IsCheckedChanged="HandDisplay_Changed" />
+                  <Border Height="1" Background="{StaticResource Line}" />
+                  <Grid ColumnDefinitions="*,152">
+                    <TextBlock Text="第一人称镜头" />
+                    <ComboBox Grid.Column="1" x:Name="FollowPicker" SelectionChanged="Camera_Changed">
+                      <ComboBoxItem Content="固定" />
+                      <ComboBoxItem Content="轻微跟随" />
+                      <ComboBoxItem Content="跟随头部" />
+                    </ComboBox>
+                  </Grid>
+                  <CheckBox x:Name="PortraitToggle" Content="单独显示第一人称时使用竖屏（9∶16）" IsCheckedChanged="Camera_Changed" />
+                  <CheckBox x:Name="HideCabinetToggle" Content="第三人称隐藏机台" IsCheckedChanged="Camera_Changed" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="左肩近景" Click="Shoulder_Click" />
+                    <Button Content="侧面" Click="Side_Click" />
+                    <Button Content="俯视" Click="Above_Click" />
+                    <Button Content="全景" Click="Wide_Click" />
+                  </StackPanel>
                 </StackPanel>
               </ScrollViewer>
             </TabItem>
@@ -190,8 +209,8 @@
                     </ComboBox>
                   </Grid>
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                    <Button Content="加载输入日志" HorizontalAlignment="Stretch" Click="LoadInputLog_Click" />
-                    <Button Grid.Column="1" Content="清空输入" Click="ClearInputLog_Click" />
+                    <Button x:Name="LoadInputButton" Content="加载输入日志" HorizontalAlignment="Stretch" Click="LoadInputLog_Click" />
+                    <Button Grid.Column="1" x:Name="ClearInputButton" Content="清空输入" Click="ClearInputLog_Click" />
                   </Grid>
                   <TextBlock x:Name="InputLogHint" Classes="caption" TextWrapping="Wrap" />
                   <TextBlock Text="最近输入" FontWeight="SemiBold" Margin="0,8,0,0" />
