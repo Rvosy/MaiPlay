@@ -7,18 +7,25 @@ internal static class LoopSlides
 {
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
-        if (!plan.Errors.Any(e => e.Note.Kind == NoteKind.Slide)) return plan;
         var linked = plan.Diagnostics!.SlideConnections.SelectMany(c => new[] { c.PreviousId, c.NextId }).ToHashSet();
         var groups = plan.Chart.Notes.Where(n => n.SlidePath?.Segments.Any(s => s.Shape is "pp" or "qq") == true)
             .GroupBy(n => Math.Round(n.EndTime, 7));
         foreach (var group in groups)
         {
-            if (group.Count() != 2 || group.Any(n => linked.Contains(n.Id)) ||
-                !plan.Errors.Any(e => group.Contains(e.Note))) continue;
+            if (group.Count() != 2 || group.Any(n => linked.Contains(n.Id))) continue;
             var a = group.First();
             var b = group.Last();
             var p = a.SlidePath!;
             var q = b.SlidePath!;
+            if (p.Segments.Count == 1 && q.Segments.Count == 1 &&
+                p.Segments[0].Shape != q.Segments[0].Shape &&
+                Math.Abs(a.StartPosition - b.StartPosition) == 4 && a.EndPosition == b.EndPosition)
+            {
+                token.ThrowIfCancellationRequested();
+                plan = CommonLoop(plan, a, b, model, token) ?? plan;
+                continue;
+            }
+            if (!plan.Errors.Any(e => group.Contains(e.Note))) continue;
             var ring = p.Segments is [{ Shape: "pp" or "qq" }, { Shape: ">" or "<" } s] && s.Start == s.End &&
                 q.Segments is [{ Shape: "pp" or "qq" }, { Shape: ">" or "<" } t] && t.Start == t.End &&
                 s.Start == t.Start && s.Shape != t.Shape;
@@ -33,6 +40,59 @@ internal static class LoopSlides
             plan = Prepare(plan, a, b, ring, model, token) ?? plan;
         }
         return plan;
+    }
+
+    // 对径起滑、同尾的 pp/qq。两手清入口，一手先离开，让另一掌画完共用环，最后分侧收拢。
+    private static HandPlan? CommonLoop(HandPlan plan, ChartNote a, ChartNote b, HumanMotionModel model,
+        CancellationToken token)
+    {
+        var ids = new HashSet<int> { a.Id, b.Id };
+        if (plan.Strokes.Count(s => ids.Contains(s.NoteId)) != 2 ||
+            plan.Diagnostics!.CoveredDemands.Any(c => ids.Contains(c.DemandId) || c.ActionDemandIds.Any(ids.Contains))) return null;
+        var start = Math.Max(a.SlideStartTime, b.SlideStartTime);
+        var radiusTime = model.Geometry.JudgementRadiusMillimeters / model.PreferredSpeedMillimetersPerSecond;
+        var tip = SlidePath.ButtonPosition(a.EndPosition);
+        var axis = new ChartPoint(Math.Abs(tip.Y), -tip.X * Math.Sign(tip.Y));
+        var gap = Math.Max(PalmHalfLength, model.HandBodyRadiusMillimeters / model.Geometry.JudgementRadiusMillimeters);
+        var table = SlideJudgeTables.Get(SlidePath.GetTemplate(a.SlidePath!.Segments[0]).Name);
+        var finish = a.EndTime - Math.Min(a.Duration, b.Duration) * table.TailConstant + PalmRadius * radiusTime;
+        var resume = finish - radiusTime;
+        if (resume - start < (Math.Max(a.SlidePath.Length, b.SlidePath!.Length) - 1) * radiusTime +
+            model.PreferredStrikeIntervalSeconds) return null;
+        var left = SlidePath.ButtonPosition(a.StartPosition).X < 0 ? a : b;
+        var right = a == left ? b : a;
+        foreach (var lead in new[] { a, b })
+        {
+            var actions = new List<PlannedStroke>();
+            HandFrame[] Frames(HandSide hand)
+            {
+                var note = hand == HandSide.Left ? left : right;
+                var path = note.SlidePath!;
+                // 辅助手只走到 B 圈，主手留最后一个半径给补尾。
+                var length = note == lead ? path.Length - 1 : 1 - SlidePath.TouchPosition("B1").DistanceTo(default);
+                var duration = length * radiusTime;
+                var count = Math.Max(2, (int)Math.Ceiling(duration * PlaybackSession.LogicHz));
+                var arc = Enumerable.Range(0, count + 1).Select(i => new ContactPoint(start + duration * i / count,
+                    path.PointAtDistance(length * i / (path.Length * count)))).ToArray();
+                var offset = hand == HandSide.Left ? -gap : gap;
+                var end = new ChartPoint(tip.X + axis.X * offset, tip.Y + axis.Y * offset);
+                var tail = ContactFrames([new(resume, path.PointAtDistance(1 - 1 / path.Length)), new(finish, end)],
+                    InputChannel.Touch, 0);
+                actions.Add(new(note.Id, hand, start, start + duration, InputChannel.Touch, HandTechnique.Slide)
+                    { Method = "slide-prepare" });
+                actions.Add(new(note.Id, hand, resume, finish, InputChannel.Touch, HandTechnique.Slide)
+                    { Method = "slide-resume" });
+                return [.. ContactFrames(arc, InputChannel.Touch, 0), .. tail];
+            }
+            var tracks = TechniqueVerification.Join(plan, ids, Frames, model);
+            if (tracks == null) continue;
+            bool Waiting(IReadOnlyList<SlideTrace> trace) => ids.All(id =>
+                trace.LastOrDefault(t => t.NoteId == id && t.Time < resume)?.RemainingAreas is 1 or 2);
+            var result = TechniqueVerification.Replace(plan, tracks, actions, model, token, acceptTrace: Waiting);
+            if (result != null && TechniqueVerification.LessOverlap(plan, result, Math.Min(a.Time, b.Time), a.EndTime))
+                return result;
+        }
+        return null;
     }
 
     private static HandPlan? Prepare(HandPlan plan, ChartNote a, ChartNote b, bool ring, HumanMotionModel model,

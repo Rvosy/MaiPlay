@@ -144,6 +144,7 @@ internal static class SlowSlide
         // 把动作放在共同空档中间，两边都能收手，避开先到那条轨在入口处的其他接触。
         var available = splits.Min(s => s.Resume) - splits.Max(s => s.Free);
         if (available < slack) return null;
+        if (SharedCenter(plan, old, splits, radiusTime, model, token) is { } center) return center;
         if (SharedCircle(plan, old, splits, slack, model, token) is { } shared) return shared;
         var delay = Math.Floor(available / 2 / Step) * Step;
         var tracks = new List<HandTrack>();
@@ -164,6 +165,59 @@ internal static class SlowSlide
         return Verify(plan, tracks, strokes, old.Min(s => s.Start), Math.Max(a.EndTime, b.EndTime),
             new PlayerMotion(plan.Replay), model, token,
             trace => splits[0].WaitsForTail(old[0].NoteId, trace) && splits[1].WaitsForTail(old[1].NoteId, trace));
+    }
+
+    // 对向 v 或异侧镜像 S/Z。横掌沿两轨的中线扫过 B、C，离屏后各用本侧手补尾。
+    private static HandPlan? SharedCenter(HandPlan plan, PlannedStroke[] old, Split[] splits, double radiusTime,
+        HumanMotionModel model, CancellationToken token)
+    {
+        var a = plan.Chart.Notes[old[0].NoteId];
+        var b = plan.Chart.Notes[old[1].NoteId];
+        var p = a.SlidePath!;
+        var q = b.SlidePath!;
+        var shapes = (p.Segments[0].Shape, q.Segments[0].Shape);
+        if (shapes == ("v", "v"))
+        {
+            if (a.StartPosition != b.EndPosition || b.StartPosition != a.EndPosition) return null;
+        }
+        else if (shapes is not (("s", "z") or ("z", "s")) || a.StartPosition == b.StartPosition) return null;
+        var first = Side(splits[0].Tail[^1].Position);
+        if (first == Side(splits[1].Tail[^1].Position)) return null;
+
+        // 取进心段两侧的中点确定推掌方向。用既有横掌和 B 圈半径，不扩张触区。
+        var middle = ChartPoint.Lerp(p.PointAtDistance(1d / 3), q.PointAtDistance(1d / 3), .5);
+        var length = middle.DistanceTo(default);
+        if (length < 1e-7) return null;
+        var radius = SlidePath.TouchPosition("B1").DistanceTo(default);
+        var axis = new ChartPoint(-middle.Y / length, middle.X / length);
+        var from = ChartPoint.Lerp(default, middle, radius / length);
+        var to = new ChartPoint(-from.X, -from.Y);
+        var start = Math.Max(a.SlideStartTime, b.SlideStartTime) + radiusTime;
+        var end = start + 2 * radius * radiusTime;
+        if (splits.Min(s => s.Resume) - end < model.PreferredStrikeIntervalSeconds) return null;
+        var palm = ContactFrames([new(start, from, axis), new(end, to, axis)], InputChannel.Touch, 0);
+        var ids = new HashSet<int> { a.Id, b.Id };
+        var original = new PlayerMotion(plan.Replay);
+        var index = Side(from) == first ? 0 : 1;
+        foreach (var i in new[] { index, 1 - index })
+        {
+            var hand = i == 0 ? first : Other(first);
+            var tracks = TechniqueVerification.Join(plan, ids, h => h == hand
+                ? [.. palm, .. splits[i].Tail] : splits[1 - i].Tail, model);
+            if (tracks == null) continue;
+            var strokes = new List<PlannedStroke>
+            {
+                new(old[i].NoteId, hand, start, end, InputChannel.Touch, HandTechnique.Slide) { Method = "shared-center" }
+            };
+            for (var k = 0; k < 2; k++)
+                strokes.Add(old[k] with { Hand = k == 0 ? first : Other(first), Start = splits[k].Resume,
+                    End = splits[k].Tail[^1].Time, FullPath = null, Method = "slide-resume" });
+            var candidate = Verify(plan, tracks, strokes, old.Min(s => s.Start), Math.Max(a.EndTime, b.EndTime),
+                original, model, token, trace =>
+                    splits[0].WaitsForTail(a.Id, trace, end) && splits[1].WaitsForTail(b.Id, trace, end));
+            if (candidate != null) return candidate;
+        }
+        return null;
     }
 
     // 同向的两条对径 p/q 共用内圈。两手各清入口，一手沿圈继续带过另一条的后半圈。

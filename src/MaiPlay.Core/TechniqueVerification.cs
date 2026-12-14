@@ -1,3 +1,5 @@
+using MaiPlay.Rendering;
+
 namespace MaiPlay.Core;
 
 /// <summary>跨多个节拍重排动作后，用搜索时的谱面分段核对最终判定。</summary>
@@ -42,6 +44,20 @@ internal static class TechniqueVerification
             tracks.Add(joined);
         }
         return tracks.ToArray();
+    }
+
+    internal static bool LessOverlap(HandPlan plan, HandPlan proposal, double start, double end)
+    {
+        var before = new PlayerMotion(plan.Replay);
+        var after = new PlayerMotion(proposal.Replay);
+        var gain = 0;
+        for (var i = (long)Math.Ceiling(start * PlaybackSession.LogicHz); i <= end * PlaybackSession.LogicHz; i++)
+        {
+            var t = i * PlaybackSession.LogicStep;
+            if (PlayerMotion.Overlap(before.At(t))) gain++;
+            if (PlayerMotion.Overlap(after.At(t))) gain--;
+        }
+        return gain > 0;
     }
 
     // 本地验证只能说明动作可行。替换后整谱重放，目标须全 CP，其他音符只允许保持原判或提升为 CP。

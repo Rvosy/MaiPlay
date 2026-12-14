@@ -10,6 +10,7 @@ internal static class StrikeRecovery
 
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
+        plan = HoldPosture.Improve(plan, model, token);
         var original = plan;
         foreach (var error in plan.Errors)
         {

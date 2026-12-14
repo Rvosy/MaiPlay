@@ -1,5 +1,6 @@
 using System.Globalization;
 using MaiPlay.Core;
+using MaiPlay.Rendering;
 
 namespace MaiPlay.Tests;
 
@@ -106,6 +107,50 @@ public sealed class HumanRepetitionPlanningTests
 
     [Theory]
     [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void AlternatingHandsStayOnSeparatePartsOfOneButton(int key)
+    {
+        var plan = HumanPlanner.Plan(RepeatedNotes(.042, key, 17));
+        Verify(plan);
+        var motion = new PlayerMotion(plan.Replay);
+        var axis = SlidePath.ButtonPosition(key);
+        var centre = SlidePath.ButtonPosition(key, CabinetGeometry.ButtonRadius);
+        foreach (var stroke in plan.Strokes)
+        {
+            var pose = plan.Replay.PoseAt(stroke.Hand, stroke.Start)!;
+            Assert.Equal(stroke.Hand == HandSide.Left, pose.Position.X < centre.X);
+            Assert.Equal(4, pose.Contacts.Count);
+            foreach (var c in pose.Contacts)
+            {
+                var p = new ChartPoint(pose.Position.X + c.Offset.X, pose.Position.Y + c.Offset.Y);
+                Assert.Equal(key.ToString(), Assert.Single(ContactMapper.AreasAt(c.Channel, p, c.Radius)));
+                var projected = CabinetGeometry.ButtonFace(p);
+                var radius = c.Radius * CabinetGeometry.ButtonFaceRadius / CabinetGeometry.ButtonRadius;
+                var lateral = projected.X * axis.Y - projected.Y * axis.X;
+                var radial = projected.X * axis.X + projected.Y * axis.Y - CabinetGeometry.ButtonFaceRadius;
+                Assert.True(Math.Abs(lateral) + radius <= CabinetModel.ButtonFace.Width / 2);
+                Assert.True(Math.Abs(radial) + radius <= CabinetModel.ButtonFace.Height / 2);
+            }
+            var arms = motion.At(stroke.Start);
+            var arm = stroke.Hand == HandSide.Left ? arms.Left : arms.Right;
+            var pad = PanelSpace.Local(arm.Palm + arm.FingerDirection * ArmPose.FingerLength);
+            var face = CabinetGeometry.ButtonFace(pose.Position);
+            Assert.Equal(face.X, pad.X, 5);
+            Assert.Equal(-face.Y, pad.Y, 5);
+            Assert.Equal(arm.FingerDrop + ArmPose.FingerRadius * PlayerMotion.Unit, pad.Z, 5);
+        }
+        for (var t = plan.Strokes[1].Start; t < plan.Strokes[^2].End; t += PlaybackSession.LogicStep)
+            Assert.False(PlayerMotion.Overlap(motion.At(t)), $"Key {key} at {t:F4}s");
+    }
+
+    [Theory]
+    [InlineData(1)]
     [InlineData(3)]
     [InlineData(5)]
     [InlineData(7)]
@@ -114,6 +159,8 @@ public sealed class HumanRepetitionPlanningTests
         var plan = HumanPlanner.Plan(RepeatedNotes(.2, key));
         Verify(plan);
         Assert.Single(TapHands(plan).Distinct());
+        var centre = SlidePath.ButtonPosition(key, CabinetGeometry.ButtonRadius);
+        Assert.All(plan.Strokes, s => Assert.Equal(centre, plan.Replay.PoseAt(s.Hand, s.Start)!.Position));
     }
 
     [Theory]

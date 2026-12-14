@@ -1,0 +1,82 @@
+using static MaiPlay.Core.ContactTrajectoryCompiler;
+
+namespace MaiPlay.Core;
+
+/// <summary>一手守长按，另一手需要长时间从其前方经过时，比较守键分工和同键面内的错位。</summary>
+internal static class HoldPosture
+{
+    internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        if (plan.Diagnostics is not { Movement.ProjectedCrossingSeconds: > 0 }) return plan;
+        var notes = plan.Chart.Notes;
+        var cadence = model.PreferredStrikeIntervalSeconds;
+        foreach (var hold in notes.Where(n => n.Kind == NoteKind.Hold && n.Duration > cadence))
+        {
+            token.ThrowIfCancellationRequested();
+            var anchor = plan.Strokes.FirstOrDefault(s => s.NoteId == hold.Id);
+            if (anchor is not { Technique: HandTechnique.Strike, Channel: InputChannel.Button }) continue;
+            var other = plan.Strokes.Where(s => s.Hand != anchor.Hand && s.Start > anchor.Start &&
+                s.Start < anchor.End && notes[s.NoteId].Time > hold.Time).ToArray();
+            if (other.Length == 0) continue;
+            var first = other[0];
+            if (first is not { Technique: HandTechnique.Strike, Channel: InputChannel.Button }) continue;
+            var next = notes[first.NoteId];
+            var step = PatternAnalyzer.ButtonStep(hold.StartPosition, next.StartPosition);
+            var separation = SlidePath.ButtonPosition(hold.StartPosition).X - SlidePath.ButtonPosition(next.StartPosition).X;
+            if (Math.Abs(step) != 1 || (anchor.Hand == HandSide.Right ? -separation : separation) < 1e-7) continue;
+
+            var swap = next.Kind == NoteKind.Tap;
+            if (swap)
+            {
+                // 连打和后续不断掌的扫一起换手，守键手继续压到谱面尾拍。
+                if (other.Length < 2 || notes[other[1].NoteId].StartPosition != next.StartPosition) continue;
+                var tail = plan.Strokes.Where(s => s.Hand == first.Hand && s.Start >= anchor.End)
+                    .TakeWhile(s => s.SweepFromNoteId != null);
+                other = [.. other, .. tail];
+                if (other.Any(s => s.Channel != InputChannel.Button || notes[s.NoteId].Kind != NoteKind.Tap)) continue;
+            }
+            else if (next.Kind != NoteKind.Hold || other.Length != 1 ||
+                Math.Min(first.End, anchor.End) - first.Start < cadence) continue;
+
+            var ids = other.Select(s => s.NoteId).Append(hold.Id).ToHashSet();
+            if (plan.Diagnostics!.CoveredDemands.Any(c => c.ActionDemandIds.Any(ids.Contains)) ||
+                plan.Strokes.Any(s => s.SweepFromNoteId is { } from && ids.Contains(from) != ids.Contains(s.NoteId))) continue;
+            var hand = swap ? first.Hand : anchor.Hand;
+            var held = anchor with { Hand = hand, End = swap ? hold.EndTime : anchor.End };
+            HandFrame[] guard, moving;
+            if (swap)
+            {
+                guard = Press(held, SlidePath.ButtonPosition(hold.StartPosition, CabinetGeometry.ButtonRadius));
+                moving = plan.Replay.TrackFor(first.Hand)!.Frames
+                    .Where(f => f.Time >= first.Start && f.Time <= other[^1].End).ToArray();
+            }
+            else
+            {
+                // 长按重叠时保持原分手。先落手的压在键面外半，后落手的偏向远端，
+                // 留出完整四指宽度。两手仍在原来的外键接触、按住和释放。
+                var p = SlidePath.ButtonPosition(hold.StartPosition);
+                var q = SlidePath.ButtonPosition(next.StartPosition);
+                var radius = CabinetGeometry.ButtonRadius;
+                var spread = Fingers(q, InputChannel.Button).Max(c => c.Offset.DistanceTo(default) + c.Radius);
+                var edge = Math.PI / 8 - Math.Asin(spread / radius);
+                guard = Press(held, SlidePath.Polar(Math.Atan2(p.Y, p.X) - step * Math.PI / 32,
+                    (radius + CabinetGeometry.ButtonOuterRadius) / 2));
+                moving = Press(first, SlidePath.Polar(Math.Atan2(q.Y, q.X) + step * edge, radius));
+            }
+            var tracks = TechniqueVerification.Join(plan, ids, h => h == hand ? guard : moving, model);
+            if (tracks == null) continue;
+            var strokes = other.Select(s => swap ? s with { Hand = anchor.Hand } : s).Prepend(held).ToArray();
+            var trial = TechniqueVerification.Replace(plan, tracks, strokes, model, token);
+            if (trial == null || swap && trial.Diagnostics!.Movement.ProjectedCrossingSeconds >=
+                plan.Diagnostics.Movement.ProjectedCrossingSeconds) continue;
+            var start = anchor.Start - cadence;
+            var end = Math.Max(held.End, other[^1].End) + cadence;
+            // 交叉仍可上下错开。按双臂姿态比较整段，包含前后收放手的时间。
+            if (TechniqueVerification.LessOverlap(plan, trial, start, end)) plan = trial;
+        }
+        return plan;
+    }
+
+    private static HandFrame[] Press(PlannedStroke stroke, ChartPoint target) =>
+        [new(stroke.Start, target, Fingers(target, InputChannel.Button)), new(stroke.End, target, [])];
+}

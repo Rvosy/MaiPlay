@@ -126,6 +126,7 @@ public static partial class HumanPlanner
         plan = SlidePickup.Improve(plan, options.MotionModel, cancellationToken);
         plan = SlideClearance.Improve(plan, options.MotionModel, cancellationToken);
         plan = LoopSlides.Improve(plan, options.MotionModel, cancellationToken);
+        plan = SharedSlides.Improve(plan, options.MotionModel, cancellationToken);
         plan = SlideRecovery.Improve(plan, options.MotionModel, cancellationToken);
         plan = SlideFinish.Improve(plan, options.MotionModel, cancellationToken);
         plan = LockedSweep.Improve(plan, options.MotionModel, cancellationToken);

@@ -1,4 +1,3 @@
-using MaiPlay.Rendering;
 using static MaiPlay.Core.ContactTrajectoryCompiler;
 
 namespace MaiPlay.Core;
@@ -33,7 +32,7 @@ internal static class SlideClearance
             if (!failed && !loops) continue;
             token.ThrowIfCancellationRequested();
             if (Mirror(plan, a, b, loops, model, token) is { } proposal &&
-                (failed || LessOverlap(plan, proposal, a.Time, a.EndTime)))
+                (failed || TechniqueVerification.LessOverlap(plan, proposal, a.Time, a.EndTime)))
                 plan = proposal;
         }
         foreach (var error in plan.Errors)
@@ -183,20 +182,6 @@ internal static class SlideClearance
             }
         }
         return result;
-    }
-
-    private static bool LessOverlap(HandPlan plan, HandPlan proposal, double start, double end)
-    {
-        var before = new PlayerMotion(plan.Replay);
-        var after = new PlayerMotion(proposal.Replay);
-        var gain = 0;
-        for (var i = (long)Math.Ceiling(start * PlaybackSession.LogicHz); i <= end * PlaybackSession.LogicHz; i++)
-        {
-            var t = i * PlaybackSession.LogicStep;
-            if (PlayerMotion.Overlap(before.At(t))) gain++;
-            if (PlayerMotion.Overlap(after.At(t))) gain--;
-        }
-        return gain > 0;
     }
 
     // 双手在交会处各留在原侧。S/Z 按原拍折返，镜像双圈按偏好速度一起入滑。

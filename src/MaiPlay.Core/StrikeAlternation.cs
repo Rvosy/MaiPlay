@@ -2,7 +2,7 @@ using MaiPlay.Rendering;
 
 namespace MaiPlay.Core;
 
-/// <summary>慢星和补尾排定后，空出来的手可以接走密集折返中的间拍。</summary>
+/// <summary>慢星和补尾排定后，密集折返可交给另一手接拍，同键交互则分开两手的落点。</summary>
 internal static class StrikeAlternation
 {
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
@@ -34,7 +34,67 @@ internal static class StrikeAlternation
             plan = Share(plan, run, model, token) ?? plan;
             i = end;
         }
+        // 双手各自在同一键上重复起落才分区。三连换键时，过路的一只手按原手序直达下一键。
+        strokes = plan.Strokes;
+        var limit = Math.Min(model.PreferredStrikeIntervalSeconds, HumanMotionModel.FastSweepIntervalSeconds);
+        for (var i = 0; i + 3 < strokes.Count; i++)
+        {
+            if (!Single(strokes[i])) continue;
+            var key = notes[strokes[i].NoteId].StartPosition;
+            var end = i + 1;
+            while (end < strokes.Count && Single(strokes[end]) && notes[strokes[end].NoteId].StartPosition == key &&
+                   strokes[end].Hand != strokes[end - 1].Hand && strokes[end].Start >= strokes[end - 1].End &&
+                   strokes[end].Start - strokes[end - 1].Start <= limit + 1e-8)
+                end++;
+            if (end - i < 4) continue;
+            token.ThrowIfCancellationRequested();
+            plan = SplitKey(plan, strokes.Skip(i).Take(end - i).ToArray(), key, model) ?? plan;
+            i = end - 1;
+        }
         return plan;
+    }
+
+    private static HandPlan? SplitKey(HandPlan plan, PlannedStroke[] run, int key, HumanMotionModel model)
+    {
+        var radial = SlidePath.ButtonPosition(key);
+        var ids = run.Select(s => s.NoteId).ToHashSet();
+        var tracks = TechniqueVerification.Join(plan, ids, Place, model);
+        if (tracks == null) return null;
+        var movement = model.Analyze(tracks, plan.Strokes);
+        if (!movement.SatisfiesMotionConstraints || movement.PeakSpeedMillimetersPerSecond >
+            plan.Diagnostics!.Movement.PeakSpeedMillimetersPerSecond + 1e-8) return null;
+        // 只换落点。每根手指触发的按下和松开都须与原解逐条相同。
+        var replay = new HandReplay(tracks);
+        if (!plan.Replay.Events.SequenceEqual(replay.Events)) return null;
+        if (Interferes(plan.Replay, replay, run[0].Start, run[^1].End)) return null;
+        return plan with { Tracks = tracks, Replay = replay, Diagnostics = plan.Diagnostics with { Movement = movement } };
+
+        HandFrame[] Place(HandSide hand)
+        {
+            var side = hand == HandSide.Left ? -1 : 1;
+            var sign = Math.Sign(radial.Y) * side;
+            var tangent = new ChartPoint(sign * radial.Y, -sign * radial.X);
+            var fingers = ContactTrajectoryCompiler.Fingers(radial, InputChannel.Button, tangent);
+            // 侧键的切线近乎竖直。近手走外沿、远手走内沿，各向键中留半个指距。
+            var inset = fingers[0].Offset.DistanceTo(fingers[1].Offset) / 2;
+            var shift = CabinetGeometry.ButtonOuterRadius - CabinetGeometry.ButtonRadius - inset;
+            var radius = CabinetGeometry.ButtonRadius + side * Math.Sign(radial.X) * shift;
+            // 靠本手的一指定位，其余三指沿切线向键中展开。
+            var edge = fingers[^1].Offset;
+            var position = new ChartPoint(radius * radial.X + 2 * edge.X, radius * radial.Y + 2 * edge.Y);
+            for (var i = 0; i < fingers.Length; i++)
+            {
+                var c = fingers[i];
+                fingers[i] = c with { Offset = new(c.Offset.X - edge.X, c.Offset.Y - edge.Y) };
+            }
+            var frames = new List<HandFrame>();
+            foreach (var s in run.Where(s => s.Hand == hand))
+            {
+                frames.Add(new(s.Start, position, fingers));
+                frames.Add(new(s.End, position, []));
+            }
+            return frames.ToArray();
+        }
     }
 
     private static HandPlan? Share(HandPlan plan, PlannedStroke[] run, HumanMotionModel model, CancellationToken token)
@@ -69,14 +129,7 @@ internal static class StrikeAlternation
         var candidate = TechniqueVerification.Replace(plan, tracks, added, model, token);
         if (candidate == null || candidate.Diagnostics!.Movement.TotalDistanceMillimeters >
             plan.Diagnostics!.Movement.TotalDistanceMillimeters) return null;
-        var before = new PlayerMotion(plan.Replay);
-        var after = new PlayerMotion(candidate.Replay);
-        for (var i = (long)Math.Floor(start * PlaybackSession.LogicHz); i <= end * PlaybackSession.LogicHz; i++)
-        {
-            var t = i / (double)PlaybackSession.LogicHz;
-            if (PlayerMotion.Overlap(after.At(t)) && !PlayerMotion.Overlap(before.At(t))) return null;
-        }
-        return candidate;
+        return Interferes(plan.Replay, candidate.Replay, start, end) ? null : candidate;
 
         double Peak(IReadOnlyList<HandTrack> pair)
         {
@@ -92,5 +145,17 @@ internal static class StrikeAlternation
             }
             return peak;
         }
+    }
+
+    private static bool Interferes(HandReplay original, HandReplay candidate, double start, double end)
+    {
+        var before = new PlayerMotion(original);
+        var after = new PlayerMotion(candidate);
+        for (var i = (long)Math.Floor(start * PlaybackSession.LogicHz); i <= end * PlaybackSession.LogicHz; i++)
+        {
+            var t = i / (double)PlaybackSession.LogicHz;
+            if (PlayerMotion.Overlap(after.At(t)) && !PlayerMotion.Overlap(before.At(t))) return true;
+        }
+        return false;
     }
 }
