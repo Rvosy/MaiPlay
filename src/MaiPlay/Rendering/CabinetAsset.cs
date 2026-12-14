@@ -14,6 +14,14 @@ internal sealed class CabinetAsset
     public readonly record struct Batch(int First, int Count, int Texture, int Key);
     public readonly record struct Switch(Vector3 Origin, Vector3 Axis, float Angle)
     {
+        public float Height { get; init; }
+
+        public float FaceHeight(float press)
+        {
+            var center = Vector3.Cross(Normal, Axis) * (float)CabinetModel.ButtonRadius + Normal * Height;
+            return Vector3.Dot(Vector3.Transform(center, At(press)), Normal);
+        }
+
         public Matrix4x4 At(float press) => Matrix4x4.CreateTranslation(-Origin)
             * Matrix4x4.CreateFromAxisAngle(Axis, Angle * press) * Matrix4x4.CreateTranslation(Origin);
     }
@@ -26,7 +34,21 @@ internal sealed class CabinetAsset
     // 以左侧玻璃面为原点，保留 Core 的判定半径和机身垂直方向。
     public const float Radius = .316f / (float)CabinetModel.ButtonRadius;
     public static readonly Matrix4x4 Panel = Matrix4x4.CreateRotationX(-19 * MathF.PI / 180);
+    private static readonly Vector3 Normal = Vector3.TransformNormal(Vector3.UnitZ, Panel);
     private static readonly Vector3 Glass = new Vector3(-.516f, 1.273f, .545f) + Vector3.Transform(new Vector3(0, 0, .0155f), Panel);
+
+    // 求解器将指腹落在操作平面。只在绘制时按实际键帽补足高度，连扫跨过键间隙时平滑过渡。
+    internal float FingerLift(ArmPose arm, ReadOnlySpan<float> presses)
+    {
+        if (arm.Button <= 0) return 0;
+        var pad = PanelSpace.Local(arm.Palm + arm.FingerDirection * ArmPose.FingerLength);
+        float sector = MathF.Atan2(pad.X, pad.Y) * 8 / MathF.Tau - .5f;
+        int first = (int)MathF.Floor(sector);
+        float blend = Math.Clamp((sector - first - .25f) * 2, 0, 1);
+        int a = (first + 8) % 8, b = (a + 1) % 8;
+        return arm.Button * float.Lerp(Keys[a].FaceHeight(presses[a]), Keys[b].FaceHeight(presses[b]),
+            blend * blend * (3 - 2 * blend));
+    }
 
     public CabinetAsset(Action<int, Bitmap> texture, Action<List<SceneVertex>> upload)
     {
@@ -63,6 +85,14 @@ internal sealed class CabinetAsset
             var first = vertices.Count;
             foreach (var (primitive, transform) in parts) Add(primitive, transform);
             Batches.Add(new(first, vertices.Count - first, group.Texture, group.Key));
+            if (group.Key >= 0)
+            {
+                ref var key = ref Keys[group.Key];
+                float height = key.Height;
+                for (int i = first; i < vertices.Count; i++)
+                    height = Math.Max(height, Vector3.Dot(vertices[i].Position, Normal));
+                key = key with { Height = height };
+            }
         }
         if (Keys.Any(k => k.Angle == 0) || !groups.ContainsKey((Screen, -1)) || !groups.ContainsKey((SubScreen, -1)))
             throw new InvalidDataException("Cabinet.glb 缺少左台键轴或屏幕");

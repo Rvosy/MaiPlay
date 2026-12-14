@@ -732,6 +732,18 @@ public sealed class SkinTests
                 System.Numerics.Vector3.Transform(hinge.Origin, hinge.At(1))), 0, .0001f);
             Assert.True(System.Numerics.Vector3.Dot(down - center, normal) < 0);
             Assert.Contains(asset.Batches, b => b.Key == index && b.Count > 0);
+
+            var point = SlidePath.ButtonPosition(index + 1, CabinetGeometry.ButtonRadius);
+            var replay = new HandReplay([new(HandSide.Right, [
+                new(0, point, [new("finger", InputChannel.Button, default, .035)]), new(1, point, [])])]);
+            var pose = PlayerMotion.ForReplay(replay).At(.5);
+            var presses = new float[8];
+            float up = asset.FingerLift(pose.Right, presses);
+            presses[index] = 1;
+            float held = asset.FingerLift(pose.Right, presses);
+            Assert.Equal(hinge.FaceHeight(1), held, 5);
+            Assert.InRange((up - held) * CabinetAsset.Radius, .0029f, .0032f);
+            Assert.Equal(0, asset.FingerLift(pose.Left, presses));
         }
     }
 
@@ -925,6 +937,47 @@ public sealed class SkinTests
         Assert.Null(AllPerfect.Schedule(session, session.Advance(session.FinishTime)));
         session.Seek(slide.EndTime + 1);
         Assert.Null(AllPerfect.Schedule(session, session.Advance(session.FinishTime)));
+    }
+
+    [Fact]
+    public void PlannedSweepReconstructsTheSameFrameAfterViewChangesAndBackwardSeek()
+    {
+        _ = AvaloniaReady.Value;
+        var chart = SimaiParser.ParseChart("(180){#0.061}2,3,4,1/5,8,7,6,1h[#0.5]/5h[#0.5],E", first: 1.003);
+        var replay = HumanPlanner.Plan(chart).Replay;
+        var session = new PlaybackSession(chart, PlayMode.Algorithm, replay.Events);
+        var field = new GameView { Chart = chart, Session = session, HandReplay = replay, Buttons = new(replay.Events) };
+        var host = new Window { Content = field, Width = 640, Height = 400, SystemDecorations = SystemDecorations.None };
+        host.Show();
+        try
+        {
+            host.UpdateLayout();
+            byte[] Draw(ViewLayout layout)
+            {
+                field.Layout = layout;
+                field.Time = session.Time;
+                using var image = new RenderTargetBitmap(new PixelSize(640, 400));
+                image.Render(host);
+                Assert.Null(field.RenderFailure);
+                using var buffer = new MemoryStream();
+                image.Save(buffer);
+                return buffer.ToArray();
+            }
+
+            session.Advance(1.205);
+            Assert.True(field.HasHandMotion);
+            Assert.True(session.DXScore > 0);
+            var state = (session.Time, session.DXScore, session.Combo, session.InputHistory.Count);
+            var frames = Enum.GetValues<ViewLayout>().ToDictionary(layout => layout, Draw);
+            session.Advance(session.FinishTime);
+            Assert.Equal(session.MaximumDXScore, session.DXScore);
+            Draw(ViewLayout.Dual);
+            session.Seek(state.Time);
+            foreach (var (layout, frame) in frames.Reverse())
+                Assert.True(frame.SequenceEqual(Draw(layout)), layout.ToString());
+            Assert.Equal(state, (session.Time, session.DXScore, session.Combo, session.InputHistory.Count));
+        }
+        finally { host.Close(); }
     }
 
     [Fact]

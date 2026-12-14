@@ -21,7 +21,7 @@ internal sealed unsafe class StageRenderer : IDisposable
     private readonly CabinetAsset _cabinet;
     private readonly Dictionary<int, int> _textures = [];
     private readonly int _framebuffer, _color, _depth, _static, _player, _indices, _program;
-    private readonly int _projection, _transform, _material, _press, _isArm;
+    private readonly int _projection, _transform, _material, _press, _isArm, _leftLift, _rightLift;
     private readonly delegate* unmanaged<int, int, int, int, int, int, nint, void> _read;
     private readonly delegate* unmanaged<int, void> _mipmap;
     private readonly delegate* unmanaged<int> _error;
@@ -57,6 +57,8 @@ internal sealed unsafe class StageRenderer : IDisposable
             _material = gl.GetUniformLocationString(_program, "material");
             _press = gl.GetUniformLocationString(_program, "press");
             _isArm = gl.GetUniformLocationString(_program, "arm");
+            _leftLift = gl.GetUniformLocationString(_program, "leftLift");
+            _rightLift = gl.GetUniformLocationString(_program, "rightLift");
             var panel = Vector3.TransformNormal(Vector3.UnitZ, CabinetAsset.Panel);
             gl.Uniform1f(gl.GetUniformLocationString(_program, "sourceTilt"), MathF.Asin(PanelSpace.Normal.Y));
             gl.Uniform1f(gl.GetUniformLocationString(_program, "targetTilt"), MathF.Asin(panel.Y));
@@ -181,6 +183,8 @@ internal sealed unsafe class StageRenderer : IDisposable
         gl.BindFramebuffer(GL_FRAMEBUFFER, _framebuffer);
         Resize(pixels);
         if (chart != null) Texture(CabinetAsset.Screen, chart);
+        gl.Uniform1f(_leftLift, _cabinet.FingerLift(pose.Left, presses));
+        gl.Uniform1f(_rightLift, _cabinet.FingerLift(pose.Right, presses));
         Upload(_player, mesh.Vertices, DynamicDraw);
         fixed (int* indices = CollectionsMarshal.AsSpan(mesh.Indices))
             gl.BufferData(IndexBuffer, mesh.Indices.Count * sizeof(int), (nint)indices, DynamicDraw);
@@ -296,7 +300,7 @@ internal sealed unsafe class StageRenderer : IDisposable
         in vec3 position, normal, tint;
         in vec2 uv;
         uniform mat4 camera, model;
-        uniform float material, arm, sourceTilt, targetTilt;
+        uniform float material, arm, sourceTilt, targetTilt, leftLift, rightLift;
         out float opacity;
         out vec3 rgb, n;
         out vec2 tex;
@@ -313,7 +317,8 @@ internal sealed unsafe class StageRenderer : IDisposable
                     float depth = dot(p, vec3(0, sin(sourceTilt), cos(sourceTilt)));
                     float a = (targetTilt - sourceTilt) * (1.0 - smoothstep(.2, 2.0, depth));
                     p.yz = mat2(cos(a), -sin(a), sin(a), cos(a)) * p.yz;
-                    p += vec3(0, sin(targetTilt), cos(targetTilt)) * .047 * smoothstep(1.06, 1.21, length(p))
+                    float lift = uv.y < 0.0 ? leftLift : rightLift;
+                    p += vec3(0, sin(targetTilt), cos(targetTilt)) * lift
                         * (1.0 - smoothstep(.19, .43, depth));
                     // 头戴广角下两侧前臂向画面外延伸，手掌和落点保留原位置。
                     if (arm > 1.5) {
