@@ -91,6 +91,9 @@ public sealed class PlayerMotionTests
             {
                 var pose = motion.At(time);
                 var arm = side == HandSide.Left ? pose.Left : pose.Right;
+                var forearm = Vector3.Normalize(arm.Wrist - arm.Elbow);
+                var hand = Vector3.Normalize(arm.Palm - arm.Wrist);
+                Assert.True(Vector3.Dot(forearm, hand) >= MathF.Cos(25 * MathF.PI / 180) - 1e-5f);
                 var pad = PanelSpace.Local(arm.Palm + arm.FingerDirection * ArmPose.FingerLength);
                 pad.Z -= arm.FingerDrop + ArmPose.FingerRadius * PlayerModel.Unit;
                 Assert.Equal((float)target.X, pad.X, 5);

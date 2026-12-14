@@ -18,12 +18,13 @@ public sealed class CameraSettings
     public float Y { get; set; }
     public float Z { get; set; }
     public double InsetWidth { get; set; } = .28;
-    public double InsetX { get; set; } = 1;
+    public double InsetX { get; set; }
     public double InsetY { get; set; }
     public HeadFollow Follow { get; set; } = HeadFollow.Stable;
     public bool Portrait { get; set; } = true;
     public bool HideCabinet { get; set; }
 
+    internal double SidebarWidth { get; set; }
     internal Vector3 Target => new(X, Y, Z);
     internal Vector3 Direction => new(MathF.Sin(Yaw) * MathF.Cos(Pitch), MathF.Sin(Pitch), MathF.Cos(Yaw) * MathF.Cos(Pitch));
 
@@ -51,7 +52,7 @@ public sealed class CameraSettings
 
     internal const float OrbitFov = 18 * MathF.PI / 180;
 
-    internal Matrix4x4 Projection(bool first, float aspect, PlayerPose pose, bool portrait)
+    internal Matrix4x4 Projection(bool first, float aspect, PlayerPose pose, bool portrait, float shift)
     {
         var fov = OrbitFov;
         Vector3 eye = Target + Distance * Direction, center = Target;
@@ -62,9 +63,9 @@ public sealed class CameraSettings
             var head = pose.Chest + Vector3.Transform(new Vector3(0, 102 * PlayerMotion.Unit, 0), pose.Torso)
                 + Vector3.UnitZ * pose.HeadRetraction;
             eye = Vector3.Lerp(new(0, .88f, 2.5f), head, follow) * (EyeDistance / 2.5f);
-            center = new(0, -.01f, 0);
+            center = Vector3.Zero;
             // 竖幅以按键圈横向占满约九成为准，横幅优先保证上下按键完整。
-            float span = Math.Min(1, aspect / (portrait ? .95f : 1));
+            float span = Math.Min(1, aspect * (1 - shift) / (portrait ? .95f : 1));
             fov = 2 * MathF.Atan(MathF.Tan(40 * MathF.PI / 180) / span);
         }
         // 肩后近景以面板竖轴为取景参考，拉远后恢复世界竖直。
@@ -72,6 +73,7 @@ public sealed class CameraSettings
             * Math.Clamp((1.3f - Pitch) / .5f, 0, 1);
         var up = Vector3.Lerp(Vector3.UnitY, Vector3.TransformNormal(Vector3.UnitY, CabinetAsset.Panel), align);
         return Matrix4x4.CreateLookAt(eye, center, up)
-            * Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, .04f, 100);
+            * Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, .04f, 100)
+            * Matrix4x4.CreateTranslation(shift, 0, 0);
     }
 }

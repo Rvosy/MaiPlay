@@ -14,7 +14,7 @@ internal sealed class ReplayScene : IDisposable
     private (Chart Chart, string Score, int Combo)? _songState;
     private readonly float[] _press = new float[8];
     private StageRenderer? _renderer;
-    private RenderTargetBitmap? _screen, _song;
+    private RenderTargetBitmap? _screen, _song, _score;
     private string? _failure;
     internal double IdleTime { get; set; }
     internal string? Failure => _failure;
@@ -90,15 +90,30 @@ internal sealed class ReplayScene : IDisposable
             _press[i] = session?.Mode == PlayMode.Algorithm
                 ? buttons?.At(i, time) ?? (session.Inputs.IsButtonOn(i + 1) ? 1 : 0) : 0;
 
+        Bitmap? songUpdate = null;
+        PixelRect? songArea = null;
         if (session != null)
         {
             var state = (session.Chart, session.Achievement.DisplayText, session.Combo);
             if (_songState != state)
             {
-                _song ??= new(new PixelSize(992, 364));
-                using (var song = _song.CreateDrawingContext())
-                    CabinetModel.DrawSong(song, session, _cover);
-                _renderer!.UpdateSong(_song);
+                if (_songState?.Chart != session.Chart)
+                {
+                    _song ??= new(new PixelSize(992, 364));
+                    using (var song = _song.CreateDrawingContext())
+                        CabinetModel.DrawSong(song, session, _cover);
+                    songUpdate = _song;
+                }
+                else
+                {
+                    var area = CabinetModel.ScoreArea;
+                    _score ??= new(area.Size);
+                    using (var score = _score.CreateDrawingContext())
+                    using (score.PushTransform(Matrix.CreateTranslation(-area.X, -area.Y)))
+                        CabinetModel.DrawScore(score, session);
+                    songUpdate = _score;
+                    songArea = area;
+                }
                 _songState = state;
             }
             if (!waiting)
@@ -113,7 +128,7 @@ internal sealed class ReplayScene : IDisposable
             }
         }
         var image = _renderer!.Render(size, layout, camera, pose, _mesh, turn, _press,
-            session == null || waiting ? null : _screen, session != null);
+            session == null || waiting ? null : _screen, session != null, songUpdate, songArea);
         dc.DrawImage(image, new Rect(size));
     }
 
@@ -126,6 +141,8 @@ internal sealed class ReplayScene : IDisposable
         _cover = null;
         _screen?.Dispose();
         _screen = null;
+        _score?.Dispose();
+        _score = null;
         _song?.Dispose();
         _song = null;
     }

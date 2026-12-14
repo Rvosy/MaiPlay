@@ -7,7 +7,7 @@ internal static class HoldPosture
 {
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
-        if (plan.Diagnostics is not { Movement.ProjectedCrossingSeconds: > 0 }) return plan;
+        if (plan.Diagnostics == null) return plan;
         var notes = plan.Chart.Notes;
         var cadence = model.PreferredStrikeIntervalSeconds;
         foreach (var hold in notes.Where(n => n.Kind == NoteKind.Hold && n.Duration > cadence))
@@ -15,6 +15,13 @@ internal static class HoldPosture
             token.ThrowIfCancellationRequested();
             var anchor = plan.Strokes.FirstOrDefault(s => s.NoteId == hold.Id);
             if (anchor is not { Technique: HandTechnique.Strike, Channel: InputChannel.Button }) continue;
+            if (anchor.End < hold.EndTime && anchor.SweepFromNoteId == null &&
+                UncrossExit(plan, anchor, hold, model, token) is { } exit)
+            {
+                plan = exit;
+                continue;
+            }
+            if (plan.Diagnostics!.Movement.ProjectedCrossingSeconds <= 0) continue;
             var other = plan.Strokes.Where(s => s.Hand != anchor.Hand && s.Start > anchor.Start &&
                 s.Start < anchor.End && notes[s.NoteId].Time > hold.Time).ToArray();
             if (other.Length == 0) continue;
@@ -88,6 +95,48 @@ internal static class HoldPosture
             if (TechniqueVerification.LessOverlap(plan, trial, start, end)) plan = trial;
         }
         return plan;
+    }
+
+    // 长按尾拍接快速双押时，守键手可顺着本侧接下一拍，另一手从对侧起打。
+    private static HandPlan? UncrossExit(HandPlan plan, PlannedStroke anchor, ChartNote hold,
+        HumanMotionModel model, CancellationToken token)
+    {
+        var notes = plan.Chart.Notes;
+        var run = new List<ChartNote>();
+        foreach (var n in notes.Skip(hold.Id + 1))
+        {
+            if (n.Time < hold.EndTime - 1e-7) continue;
+            if (n.Kind != NoteKind.Tap || n.Time - (run.Count == 0 ? hold.EndTime : run[^1].Time) >
+                HumanMotionModel.FastSweepIntervalSeconds) break;
+            run.Add(n);
+        }
+        if (run.Count < 4 || Math.Abs(run[0].Time - hold.EndTime) > 1e-7) return null;
+        var ids = run.Select(n => n.Id).Append(hold.Id).ToHashSet();
+        if (!TechniqueVerification.SelfContained(plan, ids)) return null;
+        var full = anchor with { End = hold.EndTime };
+        var added = new List<PlannedStroke> { full };
+        var lanes = new Dictionary<HandSide, HandFrame[]>();
+        foreach (var hand in new[] { HandSide.Left, HandSide.Right })
+        {
+            var lane = run.Where(n => (n.StartPosition > 4) == (hand == HandSide.Left)).ToArray();
+            if (lane.Length < 2 || hand == anchor.Hand && lane[0].Time <= full.End ||
+                lane.Zip(lane.Skip(1)).Any(p => p.Second.Time <= p.First.Time ||
+                    PatternAnalyzer.ButtonStep(p.First.StartPosition, p.Second.StartPosition) !=
+                    (hand == HandSide.Left ? -1 : 1))) return null;
+            var frames = HumanPlanner.ShortSweep(lane);
+            lanes[hand] = hand == anchor.Hand
+                ? [.. Press(full, SlidePath.ButtonPosition(hold.StartPosition, CabinetGeometry.ButtonRadius)), .. frames]
+                : frames;
+            for (var i = 0; i < lane.Length; i++)
+                added.Add(new(lane[i].Id, hand, lane[i].Time, i + 1 < lane.Length ? lane[i + 1].Time : frames[^1].Time,
+                    InputChannel.Button, HandTechnique.Rotation)
+                    { Method = "converging-sweep", SweepFromNoteId = i == 0 ? null : lane[i - 1].Id });
+        }
+        var tracks = TechniqueVerification.Join(plan, ids, h => lanes[h], model);
+        if (tracks == null) return null;
+        var trial = TechniqueVerification.Replace(plan, tracks, added, model, token);
+        return trial?.Diagnostics!.Movement.ProjectedCrossingSeconds <= plan.Diagnostics!.Movement.ProjectedCrossingSeconds
+            ? trial : null;
     }
 
     private static HandFrame[] Press(PlannedStroke stroke, ChartPoint target) =>

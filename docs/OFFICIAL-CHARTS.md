@@ -23,6 +23,8 @@ MaiPlay 使用 Simai 歌曲目录：`maidata.txt` 保存各难度，`track.ogg` 
 dotnet run --project src/MaiPlay -- ".reference/charts/game-extracted/24_PRiSMPLUS/011820_Xaleid◆scopiX"
 ```
 
+MA2 的 CN 连接段按顺序拼成一条轨迹，只在末尾写一次等待与总移动时长。播放器按整条轨迹的采样间隔分配时间。自行编写的 Simai 逐段时长仍然生效。已有的逐段转换文件需要从原始 MA2 重新转换，更新前保留手改谱面。
+
 ## 从游戏文件转换
 
 本机资源入口为 `C:\SEGA\SDEZ166_nobga\Package\Sinmai_Data\StreamingAssets`。`A000/music/musicXXXXXX` 下的 `Music.xml` 描述歌曲和难度，同目录的 `.ma2` 保存音符；`A003` 是另一个资源层。音乐在资源层的 `SoundData` 中，通过 `Music.xml` 的 `cueName/id` 关联。不能直接用 DX 谱的歌曲编号猜音乐编号。
@@ -38,7 +40,7 @@ python tools/convert_official_charts.py `
 
 省略 `--decoder` 只转换谱面。输出目录必须是新目录；`--update` 允许更新已有转换目录中的谱面，不负责清理已删除或变更归属的旧歌曲。多个资源层有相同歌曲编号时，按目录名称排序后选用最后一层。
 
-转换保留 BPM 变化后的实际秒数、Hold 时长、Slide 等待与逐段时长、Break/EX、Touch 区域和烟花标记。生成的 Simai 使用固定秒数间隔，避免节拍细分取整。未知音符命令会写入错误记录并使工具返回失败，不静默丢弃。MA2 的节拍器、场景效果和触摸外观尺寸字段不进入 Simai；这不包括音符位置、时长或判定修饰。
+转换保留 BPM 变化后的实际秒数、Hold 时长、Slide 等待与总移动时长、Break/EX、Touch 区域和烟花标记。生成的 Simai 使用固定秒数间隔，避免节拍细分取整。未知音符命令会写入错误记录并使工具返回失败，不静默丢弃。MA2 的节拍器、场景效果和触摸外观尺寸字段不进入 Simai；这不包括音符位置、时长或判定修饰。
 
 音乐从 AWB 解码后转为 OGG，并完整解码检查。相同音乐只转换一次；歌曲目录中的 `track.ogg` 与 `audio/` 缓存使用本地硬链接，共享磁盘内容。单独复制歌曲目录时，它仍是一份普通音频文件。
 

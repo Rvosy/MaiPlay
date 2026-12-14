@@ -42,6 +42,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         _windowTitle = Title;
         Playfield.Camera = _settings.Camera;
+        SongPanel.SizeChanged += (_, e) => Playfield.Camera.SidebarWidth = e.NewSize.Width;
         Playfield.CameraChanged += SaveSettings;
         FollowPicker.SelectedIndex = (int)Playfield.Camera.Follow;
         PortraitToggle.IsChecked = Playfield.Camera.Portrait;
@@ -275,7 +276,7 @@ public sealed partial class MainWindow : Window
         if (playing || _wasPlaying)
         {
             var time = playing
-                ? DisplayTime(_audio.Position, _audio.PlaybackRate, _settings.VisualOffsetMs, _audio.StartPosition, _audio.Duration)
+                ? DisplayTime(_audio.FramePosition, _audio.PlaybackRate, _settings.VisualOffsetMs, _audio.StartPosition, _audio.Duration)
                 : _audio.Position;
             var events = _session.Advance(time);
             _endingAt ??= AllPerfect.Schedule(_session, events);
@@ -636,6 +637,7 @@ public sealed partial class MainWindow : Window
     private void RefreshView()
     {
         Playfield.Layout = _settings.Layout;
+        SideTitle.IsVisible = _settings.Layout is ViewLayout.FirstPerson or ViewLayout.Dual;
         FlatButton.Classes.Set("selected", _settings.Layout == ViewLayout.Flat);
         FirstPersonButton.Classes.Set("selected", _settings.Layout == ViewLayout.FirstPerson);
         ThirdPersonButton.Classes.Set("selected", _settings.Layout == ViewLayout.ThirdPerson);

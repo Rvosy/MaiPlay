@@ -308,9 +308,9 @@ internal sealed partial class PlayerMotion
         var reach = full - .5f * (room + MathF.Sqrt(room * room + .01f));
         var height = MathF.Sqrt(ArmSegment * ArmSegment - reach * reach / 4);
         var elbow = wrist + axis * (.5f * reach) + height * (spread * outward + raise * up);
-        // 以原指腹或掌心为支点，手掌与前臂夹角接近 45° 后一起转腕。
+        // 按外键时腕角收至 25°，转入触屏时逐渐放宽至 45°，为交叉避让保留活动范围。
         var forearm = (wrist - elbow) / ArmSegment;
-        const float limit = .7072f;
+        var limit = float.Lerp(.7072f, .9063078f, arm.Button);
         var dot = Vector3.Dot(direction, forearm);
         if (dot < limit)
         {
@@ -318,7 +318,7 @@ internal sealed partial class PlayerMotion
             direction = limit * forearm + MathF.Sqrt(1 - limit * limit) * Vector3.Normalize(direction - forearm * dot);
             var local = PanelSpace.Local(direction);
             // 横掌的指尖本来就可能低于常规抬腕高度。以进入限位前的方向为界，
-            // 否则跨过 45° 的那一帧会同时抬高掌面、把肩膀向后推。
+            // 否则跨过限位的那一帧会同时抬高掌面、把肩膀向后推。
             local.Y = Math.Max(local.Y, Math.Min(naturalY, .12f - .2f * local.Z));
             local.Z = Math.Min(local.Z, -.09f);
             direction = PanelSpace.World(Vector3.Normalize(local));

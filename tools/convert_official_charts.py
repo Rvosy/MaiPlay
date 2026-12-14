@@ -102,11 +102,13 @@ def convert(path):
     return output,stats
 
 def make_slide(n,seconds,shape):
-    t=n['tick']; start=t+n['wait'];end=start+n['length']
-    token=shape(n)+('b' if n['cmd'][0]=='B' else '')+'['+num(seconds(start)-seconds(t))+'##'+num(seconds(end)-seconds(start))+']'
-    for c in n['chain']:
-        token+=shape(c)+'[#'+num(seconds(c['tick']+c['length'])-seconds(c['tick']))+']'
-    return token
+    # CN records define one continuous path. Per-segment brackets would force
+    # the star to change speed at every MA2 record boundary.
+    t=n['tick']; start=t+n['wait']
+    tail=n['chain'][-1] if n['chain'] else n
+    end=tail['tick']+tail['wait']+tail['length']
+    path=shape(n)+''.join(shape(c) for c in n['chain'])
+    return path+('b' if n['cmd'][0]=='B' else '')+'['+num(seconds(start)-seconds(t))+'##'+num(seconds(end)-seconds(start))+']'
 
 def slide_expected(n,seconds):
     tail=n['chain'][-1] if n['chain'] else n

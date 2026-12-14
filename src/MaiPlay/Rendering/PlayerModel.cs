@@ -225,9 +225,13 @@ internal static partial class PlayerModel
             fingers = Vector3.Normalize(fingers + arm.PalmAxis * Vector3.Dot(arm.PalmAxis, fingers) * 1.5f);
         var across = Vector3.Normalize(Vector3.Cross(fingers, outward ?? PanelSpace.Normal)) * (outward.HasValue ? -side : side);
         var normal = outward ?? Vector3.Cross(across * side, fingers);
-        var heel = Vector3.Lerp(wrist, palm, .46f);
-        var cuff = wrist - outgoing * .13f;
-        var wristCurve = .25f * (cuff + 2 * wrist + heel);
+        // 前臂到掌骨连续转向，两端分别与前臂和指向相切。
+        var cuff = wrist - outgoing * Math.Min(.32f, lower.Length() * .35f);
+        Vector3 Carpus(float t)
+        {
+            var s = 1 - t;
+            return s*s*s*cuff + 3*s*s*t*wrist + 3*s*t*t*(palm - fingers * .14f) + t*t*t*palm;
+        }
         var root = shoulder - arm.ShoulderAxis * (side * 21 * Unit) + Y * (7 * Unit);
         Limb(mesh, [
             new(root - arm.ShoulderAxis * (side * 16 * Unit), 2, Lemon),
@@ -240,40 +244,68 @@ internal static partial class PlayerModel
             new(Arc(.5f), 19.6f, Gold),
             new(Arc(.75f), 19.3f, Gold),
             new(exit, 18.9f, Gold),
-            new(Vector3.Lerp(exit, wrist, .4f), 17, new(251, 194, 41)),
-            new(elbow + lower * .78f, 14.1f, new(225, 160, 46)),
-            new(cuff, 11.9f, new(176, 131, 52), .95f, normal),
-            new(wristCurve, 10.3f, new(122, 96, 58), .84f, normal),
-            new(heel, 10.8f, Cocoa, .69f, normal),
-            new(palm, 11.7f, Cocoa, .53f, normal),
-            new(palm + fingers * .065f, 10.2f, Cocoa, .51f, normal),
-            new(palm + fingers * .12f, 5, Dark, .58f, normal),
-            new(palm + fingers * .135f, 0, Dark)
+            new(Vector3.Lerp(exit, cuff, .55f), 16.6f, new(251, 194, 41)),
+            new(cuff, 13.5f, new(221, 156, 47), .96f, normal),
+            new(Carpus(.2f), 11.5f, new(171, 123, 51), .89f, normal),
+            new(Carpus(.4f), 9.7f, new(116, 91, 56), .81f, normal),
+            new(Carpus(.6f), 9.5f, Cocoa, .72f, normal),
+            new(Carpus(.8f), 11.1f, Cocoa, .56f, normal),
+            new(palm, 11.9f, Cocoa, .47f, normal),
+            new(palm + fingers * .057f, 11.2f, Cocoa, .44f, normal),
+            new(palm + fingers * .084f, 8, Cocoa, .39f, normal),
+            new(palm + fingers * .098f, 0, Dark)
         ], X, 32, 3);
 
-        var drop = arm.FingerDrop;
-        for (int i = -1; i <= 1; i++)
+        float lift = Smooth(ArmPose.Lift(Vector3.Dot(palm, PanelSpace.Normal) - arm.Button * ArmPose.ButtonLift));
+        float relax = lift * (1 - spread);
+        // 食指到小指，中指指腹对齐外键落点。
+        Finger(-.109f, .201f, 2.55f, -.45f, .8f);
+        Finger(-.035f, ArmPose.FingerLength, ArmPose.FingerRadius, 0, 1);
+        Finger(.04f, .196f, 2.39f, .36f, 1.17f);
+        Finger(.11f, .157f, 2.15f, .82f, 1.36f);
+
+        void Finger(float offset, float reach, float radius, float fan, float flex)
         {
-            var basePoint = palm + across * (i * .091f);
-            var tip = basePoint + fingers * (i == 0 ? ArmPose.FingerLength : .188f) - normal * drop + across * (i * (.014f + .060f * spread));
-            // 按键时让指腹截面与键帽相切，掌心略微抬起。
-            var knuckle = Vector3.Lerp(Vector3.Lerp(basePoint, tip, .73f) + normal * .017f,
-                tip - fingers * .06f + normal * .034f, arm.Button);
+            var start = palm + across * offset + fingers * .032f;
+            var pad = palm + fingers * reach - normal * (arm.FingerDrop - Math.Abs(fan) * arm.Button * .024f)
+                + across * (offset + .035f + fan * (.015f + .075f * spread));
+            var chord = pad - start;
+            var arch = normal * (.014f + .009f * arm.Button);
+            var pip = start + .44f * chord + arch;
+            var dip = start + .75f * chord + .72f * arch;
+            // 抬手时三节依次屈曲，保持各节长度，小指收得更多。
+            var bend = Vector3.Normalize(Vector3.Cross(normal, chord));
+            Vector3 Curl(Vector3 bone, float angle) =>
+                Vector3.Transform(bone, Quaternion.CreateFromAxisAngle(bend, angle * relax * flex));
+            var first = start + Curl(pip - start, .24f);
+            var second = first + Curl(dip - pip, .70f);
+            var tip = second + Curl(pad - dip, .98f);
+            var end = Vector3.Normalize(tip - second) * (radius * Unit);
             Limb(mesh, [
-                new(basePoint, 2.8f, Cocoa),
-                new(basePoint + fingers * .065f, 3.85f, Cocoa),
-                new(knuckle, 3.25f, new(74, 61, 45)),
-                new(tip, ArmPose.FingerRadius, Dark),
-                new(tip + fingers * .019f + normal * float.Lerp(-.012f, .034f, arm.Button), 0, Dark)
+                new(start, radius * 1.14f, Cocoa),
+                new(first, radius * 1.06f, new(86, 71, 53)),
+                new(second, radius * .98f, new(78, 64, 48)),
+                new(tip, radius, new(73, 60, 45)),
+                new(tip + end * .7f, radius * .71f, new(69, 56, 42)),
+                new(tip + end, 0, Dark)
             ], across, 16, 3);
         }
-        var inward = outward.HasValue || fingers.Y < 0 ? across : -across;
-        var thumb = palm + (.166f + .018f * spread) * inward;
+
+        // 拇指从掌根外展，悬空时向掌心对握。
+        var inward = outward.HasValue ? across : -across;
+        var thenar = Carpus(.84f) + .103f * inward - .012f * normal;
+        var thumb = thenar + (.078f + .028f * spread) * inward + .056f * fingers - relax * .034f * normal;
+        var joint = thumb + .061f * fingers + (.033f - relax * .037f) * inward - .016f * normal;
+        var thumbTip = joint + .051f * fingers - (.007f + relax * .045f) * inward - (.013f + relax * .019f) * normal;
+        var cap = Vector3.Normalize(thumbTip - joint) * .04f;
         Limb(mesh, [
-            new(heel + .04f * inward, 4, Cocoa),
-            new(thumb - fingers * .031f, 4.65f, Cocoa),
-            new(thumb + .06f * fingers + .051f * inward - .017f * normal, 3.7f, Cocoa),
-            new(thumb + .104f * fingers + .046f * inward - .03f * normal, 0, Dark)
+            new(Carpus(.65f) + .054f * inward, 3, Cocoa),
+            new(thenar, 4.6f, Cocoa),
+            new(thumb, 3.65f, Cocoa),
+            new(joint, 3.1f, new(83, 68, 50)),
+            new(thumbTip, 2.95f, new(75, 62, 46)),
+            new(thumbTip + .7f * cap, 2.1f, new(70, 57, 42)),
+            new(thumbTip + cap, 0, Dark)
         ], normal, 16, 3);
     }
 

@@ -23,6 +23,7 @@ internal sealed unsafe class StageRenderer : IDisposable
     private readonly int _framebuffer, _color, _depth, _static, _player, _indices, _program;
     private readonly int _projection, _transform, _material, _press, _isArm, _leftLift, _rightLift;
     private readonly delegate* unmanaged<int, int, int, int, int, int, nint, void> _read;
+    private readonly delegate* unmanaged<int, int, int, int, int, int, int, int, nint, void> _subImage;
     private readonly delegate* unmanaged<int, void> _mipmap;
     private readonly delegate* unmanaged<int> _error;
     private WriteableBitmap? _image;
@@ -35,11 +36,12 @@ internal sealed unsafe class StageRenderer : IDisposable
             using var active = _context.Activate();
             var gl = Gl;
             _read = (delegate* unmanaged<int, int, int, int, int, int, nint, void>)gl.GetProcAddress("glReadPixels");
+            _subImage = (delegate* unmanaged<int, int, int, int, int, int, int, int, nint, void>)gl.GetProcAddress("glTexSubImage2D");
             if (_read == null) throw new OpenGlException("无法读取离屏帧缓冲");
             _mipmap = (delegate* unmanaged<int, void>)gl.GetProcAddress("glGenerateMipmap");
             _error = (delegate* unmanaged<int>)gl.GetProcAddress("glGetError");
             var blend = (delegate* unmanaged<int, int, int, int, void>)gl.GetProcAddress("glBlendFuncSeparate");
-            if (blend == null || _mipmap == null || _error == null) throw new OpenGlException("缺少 OpenGL 3.0 渲染接口");
+            if (_subImage == null || blend == null || _mipmap == null || _error == null) throw new OpenGlException("缺少 OpenGL 3.0 渲染接口");
             blend(0x0302, 0x0303, 1, 0x0303); // SRC_ALPHA、ONE_MINUS_SRC_ALPHA，保留不透明背景
             var version = OperatingSystem.IsMacOS() ? "#version 150\n" : "#version 300 es\nprecision highp float;\n";
             _program = gl.CreateProgram();
@@ -96,13 +98,9 @@ internal sealed unsafe class StageRenderer : IDisposable
         Gl.DeleteShader(shader);
     }
 
-    public void UpdateSong(Bitmap song)
-    {
-        using var active = _context.Activate();
-        Texture(CabinetAsset.SubScreen, song);
-    }
+    private void Texture(int index, Bitmap image) => Texture(index, image, null);
 
-    private void Texture(int index, Bitmap image)
+    private void Texture(int index, Bitmap image, PixelRect? area)
     {
         if (!_textures.TryGetValue(index, out var texture))
             _textures[index] = texture = Gl.GenTexture();
@@ -118,7 +116,10 @@ internal sealed unsafe class StageRenderer : IDisposable
         {
             using var destination = new LockedFramebuffer((nint)data, size, stride, image.Dpi, PixelFormat.Rgba8888, null);
             image.CopyPixels(destination, AlphaFormat.Unpremul);
-            Gl.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, size.Width, size.Height, 0, GL_RGBA, GL_UNSIGNED_BYTE, (nint)data);
+            if (area is { } rect)
+                _subImage(GL_TEXTURE_2D, 0, rect.X, rect.Y, size.Width, size.Height, GL_RGBA, GL_UNSIGNED_BYTE, (nint)data);
+            else
+                Gl.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, size.Width, size.Height, 0, GL_RGBA, GL_UNSIGNED_BYTE, (nint)data);
             _mipmap(GL_TEXTURE_2D);
         }
     }
@@ -175,13 +176,15 @@ internal sealed unsafe class StageRenderer : IDisposable
     }
 
     public Bitmap Render(Size size, ViewLayout layout, CameraSettings camera, PlayerPose pose,
-        CharacterMesh mesh, float turn, float[] presses, Bitmap? chart, bool hasSong)
+        CharacterMesh mesh, float turn, float[] presses, Bitmap? chart, bool hasSong,
+        Bitmap? songUpdate = null, PixelRect? songArea = null)
     {
         using var active = _context.Activate();
         var gl = Gl;
         var pixels = PixelSize.FromSize(size, 1);
         gl.BindFramebuffer(GL_FRAMEBUFFER, _framebuffer);
         Resize(pixels);
+        if (songUpdate != null) Texture(CabinetAsset.SubScreen, songUpdate, songArea);
         if (chart != null) Texture(CabinetAsset.Screen, chart);
         gl.Uniform1f(_leftLift, _cabinet.FingerLift(pose.Left, presses));
         gl.Uniform1f(_rightLift, _cabinet.FingerLift(pose.Right, presses));
@@ -192,10 +195,13 @@ internal sealed unsafe class StageRenderer : IDisposable
         gl.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         var main = new Rect(size);
         bool portrait = camera.Portrait && layout == ViewLayout.FirstPerson;
+        // 圆屏对齐窗口中心，右侧信息栏占用的宽度只在取景时补偿。
+        var sidebar = Math.Min(camera.SidebarWidth, Math.Max(0, (int)size.Width - 1));
+        var available = size.Width - sidebar;
         if (portrait)
         {
-            var width = Math.Min(size.Width, size.Height * 9 / 16);
-            main = new Rect((size.Width - width) / 2, 0, width, size.Height);
+            var width = Math.Min(available, size.Height * 9 / 16);
+            main = new Rect((size.Width + sidebar - width) / 2, 0, width, size.Height);
         }
         View(main, layout != ViewLayout.ThirdPerson);
         if (layout == ViewLayout.Dual)
@@ -231,14 +237,8 @@ internal sealed unsafe class StageRenderer : IDisposable
         {
             int w = Math.Max(1, (int)rect.Width), h = Math.Max(1, (int)rect.Height);
             gl.Viewport((int)rect.X, (int)rect.Y, w, h);
-            var projection = camera.Projection(first, (float)w / h, pose, portrait);
-            if (first && layout == ViewLayout.Dual)
-            {
-                // 为靠边的小窗留出空间，保持镜头方向和广角不变。
-                var inset = camera.Inset(size);
-                float shift = Math.Clamp((float)(inset.Width * 2 / w + .88 * h / w - .94), 0, .26f);
-                projection *= Matrix4x4.CreateTranslation(-shift * (float)(camera.InsetX * 2 - 1), 0, 0);
-            }
+            var shift = first && !portrait ? (float)(sidebar / w) : 0;
+            var projection = camera.Projection(first, (float)w / h, pose, portrait, shift);
             gl.UniformMatrix4fv(_projection, 1, false, &projection);
             var identity = Matrix4x4.Identity;
             gl.UniformMatrix4fv(_transform, 1, false, &identity);
@@ -323,8 +323,8 @@ internal sealed unsafe class StageRenderer : IDisposable
                     // 头戴广角下两侧前臂向画面外延伸，手掌和落点保留原位置。
                     if (arm > 1.5) {
                         p -= normal * (.052 * smoothstep(.32, .72, uv.x));
-                        float k = smoothstep(.36, 1.78, uv.x);
-                        p.xy += vec2(uv.y * 1.22, .42) * k;
+                        float k = smoothstep(.55, 1.85, uv.x);
+                        p.xy += vec2(uv.y * .84, -.28) * k;
                     }
                 } else {
                     p.y += .23 * min(0.0, (p.y + 3.0) / 2.06);

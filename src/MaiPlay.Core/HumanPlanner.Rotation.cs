@@ -27,19 +27,25 @@ public static partial class HumanPlanner
         }
     }
 
-    // 两键短扫从第一颗键心起手，指尖在第二拍进入邻键，再顺着弧线收至键心。
-    internal static HandFrame[] ShortSweep(ChartNote a, ChartNote b)
+    // 首键从键心起手，每一拍指尖进入邻键，末拍再顺着弧线收至键心。
+    internal static HandFrame[] ShortSweep(params ChartNote[] lane)
     {
-        var direction = PatternAnalyzer.ButtonStep(a.StartPosition, b.StartPosition);
-        var edge = SweepContact(b.StartPosition, direction, InputChannel.Button);
-        var finish = ContactFrames(HoldSweepPoints(b.Time, b.Time + Pulse, edge, b.StartPosition, direction),
-            InputChannel.Button, 0, ContactProfile.Fingertips);
-        var count = Math.Max(2, (int)Math.Ceiling((b.Time - a.Time) * PlaybackSession.LogicHz));
-        var frames = new HandFrame[count + finish.Length];
-        SweepArc(frames.AsSpan(0, count), SlidePath.ButtonPosition(a.StartPosition, CabinetGeometry.ButtonRadius),
-            a.Time, finish[0], direction, InputChannel.Button);
-        finish.CopyTo(frames, count);
-        return frames;
+        var direction = PatternAnalyzer.ButtonStep(lane[0].StartPosition, lane[1].StartPosition);
+        var from = SlidePath.ButtonPosition(lane[0].StartPosition, CabinetGeometry.ButtonRadius);
+        var frames = new List<HandFrame>();
+        for (var i = 1; i < lane.Length; i++)
+        {
+            var start = lane[i - 1].Time;
+            var edge = SweepContact(lane[i].StartPosition, direction, InputChannel.Button);
+            var arc = new HandFrame[Math.Max(2, (int)Math.Ceiling((lane[i].Time - start) * PlaybackSession.LogicHz))];
+            SweepArc(arc, from, start, new(lane[i].Time, edge, []), direction, InputChannel.Button);
+            frames.AddRange(arc);
+            from = edge;
+        }
+        var last = lane[^1];
+        frames.AddRange(ContactFrames(HoldSweepPoints(last.Time, last.Time + Pulse, from, last.StartPosition, direction),
+            InputChannel.Button, 0, ContactProfile.Fingertips));
+        return frames.ToArray();
     }
 
     private static ChartPoint SweepContact(int key, int direction, InputChannel channel,

@@ -122,7 +122,7 @@ public sealed class GameView : Control
             if (!pointer.Properties.IsLeftButtonPressed && !pointer.Properties.IsRightButtonPressed) return;
             var mode = pointer.Properties.IsRightButtonPressed ? Gesture.Pan :
                 ShowInset && point.Y < rect.Y + 23 ? Gesture.Move :
-                ShowInset && point.X < rect.X + 24 && point.Y > rect.Bottom - 24 ? Gesture.Resize : Gesture.Rotate;
+                ShowInset && point.X > rect.Right - 24 && point.Y > rect.Bottom - 24 ? Gesture.Resize : Gesture.Rotate;
             _drag = (mode, point);
             e.Pointer.Capture(this);
         }
@@ -151,7 +151,7 @@ public sealed class GameView : Control
                 Camera.InsetY = Math.Clamp(Camera.InsetY + delta.Y / Math.Max(1, Bounds.Height - rect.Height - 20), 0, 1);
                 break;
             case Gesture.Resize:
-                Camera.InsetWidth = Math.Clamp((rect.Width - delta.X) / Bounds.Width, .20, .56);
+                Camera.InsetWidth = Math.Clamp((rect.Width + delta.X) / Bounds.Width, .20, .56);
                 break;
         }
         _drag = (drag.Mode, point);
@@ -217,7 +217,7 @@ public sealed class GameView : Control
                 var rect = OrbitBounds;
                 context.DrawRectangle(null, new Pen(Brushes.SlateGray, 1), rect);
                 context.DrawLine(new Pen(Brushes.LightGray, 3), new(rect.Center.X - 14, rect.Top + 9), new(rect.Center.X + 14, rect.Top + 9));
-                context.DrawLine(new Pen(Brushes.LightGray, 2), new(rect.Left + 5, rect.Bottom - 14), new(rect.Left + 14, rect.Bottom - 5));
+                context.DrawLine(new Pen(Brushes.LightGray, 2), new(rect.Right - 5, rect.Bottom - 14), new(rect.Right - 14, rect.Bottom - 5));
             }
         }
         if (Layout == ViewLayout.Flat || RenderFailure != null)

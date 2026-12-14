@@ -23,7 +23,7 @@
               </MenuFlyout>
             </SplitButton.Flyout>
           </SplitButton>
-          <StackPanel Grid.Column="2" VerticalAlignment="Center">
+          <StackPanel Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding !#SideTitle.IsVisible}">
             <TextBlock x:Name="SongTitle" Classes="section" TextTrimming="CharacterEllipsis" Text="—" />
             <TextBlock x:Name="SongSubtitle" Classes="caption" TextTrimming="CharacterEllipsis" />
           </StackPanel>
@@ -33,7 +33,7 @@
               <Button x:Name="FlatButton" Classes="quiet segment" Content="2D" Click="Flat_Click" />
               <Button x:Name="FirstPersonButton" Classes="quiet segment" Width="76" Content="第一人称" ToolTip.Tip="滚轮调节距离，双击复位" Click="FirstPerson_Click" />
               <Button x:Name="ThirdPersonButton" Classes="quiet segment" Width="76" Content="第三人称" ToolTip.Tip="左键环绕，右键平移，滚轮调距，双击复位" Click="ThirdPerson_Click" />
-              <Button x:Name="DualButton" Classes="quiet segment" Width="64" Content="双视角" ToolTip.Tip="拖动小窗顶边移动，左下角缩放，双击放大或还原" Click="Dual_Click" />
+              <Button x:Name="DualButton" Classes="quiet segment" Width="64" Content="双视角" ToolTip.Tip="拖动小窗顶边移动，右下角缩放，双击放大或还原" Click="Dual_Click" />
             </StackPanel>
           </Border>
           <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4">
@@ -45,9 +45,13 @@
 
       <Grid Grid.Row="1" ColumnDefinitions="*,240">
         <render:GameView x:Name="Playfield" />
-        <Border Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="18,12">
+        <Border x:Name="SongPanel" Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="18,12">
           <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
             <StackPanel Spacing="8">
+              <StackPanel x:Name="SideTitle" Spacing="3" Margin="0,0,0,6">
+                <TextBlock x:Name="SideSongTitle" Classes="section" Text="{Binding #SongTitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongTitle.Text}" />
+                <TextBlock Classes="caption" Text="{Binding #SongSubtitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongSubtitle.Text}" />
+              </StackPanel>
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="达成率" Classes="caption" />
                 <TextBlock x:Name="ModeLabel" Grid.Column="1" Classes="caption" Text="算法游玩" />

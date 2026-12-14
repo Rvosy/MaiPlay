@@ -19,6 +19,7 @@ internal sealed class WaveOutput : IDisposable
 
     public event Action<StoppedEventArgs>? PlaybackStopped;
     public bool IsPlaying { get { lock (_gate) return _playing; } }
+    public double DevicePeriod { get; }
     public long PlayedFrames
     {
         get
@@ -49,6 +50,8 @@ internal sealed class WaveOutput : IDisposable
                 AudioClientStreamFlags.AutoConvertPcm | AudioClientStreamFlags.SrcDefaultQuality,
                 TimeSpan.FromMilliseconds(100).Ticks, 0, source.WaveFormat, Guid.Empty);
             _client.SetEventHandle(_ready.SafeWaitHandle.DangerousGetHandle());
+            try { DevicePeriod = TimeSpan.FromTicks(_client.DefaultDevicePeriod).TotalSeconds; }
+            catch (COMException ex) { Trace.TraceWarning($"无法查询音频设备周期：{ex}"); }
             Trace.WriteLine($"WASAPI shared: {source.WaveFormat}, {_client.BufferSize} frames");
         }
         catch

@@ -31,7 +31,7 @@ internal sealed class GraphicsContext : IDisposable
             {
                 _display = new EglDisplay(new EglDisplayCreationOptions
                 {
-                    Egl = OperatingSystem.IsWindows() ? new EglInterface("av_libglesv2.dll") : new EglInterface(),
+                    Egl = OperatingSystem.IsWindows() ? new EglInterface(ResolveAngle) : new EglInterface(),
                     GlVersions = [new GlVersion(GlProfileType.OpenGLES, 3, 0)]
                 });
                 _egl = _display.CreateContext(null);
@@ -67,6 +67,10 @@ internal sealed class GraphicsContext : IDisposable
         _egl?.Dispose();
         _display?.Dispose();
     }
+
+    // Avalonia 随包的 ANGLE 通过 EGL_GetProcAddress 提供 EGL 函数。
+    [DllImport("av_libglesv2.dll", EntryPoint = "EGL_GetProcAddress", ExactSpelling = true)]
+    private static extern nint ResolveAngle(string name);
 
     private const string Library = "/System/Library/Frameworks/OpenGL.framework/OpenGL";
     private static readonly Lazy<nint> OpenGL = new(() => NativeLibrary.Load(Library));

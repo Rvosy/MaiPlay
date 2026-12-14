@@ -29,6 +29,11 @@ public sealed class AudioPlayer(SoundEffects? effects = null) : IDisposable
     // The native device can stop before its completion callback reaches the UI thread.
     // Keep its final frame position available during that interval instead of jumping to the last pause.
     public double Position => _ended ? Duration : _playing ? DevicePosition() : _pausedPosition;
+    private FrameClock _clock;
+    internal double FramePosition => !_playing || _ended || _output == null ? Position :
+        _clock.Sample(Position, System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency,
+            _outputRate, _output.DevicePeriod);
+
     public double PlaybackRate
     {
         get => _playbackRate;
@@ -76,6 +81,7 @@ public sealed class AudioPlayer(SoundEffects? effects = null) : IDisposable
         if (_ended) Restart();
         // Settings can change while the endpoint still holds samples mixed at the old levels.
         if (!_playing && _pausedMix != CurrentMix) Seek(_pausedPosition);
+        _clock = default;
         _playing = true;
         _output!.Play();
     }
@@ -215,5 +221,19 @@ internal sealed class SilenceTailProvider(ISampleProvider source, double duratio
         if (read < count) Array.Clear(buffer, offset + read, count - read);
         _read += count;
         return count;
+    }
+}
+
+// WASAPI 共享缓冲按设备周期更新。帧间匀速推进，既不预支音频，也不落后超过一个周期。
+internal struct FrameClock
+{
+    private double _position;
+    private double? _last;
+
+    internal double Sample(double played, double now, double rate, double period)
+    {
+        var next = _last is { } last ? _position + (now - last) * rate : played;
+        _last = now;
+        return _position = Math.Clamp(next, played - period * rate, played);
     }
 }

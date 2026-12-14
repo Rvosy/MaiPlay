@@ -15,6 +15,27 @@ public sealed class SoundMixingTests
     public void DisplayCalibrationUsesRealMillisecondsAndClampsToSong(double rate, int ms, double expected)
         => Assert.Equal(expected, MainWindow.DisplayTime(1, rate, ms, -.5, 2), 8);
 
+    [Theory]
+    [InlineData(.25)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void FrameTimeSmoothsDeviceStepsWithoutRunningAhead(double rate)
+    {
+        var clock = new FrameClock();
+        var last = clock.Sample(0, 0, rate, .01);
+        for (int i = 1; i <= 120; i++)
+        {
+            var now = i / 120d;
+            var played = Math.Floor(now * 100) * .01 * rate;
+            var frame = clock.Sample(played, now, rate, .01);
+            Assert.InRange(frame, played - .01 * rate, played);
+            if (i > 6) Assert.Equal(rate / 120, frame - last, 8);
+            last = frame;
+        }
+        Assert.Equal(rate, clock.Sample(rate, 1.5, rate, .01));
+        Assert.InRange(clock.Sample(2 * rate, 1.51, rate, .01), 1.99 * rate, 2 * rate);
+    }
+
     [Fact]
     public void MissingSamplesNeverGenerateSubstituteSounds()
     {

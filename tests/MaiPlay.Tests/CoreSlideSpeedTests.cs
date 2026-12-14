@@ -52,6 +52,20 @@ public class CoreSlideSpeedTests
     }
 
     [Fact]
+    public void AlternatingArcsAndChordsKeepPaceAcrossDifferentJointTimes()
+    {
+        var a = ReadSlide("3>2-5>4-7<6-1<8-3[0.2##5]");
+        var b = ReadSlide("7-4<5-2>3-8>1-6<7[0.2##5]");
+        Assert.Equal(a.SlidePath!.Length, b.SlidePath!.Length, 5);
+        for (int i = 0; i <= 500; i++)
+        {
+            var t = i / 500d;
+            foreach (var slide in new[] { a, b })
+                Assert.InRange(Math.Abs(slide.SlidePath!.DistanceProgress(t) - t), 0, .002);
+        }
+    }
+
+    [Fact]
     public void IndividualDurationsControlSpeedOnEachConnectedSegment()
     {
         var slide = ReadSlide("1-3[0.2##0.25]-7[1]");

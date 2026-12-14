@@ -4,6 +4,45 @@ namespace MaiPlay.Tests;
 
 public sealed class HumanPlannerTests
 {
+    [Fact]
+    public void HoldTailLeadsIntoTwoUncrossedButtonSweeps()
+    {
+        var chart = SimaiParser.ParseChart("(180){4}4b$-8b[8:1]/8b,4b/7bh[4:1]," +
+            "{32}1b,2/6,3/5,4,,,,,3b/8b,E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved, Explain(plan));
+        var hold = chart.Notes.Single(n => n.Kind == NoteKind.Hold);
+        var guard = plan.Strokes.Single(s => s.NoteId == hold.Id);
+        Assert.Equal(HandSide.Left, guard.Hand);
+        Assert.True(guard.End >= hold.EndTime - 1e-7);
+        foreach (var n in chart.Notes.Where(n => n.Time >= hold.EndTime - 1e-7 && n.Time < hold.EndTime + .2))
+        {
+            var stroke = plan.Strokes.Single(s => s.NoteId == n.Id);
+            Assert.Equal(n.StartPosition > 4 ? HandSide.Left : HandSide.Right, stroke.Hand);
+            Assert.Equal(HandTechnique.Rotation, stroke.Technique);
+        }
+        VerifyReplay(plan);
+    }
+
+    [Fact]
+    public void RepeatedHoldKeepsOneHandWhileTheOtherCoversTouchGroupsOnBeat()
+    {
+        var chart = SimaiParser.ParseChart("(180){#0.25}2bh[8:1]/B7/B8/E8,2bh[8:1]/A3h[8:1]/A4h[8:1]/D4h[8:1]," +
+            "2bh[8:1]/A7/A8/D8,2bh[8:1]/B3h[8:1]/B4h[8:1]/E4h[8:1],1b/Cf,E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved, Explain(plan));
+        foreach (var n in chart.Notes.Where(n => n.Kind == NoteKind.Hold))
+            Assert.Equal(HandSide.Right, plan.Strokes.Single(s => s.NoteId == n.Id).Hand);
+        foreach (var n in chart.Notes.Where(n => n.Kind == NoteKind.TouchHold))
+        {
+            var events = plan.Replay.Events.Where(e => e.Area == n.TouchArea &&
+                plan.Replay.HandForSource(e.Source) == HandSide.Left).ToArray();
+            Assert.Contains(events, e => e.IsDown && Math.Abs(e.Time - n.Time) <= PlaybackSession.LogicStep);
+            Assert.Contains(events, e => !e.IsDown && e.Time >= n.EndTime - 1e-7);
+        }
+        VerifyReplay(plan);
+    }
+
     [Theory]
     [InlineData(1.003)]
     [InlineData(200.003)]

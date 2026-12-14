@@ -348,7 +348,7 @@ public static partial class HumanPlanner
         var coverageCache = new Dictionary<(ActionKey, ActionKey), (IReadOnlyList<InputEvent> Inputs, Dictionary<int, bool> Results)>();
         State SkipDemand(State state, GameplayDemand demand, int actions, bool checkCoverage = true)
         {
-            if (demand.Note.Kind == NoteKind.TouchHold)
+            if (demand.Note.Kind is NoteKind.TouchHold or NoteKind.Touch)
             {
                 var anchor = HoldingTogether(state.Left, demand.Note) ? state.Left :
                     HoldingTogether(state.Right, demand.Note) ? state.Right : null;
@@ -794,7 +794,10 @@ public static partial class HumanPlanner
         var turnCost = before is null || continues || continuesSlide ? 0 : ExitTurnCost(before, first, start, model);
         // 两手各留一次让路成本。允许无法顺势回位的段落选择交叉。
         var clearanceCost = airCrossing || masked ? HumanMotionModel.CrossingClearanceCost : 0;
-        var cost = clearanceCost + transition.Cost + motion.Cost + Math.Abs(shift) * 3 + crossingChange +
+        // 整掌时移会同时带偏多个触区，按偏离的击打时长计价，仍保留错峰落掌的候选。
+        var timingCost = motion.Technique is "cluster-hold" or "cluster-touch"
+            ? Math.Abs(shift) / Pulse : Math.Abs(shift) * 3;
+        var cost = clearanceCost + transition.Cost + motion.Cost + timingCost + crossingChange +
             repeatCost + seamCost + turnCost + (liftSweep ? .25 : 0);
         return new(hand == HandSide.Left ? action : state.Left, hand == HandSide.Right ? action : state.Right,
             transition.Crossed, state.Skipped, state.Cost + cost, state, action, null);

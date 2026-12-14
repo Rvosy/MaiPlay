@@ -44,6 +44,15 @@ internal static class CabinetModel
         Label(dc, "Lv " + chart.Level, 870, 53, 68, Display, 207);
         dc.DrawRectangle(Display, null, new(364, 105, 618, 89), 12, 12);
         Label(dc, chart.Title, 673, 149, 61, Brushes.White, 595);
+        DrawScore(dc, session);
+    }
+
+    internal static readonly PixelRect ScoreArea = new(364, 203, 618, 151);
+
+    internal static void DrawScore(DrawingContext dc, PlaybackSession session)
+    {
+        dc.FillRectangle(DifficultyColors[Math.Clamp(session.Chart.Difficulty, 0, DifficultyColors.Length - 1)],
+            ScoreArea.ToRect(1));
         dc.DrawRectangle(Display, null, new(364, 203, 389, 151), 12, 12);
         dc.DrawRectangle(Display, null, new(762, 203, 220, 151), 12, 12);
         Label(dc, "达成率", 559, 235, 40, Shell);

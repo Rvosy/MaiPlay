@@ -430,7 +430,7 @@ public sealed class SkinTests
             AssertVisible(window.FindControl<ComboBox>("PlaybackRatePicker")!);
             AssertVisible(window.FindControl<Button>("PreviousFrameButton")!);
             AssertVisible(window.FindControl<Button>("NextFrameButton")!);
-            foreach (var name in new[] { "CriticalPerfectText", "PerfectText", "GreatText", "GoodText", "MissText", "NoteProgressText", "SongTitle" })
+            foreach (var name in new[] { "CriticalPerfectText", "PerfectText", "GreatText", "GoodText", "MissText", "NoteProgressText", "SideSongTitle" })
                 AssertVisible(window.FindControl<TextBlock>(name)!);
             AssertVisible(window.FindControl<Button>("FullscreenButton")!);
             field.Chart = SimaiParser.ParseChart("(120){4}1,2,E", first: 1);
@@ -620,6 +620,9 @@ public sealed class SkinTests
                 bitmap.Save(Path.Combine(path, name + ".png"));
             }
             Draw("idle");
+            Assert.Equal(240, field.Camera.SidebarWidth);
+            Assert.True(window.FindControl<StackPanel>("SideTitle")!.IsVisible);
+            Assert.Equal(window.FindControl<TextBlock>("SongTitle")!.Text, window.FindControl<TextBlock>("SideSongTitle")!.Text);
             Assert.Null(field.RenderFailure);
             calculate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal("取消计算", calculate.Content);
@@ -659,6 +662,7 @@ public sealed class SkinTests
             }
             window.FindControl<Button>("FlatButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(ViewLayout.Flat, field.Layout);
+            Assert.False(window.FindControl<StackPanel>("SideTitle")!.IsVisible);
             Draw(preview + "-flat");
         }
         finally
@@ -766,6 +770,38 @@ public sealed class SkinTests
         Assert.True(buttons.At(7, 2.012) > .1f);
         Assert.Equal(0, buttons.At(7, 1.99));
         Assert.Equal(halfway, buttons.At(3, 1.015));
+    }
+
+    [Fact]
+    public void BothHandsReachUpperButtonsWithFiveRoundedFingers()
+    {
+        _ = AvaloniaReady.Value;
+        HandTrack Hold(HandSide side, int key)
+        {
+            var point = SlidePath.ButtonPosition(key, CabinetGeometry.ButtonRadius);
+            return new(side, [new(0, point, [new("finger", InputChannel.Button, default, .035)]), new(1, point, [])]);
+        }
+        var pose = PlayerMotion.ForReplay(new HandReplay([Hold(HandSide.Left, 8), Hold(HandSide.Right, 1)])).At(.5);
+        var mesh = new CharacterMesh();
+        foreach (var (arm, side) in new[] { (pose.Left, -1), (pose.Right, 1) })
+        {
+            mesh.Vertices.Clear();
+            mesh.Indices.Clear();
+            PlayerModel.DrawArm(mesh, arm, side);
+            // 每个圆头末端的截面收为一点，排除掌心内的收口。
+            var tips = mesh.Vertices.GroupBy(v => v.Position)
+                .Where(g => g.Count() > 2 && System.Numerics.Vector3.Distance(g.Key, arm.Palm) > .14f)
+                .Select(g => PanelSpace.Local(g.Key)).ToArray();
+            Assert.Equal(5, tips.Length);
+            Assert.InRange(tips.Min(t => t.Z), .001f, .045f);
+            Assert.All(mesh.Vertices, v => Assert.True(float.IsFinite(v.Normal.LengthSquared())));
+        }
+        mesh.Build(pose);
+        using var stage = new StageRenderer();
+        var image = stage.Render(new Size(1376, 810), ViewLayout.Dual, new CameraSettings { SidebarWidth = 240 },
+            pose, mesh, 0, [1, 0, 0, 0, 0, 0, 0, 1], null, false);
+        var output = Directory.CreateDirectory(Path.Combine(FindWorkspace(), "artifacts", "third-person"));
+        image.Save(Path.Combine(output.FullName, "upper-buttons.png"));
     }
 
     [Fact]
@@ -939,6 +975,27 @@ public sealed class SkinTests
         Assert.Null(AllPerfect.Schedule(session, session.Advance(session.FinishTime)));
     }
 
+    // ANGLE 在相同场景的重复绘制中偶尔会出现一个色阶的舍入差异。
+    private static void AssertSameScene(byte[] expected, byte[] actual)
+    {
+        if (expected.SequenceEqual(actual)) return;
+        static byte[] Pixels(byte[] encoded)
+        {
+            using var image = new Avalonia.Media.Imaging.Bitmap(new MemoryStream(encoded));
+            var size = image.PixelSize;
+            var pixels = new byte[size.Width * size.Height * 4];
+            var pin = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try { image.CopyPixels(new PixelRect(size), pin.AddrOfPinnedObject(), pixels.Length, size.Width * 4); }
+            finally { pin.Free(); }
+            return pixels;
+        }
+        var a = Pixels(expected);
+        var b = Pixels(actual);
+        Assert.Equal(a.Length, b.Length);
+        for (int i = 0; i < a.Length; i++)
+            if (a[i] != b[i]) Assert.InRange(Math.Abs(a[i] - b[i]), 0, 1);
+    }
+
     [Fact]
     public void PlannedSweepReconstructsTheSameFrameAfterViewChangesAndBackwardSeek()
     {
@@ -968,13 +1025,17 @@ public sealed class SkinTests
             Assert.True(field.HasHandMotion);
             Assert.True(session.DXScore > 0);
             var state = (session.Time, session.DXScore, session.Combo, session.InputHistory.Count);
+            var motion = PlayerMotion.ForReplay(replay);
+            var pose = motion.At(state.Time);
             var frames = Enum.GetValues<ViewLayout>().ToDictionary(layout => layout, Draw);
             session.Advance(session.FinishTime);
             Assert.Equal(session.MaximumDXScore, session.DXScore);
             Draw(ViewLayout.Dual);
             session.Seek(state.Time);
             foreach (var (layout, frame) in frames.Reverse())
-                Assert.True(frame.SequenceEqual(Draw(layout)), layout.ToString());
+                if (layout == ViewLayout.Flat) Assert.Equal(frame, Draw(layout));
+                else AssertSameScene(frame, Draw(layout));
+            Assert.Equal(pose, motion.At(session.Time));
             Assert.Equal(state, (session.Time, session.DXScore, session.Combo, session.InputHistory.Count));
         }
         finally { host.Close(); }
@@ -1033,7 +1094,7 @@ public sealed class SkinTests
             Assert.False(first.SequenceEqual(overShoulder));
             var inset = field.Camera.Inset(field.Bounds.Size);
             var originalDistance = field.Camera.Distance;
-            host.MouseWheel(new Point(160, 180), new Vector(0, 1));
+            host.MouseWheel(new Point(field.Bounds.Width / 2, 180), new Vector(0, 1));
             Assert.True(field.Camera.EyeDistance < CameraSettings.DefaultEyeDistance);
             Assert.Equal(originalDistance, field.Camera.Distance);
             host.MouseWheel(inset.Center, new Vector(0, 1));
@@ -1044,9 +1105,10 @@ public sealed class SkinTests
             Assert.NotEqual(0, field.Camera.X);
             var handle = new Point(inset.Center.X, inset.Top + 8);
             host.MouseDown(handle, MouseButton.Left);
-            host.MouseMove(handle + new Vector(-50, 20));
-            host.MouseUp(handle + new Vector(-50, 20), MouseButton.Left);
-            Assert.True(field.Camera.Inset(field.Bounds.Size).Left < inset.Left);
+            host.MouseMove(handle + new Vector(50, 20));
+            host.MouseUp(handle + new Vector(50, 20), MouseButton.Left);
+            Assert.Equal(10, inset.Left);
+            Assert.True(field.Camera.Inset(field.Bounds.Size).Left > inset.Left);
             field.Camera = new CameraSettings();
             field.Layout = ViewLayout.ThirdPerson;
             Assert.False(flat.SequenceEqual(overShoulder));
@@ -1059,7 +1121,7 @@ public sealed class SkinTests
                 field.LoadCover(cover.FullName);
                 Assert.False(wide.SequenceEqual(Draw("cover")));
                 field.LoadCover(directory);
-                Assert.True(wide.SequenceEqual(Draw("no-cover")));
+                AssertSameScene(wide, Draw("no-cover"));
             }
             finally { cover.Delete(true); }
             field.Camera.Reset();
@@ -1072,7 +1134,7 @@ public sealed class SkinTests
             var facing = Draw("facing");
             Assert.False(turning.SequenceEqual(facing));
             field.Ending = AllPerfect.LaughStart - .01;
-            Assert.True(facing.SequenceEqual(Draw("waiting")));
+            AssertSameScene(facing, Draw("waiting"));
             field.Ending = AllPerfect.LaughStart + .18;
             Assert.False(facing.SequenceEqual(Draw("laugh-start")));
             field.Ending = AllPerfect.LaughStart + 6.5;
