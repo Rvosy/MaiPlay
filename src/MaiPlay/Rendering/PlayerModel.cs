@@ -47,9 +47,18 @@ internal static partial class PlayerModel
             Vector3.Lerp(from, pivot + new Vector3(x * Unit, ShoulderY + (134 - down) * Unit, -front * Unit), amount);
         ArmPose Relax(ArmPose arm, int side) => new(
             Blend(arm.Shoulder, side * 77, 122, 17), Blend(arm.Elbow, side * 120, 184, 30),
-            Blend(arm.Wrist, side * 118, 237, 61), Blend(arm.Palm, side * 108, 256, 67));
+            Blend(arm.Wrist, side * 118, 237, 61), Blend(arm.Palm, side * 108, 256, 67))
+        {
+            ShoulderAxis = Vector3.Lerp(arm.ShoulderAxis, X, amount),
+            PalmAxis = arm.PalmAxis * (1 - amount)
+        };
         return new(Blend(pose.Chest, 0, 134, 0), Blend(pose.Hip, 0, 290, 0),
-            Relax(pose.Left, -1), Relax(pose.Right, 1));
+            Relax(pose.Left, -1), Relax(pose.Right, 1))
+        {
+            Torso = Quaternion.Slerp(pose.Torso, Quaternion.Identity, amount),
+            Pelvis = Quaternion.Slerp(pose.Pelvis, Quaternion.Identity, amount),
+            HeadRetraction = pose.HeadRetraction * (1 - amount)
+        };
     }
 
     private static Ring BodyRing(Section section, Vector3 center, Quaternion rotation, float width = 1)
@@ -62,20 +71,29 @@ internal static partial class PlayerModel
 
     public static void Draw(CharacterMesh mesh, PlayerPose pose)
     {
+        // 视线留在屏幕上，头部只跟随部分转体。上身、腰和髋部连续过渡。
+        var head = Quaternion.Slerp(Quaternion.Identity, pose.Torso, .35f);
+        // 双手同时伸往对侧时，头略向后收，给抬高的上臂留出下颌空间。
+        Vector3 Head(float down) => pose.Chest + Vector3.Transform(Y * ((134 - down) * Unit), head)
+            + Z * (pose.HeadRetraction * Smooth((134 - down) / 55));
         Span<Ring> body = stackalloc Ring[Profile.Length];
         for (int i = 0; i < body.Length; i++)
         {
             var section = Profile[i];
-            float weight = Smooth((section.Down - 134) / 166);
-            var center = Vector3.Lerp(pose.Chest, pose.Hip, weight);
-            center.Y = pose.Chest.Y + (134 - section.Down) * Unit;
-            body[i] = BodyRing(section, center, Quaternion.Identity);
+            float weight = Smooth((section.Down - 134) / 173);
+            var rotation = section.Down < 134
+                ? Quaternion.Slerp(head, pose.Torso, Smooth((section.Down - 68) / 66))
+                : Quaternion.Slerp(pose.Torso, pose.Pelvis, weight);
+            var center = section.Down < 134 ? Head(section.Down) :
+                Vector3.Lerp(pose.Chest, pose.Hip, weight) with { Y = pose.Chest.Y + (134 - section.Down) * Unit };
+            body[i] = BodyRing(section, center, rotation);
         }
         mesh.Surface(body, 96, 4, PaintBody, new(251, 239, 216));
-        DrawFace(mesh, pose.Chest + Y * (134 * Unit));
+        DrawEyes(mesh, Head(32), head, 0);
+        DrawSmile(mesh, Head(57), head);
         for (int side = -1; side <= 1; side += 2)
         {
-            DrawLeg(mesh, pose.Hip, side);
+            DrawLeg(mesh, pose.Hip, side, pelvis: pose.Pelvis);
             DrawArm(mesh, side == -1 ? pose.Left : pose.Right, side);
         }
     }
@@ -106,12 +124,6 @@ internal static partial class PlayerModel
         float bottom = 235 + 39 * front;
         float distance = Math.Min(Math.Min(down - top, bottom - down), dir.Y * 90);
         return (color, .5f + distance / 2.6f);
-    }
-
-    private static void DrawFace(CharacterMesh mesh, Vector3 crown)
-    {
-        DrawEyes(mesh, crown - 32 * Unit * Y, Quaternion.Identity, 0);
-        DrawSmile(mesh, crown - 57 * Unit * Y, Quaternion.Identity);
     }
 
     private static void DrawEyes(CharacterMesh mesh, Vector3 center, Quaternion rotation, float blink)
@@ -211,14 +223,18 @@ internal static partial class PlayerModel
         }
 
         var fingers = outward.HasValue ? Vector3.Normalize(palm - wrist) : arm.FingerDirection;
+        // 沿实接触长轴展开手指。投影分量与轴的正负无关，换掌缘不会把手翻转。
+        var spread = arm.PalmAxis.Length();
+        if (spread > 0)
+            fingers = Vector3.Normalize(fingers + arm.PalmAxis * Vector3.Dot(arm.PalmAxis, fingers) * 1.5f);
         var across = Vector3.Normalize(Vector3.Cross(fingers, outward ?? PanelSpace.Normal)) * (outward.HasValue ? -side : side);
         var normal = outward ?? Vector3.Cross(across * side, fingers);
         var heel = Vector3.Lerp(wrist, palm, .46f);
         var cuff = wrist - outgoing * .13f;
         var wristCurve = .25f * (cuff + 2 * wrist + heel);
-        var root = shoulder - X * (side * 21 * Unit) + Y * (7 * Unit);
+        var root = shoulder - arm.ShoulderAxis * (side * 21 * Unit) + Y * (7 * Unit);
         Limb(mesh, [
-            new(root - X * (side * 16 * Unit), 2, Lemon),
+            new(root - arm.ShoulderAxis * (side * 16 * Unit), 2, Lemon),
             new(root, 21, new(255, 225, 66)),
             new(shoulder, 21, new(255, 220, 62), 1.24f),
             new(Vector3.Lerp(shoulder, entry, .4f), 24, new(255, 214, 49), 1.15f),
@@ -243,7 +259,7 @@ internal static partial class PlayerModel
         for (int i = -1; i <= 1; i++)
         {
             var basePoint = palm + across * (i * .091f);
-            var tip = basePoint + fingers * (i == 0 ? ArmPose.FingerLength : .188f) - normal * drop + across * (i * .014f);
+            var tip = basePoint + fingers * (i == 0 ? ArmPose.FingerLength : .188f) - normal * drop + across * (i * (.014f + .060f * spread));
             // 按键时让指腹截面与键帽相切，掌心略微抬起。
             var knuckle = Vector3.Lerp(Vector3.Lerp(basePoint, tip, .73f) + normal * .017f,
                 tip - fingers * .06f + normal * .034f, arm.Button);
@@ -256,7 +272,7 @@ internal static partial class PlayerModel
             ], across, 16, 3, 1);
         }
         var inward = outward.HasValue || fingers.Y < 0 ? across : -across;
-        var thumb = palm + .166f * inward;
+        var thumb = palm + (.166f + .018f * spread) * inward;
         Limb(mesh, [
             new(heel + .04f * inward, 4, Cocoa),
             new(thumb - fingers * .031f, 4.65f, Cocoa),
@@ -265,9 +281,9 @@ internal static partial class PlayerModel
         ], normal, 16, 3, 1);
     }
 
-    private static void DrawLeg(CharacterMesh mesh, Vector3 hip, int side, float kneeBend = 0)
+    private static void DrawLeg(CharacterMesh mesh, Vector3 hip, int side, float kneeBend = 0, Quaternion? pelvis = null)
     {
-        var thigh = hip + side * X * (51 * Unit);
+        var thigh = hip + Vector3.Transform(side * X * (51 * Unit), pelvis ?? Quaternion.Identity);
         var ankle = new Vector3((side * 65 - kneeBend * 17) * Unit, -5.06f + 30 * Unit, hip.Z + side * .04f);
         var knee = X * (kneeBend * Unit * 35) + Vector3.Lerp(thigh, ankle, .5f) - Z * (.085f + Math.Max(0, -2.66f - hip.Y) * .26f);
         var heel = ankle - Y * (17 * Unit);

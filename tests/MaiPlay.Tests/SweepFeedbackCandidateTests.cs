@@ -5,12 +5,15 @@ namespace MaiPlay.Tests;
 public sealed class SweepFeedbackCandidateTests
 {
     [Theory]
-    [InlineData(1)]
-    [InlineData(69.253731343282)]
-    public void MaskedSweepRepairDoesNotDiscardSuccessfulEarlyContactRepair(double first)
+    [InlineData(1, false)]
+    [InlineData(69.253731343282, false)]
+    [InlineData(1, true)]
+    [InlineData(69.253731343282, true)]
+    public void MaskedSweepRepairDoesNotDiscardSuccessfulEarlyContactRepair(double first, bool accelerate)
     {
+        var tail = accelerate ? "{48}1,2,3,4,5,6,,8,1,2,3,4,5," : "";
         var chart = SimaiParser.ParseChart(
-            "(201){8}1/7h[1:1],1,1,1,{32}1,2,3,4,5,6,,8,{48}1,2,3,4,5,6,,8,1,2,3,4,5,{#1}," +
+            "(201){8}1/7h[1:1],1,1,1,{32}1,2,3,4,5,6,,8," + tail + "{#1}," +
             "(100){#0.15}6,6,7/8,1/2,3/4,{#0.075}6,5,6,E", first: first);
         var plan = HumanPlanner.Plan(chart);
         var hold = Assert.Single(chart.Notes, n => n.Kind == NoteKind.Hold);
@@ -27,10 +30,20 @@ public sealed class SweepFeedbackCandidateTests
         Assert.NotEqual(holdStroke.Hand, eightStroke.Hand);
         Assert.Equal(AchievementGrade.Perfect, Assert.Single(plan.Results, e => e.Note.Id == firstEight.Id).Grade);
         var frames = plan.Tracks.Single(t => t.Hand == eightStroke.Hand).Frames;
-        var flight = Assert.Single(frames.Zip(frames.Skip(1)), pair => pair.First.Contacts.Count == 0 &&
-            pair.First.Time >= sixStroke.Start && pair.Second.Time <= eightStroke.Start && pair.Second.Time > pair.First.Time);
-        Assert.True(flight.Second.Time - flight.First.Time > PlaybackSession.LogicStep);
-        foreach (var time in new[] { flight.First.Time, (flight.First.Time + flight.Second.Time) / 2, flight.Second.Time })
+        if (accelerate)
+        {
+            Assert.True(plan.IsSolved);
+            Assert.Equal(sixStroke.NoteId, eightStroke.SweepFromNoteId);
+            Assert.All(frames.Where(f => f.Time >= sixStroke.Start && f.Time <= eightStroke.Start),
+                f => Assert.Contains(f.Contacts, c => c.Channel == InputChannel.Touch));
+        }
+        else
+        {
+            var flight = Assert.Single(frames.Zip(frames.Skip(1)), pair => pair.First.Contacts.Count == 0 &&
+                pair.First.Time >= sixStroke.Start && pair.Second.Time <= eightStroke.Start && pair.Second.Time > pair.First.Time);
+            Assert.True(flight.Second.Time - flight.First.Time > PlaybackSession.LogicStep);
+        }
+        for (var time = sixStroke.Start; time <= eightStroke.Start; time += PlaybackSession.LogicStep)
         {
             var pose = plan.Replay.PoseAt(holdStroke.Hand, time)!;
             Assert.Contains(pose.Contacts, c => c.Channel == InputChannel.Button && ContactMapper.AreasAt(c.Channel,

@@ -8,15 +8,46 @@ public static partial class HumanPlanner
     private static readonly double ScreenRadius = Enumerable.Range(1, 8)
         .Average(i => TouchCentre($"A{i}").DistanceTo(default));
 
-    private static double SweepRadius(InputChannel channel) =>
-        channel == InputChannel.Button ? CabinetGeometry.ButtonRadius : ScreenRadius;
+    private static double SweepRadius(InputChannel channel, ChartPoint point) =>
+        channel == InputChannel.Button ? CabinetGeometry.ButtonRadius : point.DistanceTo(default);
 
-    private static ChartPoint SweepContact(GameplayDemand demand, int direction, InputChannel channel)
+    private static void SweepArc(Span<HandFrame> frames, ChartPoint from, double start, HandFrame target,
+        int direction, InputChannel channel)
     {
-        var target = SlidePath.ButtonPosition(demand.Note.StartPosition);
+        var count = frames.Length;
+        var angle = Math.Atan2(from.Y, from.X);
+        var sweep = RotationAngle(from, target.Position, direction);
+        var radius = SweepRadius(channel, from);
+        var targetRadius = SweepRadius(channel, target.Position);
+        for (var i = 0; i < count; i++)
+        {
+            var point = SlidePath.Polar(angle + direction * sweep * i / count,
+                radius + (targetRadius - radius) * i / count);
+            frames[i] = new(start + (target.Time - start) * i / count, point, Fingers(point, channel));
+        }
+    }
+
+    // 两键短扫从第一颗键心起手，指尖在第二拍进入邻键，再顺着弧线收至键心。
+    internal static HandFrame[] ShortSweep(ChartNote a, ChartNote b)
+    {
+        var direction = PatternAnalyzer.ButtonStep(a.StartPosition, b.StartPosition);
+        var edge = SweepContact(b.StartPosition, direction, InputChannel.Button);
+        var finish = ContactFrames(HoldSweepPoints(b.Time, b.Time + Pulse, edge, b.StartPosition, direction),
+            InputChannel.Button, 0, ContactProfile.Fingertips);
+        var count = Math.Max(2, (int)Math.Ceiling((b.Time - a.Time) * PlaybackSession.LogicHz));
+        var frames = new HandFrame[count + finish.Length];
+        SweepArc(frames.AsSpan(0, count), SlidePath.ButtonPosition(a.StartPosition, CabinetGeometry.ButtonRadius),
+            a.Time, finish[0], direction, InputChannel.Button);
+        finish.CopyTo(frames, count);
+        return frames;
+    }
+
+    private static ChartPoint SweepContact(int key, int direction, InputChannel channel,
+        double radius = CabinetGeometry.ButtonRadius)
+    {
+        var target = SlidePath.ButtonPosition(key);
         var centre = Math.Atan2(target.Y, target.X);
-        var radius = SweepRadius(channel);
-        var area = channel == InputChannel.Button ? demand.Target : $"A{demand.Note.StartPosition}";
+        var area = channel == InputChannel.Button ? key.ToString(System.Globalization.CultureInfo.InvariantCulture) : $"A{key}";
         var low = 0d;
         var high = Math.PI / 4;
         for (var i = 0; i < 24; i++)
@@ -30,25 +61,92 @@ public static partial class HumanPlanner
         return SlidePath.Polar(centre - direction * (low - .001), radius);
     }
 
+    // 高速双扫若在前几拍就用完了允许的延后量，最后一拍会赶不上。
+    // 从末拍按弧长倒推每对外键最晚能用的时移档，另留普通候选独立调整两列。
+    private static double?[]? PairedSweepTiming(PatternSegment pattern, HumanMotionModel model)
+    {
+        var notes = pattern.Demands;
+        var shifts = new double?[notes.Count];
+        var stepTime = CabinetGeometry.ButtonRadius * Math.PI / 4 * model.Geometry.JudgementRadiusMillimeters /
+            model.MaxSpeedMillimetersPerSecond;
+        var latest = RefinedOffsets.Max();
+        var offset = latest;
+        shifts[^1] = shifts[^2] = offset;
+        for (var i = notes.Count - 4; i >= notes.Count % 2; i -= 2)
+        {
+            int Steps(int j) => Math.Abs(PatternAnalyzer.ButtonStep(notes[j].Note.StartPosition, notes[j + 2].Note.StartPosition));
+            var limit = offset + notes[i + 2].Start - notes[i].Start - Math.Max(Steps(i), Steps(i + 1)) * stepTime;
+            offset = RefinedOffsets.Where(t => t <= limit + Epsilon).DefaultIfEmpty(double.NaN).Max();
+            if (double.IsNaN(offset)) return null;
+            shifts[i] = shifts[i + 1] = offset;
+        }
+        return shifts.Any(s => s < latest) ? shifts : null;
+    }
+
     // 整圈按实际键帽弧长估算，另留一个手部半径的余量给键缝阻力和起伏。
     // 这项假设只影响是否尝试内屏。保留原外键候选，实际速度、接触、误触另行核验。
     // 在同一长段中按每步速度找加速点，避免开头的慢圈掩盖后段。
-    private static IEnumerable<(TechniqueCandidate Choice, Motion?[]? Screen)> RotationChoices(
-        PatternSegment pattern, IReadOnlyList<TechniqueCandidate> choices, HumanMotionModel model)
+    private static IEnumerable<(TechniqueCandidate Choice, Motion?[]? Screen, double?[]? Timing)> RotationChoices(
+        PatternSegment pattern, IReadOnlyList<TechniqueCandidate> choices, HumanMotionModel model, IReadOnlyList<State> beam,
+        PatternSegment? next, bool refine)
     {
-        foreach (var choice in choices) yield return (choice, null);
-        if (pattern.Kind is not (PatternKind.Rotation or PatternKind.Stair) || pattern.Demands.Count < 8) yield break;
+        foreach (var choice in choices) yield return (choice, null, null);
         var notes = pattern.Demands;
+        if (refine && pattern.Kind == PatternKind.ChordStream && PairedSweepTiming(pattern, model) is { } timing)
+            foreach (var choice in choices.Where(c => c.SweepDirections != null))
+                yield return (choice, null, timing);
+        // 双扫收在一颗长按上，另一列还要同向转圈。提前从内屏起扫，避免到交界处才换面。
+        if (pattern.Kind == PatternKind.ChordStream &&
+            next is { Kind: PatternKind.Rotation or PatternKind.Stair, Demands.Count: >= 8 } &&
+            pattern.Direction == next.Direction && pattern.SecondDirection == next.Direction)
+        {
+            var (held, last) = notes[^1].Note.Kind == NoteKind.Hold
+                ? (notes[^1], notes.Count - 2) : (notes[^2], notes.Count - 1);
+            if (held.Note.Kind != NoteKind.Hold || !PassesHold(next, held.Note.StartPosition, held.End) ||
+                next.Start - notes[last].Start > HumanMotionModel.FastSweepIntervalSeconds + Epsilon ||
+                PatternAnalyzer.ButtonStep(notes[last].Note.StartPosition, next.Demands[0].Note.StartPosition) != next.Direction ||
+                InsideRadius(model) is not { } innerRadius) yield break;
+            var moving = new Motion?[notes.Count];
+            for (var i = last; i >= notes.Count % 2; i -= 2)
+            {
+                if (notes[i].Note.Kind != NoteKind.Tap) yield break;
+                moving[i] = ScreenStep(notes[i], next.Direction, model, innerRadius, entering: i < 2 + notes.Count % 2);
+            }
+            foreach (var choice in choices.Where(c => c.SweepDirections != null))
+                yield return (choice, moving, null);
+            yield break;
+        }
+        if (pattern.Kind is not (PatternKind.Rotation or PatternKind.Stair) || notes.Count < 3) yield break;
         var arc = CabinetGeometry.ButtonFaceRadius * Math.PI / 4 * model.Geometry.JudgementRadiusMillimeters;
         var limit = (arc + model.HandBodyRadiusMillimeters) / model.MaxSpeedMillimetersPerSecond;
+        // 另一手在外键定轴时，从其内侧跨过空缺的扇区，整段同手走同一半径。
+        bool AroundHold(Action? held) => held is { Note.Kind: NoteKind.Hold, Channel: InputChannel.Button } &&
+            PassesHold(pattern, held.Note.StartPosition, held.End);
+        if (notes.Count >= 8 && beam.Any(s => AroundHold(s.Left) || AroundHold(s.Right)) && InsideRadius(model) is { } radius)
+        {
+            var inside = notes.Select(n => ScreenStep(n, pattern.Direction, model, radius)).ToArray();
+            foreach (var hand in new[] { HandSide.Left, HandSide.Right })
+                yield return (new("inside-hold", Enumerable.Repeat<HandSide?>(hand, notes.Count).ToArray(),
+                    pattern.Direction), inside, null);
+        }
         var screen = new Motion?[notes.Count];
         for (var first = 0; first < notes.Count;)
         {
             var end = first + 1;
-            while (end < notes.Count && notes[end].Start - notes[end - 1].Start <= limit + Epsilon &&
-                PatternAnalyzer.ButtonStep(notes[end - 1].Note.StartPosition, notes[end].Note.StartPosition) == pattern.Direction)
+            while (end < notes.Count)
+            {
+                // 同向扫动可途经一颗空键。按实际跨过的扇区数估算速度，经过中间区的接触仍逐帧判定。
+                var steps = PatternAnalyzer.ButtonStep(notes[end - 1].Note.StartPosition,
+                    notes[end].Note.StartPosition) * pattern.Direction;
+                if (steps is not (1 or 2) || notes[end].Start - notes[end - 1].Start > steps * limit + Epsilon) break;
                 end++;
-            if (end - first >= 8)
+            }
+            // 不满一圈的急加速也可能超过外键速度上限。计入首尾 CP 窗口，不把之前的慢拍接进来。
+            var outside = (end - first - 1) * CabinetGeometry.ButtonRadius * Math.PI / 4 *
+                model.Geometry.JudgementRadiusMillimeters;
+            if (end - first >= 8 || end - first >= 3 &&
+                outside > (notes[end - 1].Start - notes[first].Start + 2 * HeadJudgements.TapCriticalWindow) *
+                model.MaxSpeedMillimetersPerSecond)
                 for (var i = first; i < end; i++)
                     screen[i] = ScreenStep(notes[i], pattern.Direction, model);
             first = end;
@@ -61,13 +159,30 @@ public static partial class HumanPlanner
             {
                 var hands = notes.Select((d, i) => (HandSide?)(screen[i] is not null ? hand :
                     (d.Note.StartPosition <= 4) != swap ? HandSide.Right : HandSide.Left)).ToArray();
-                yield return (new(swap ? "relay-crossed" : "relay", hands, pattern.Direction), screen);
+                yield return (new(swap ? "relay-crossed" : "relay", hands, pattern.Direction), screen, null);
             }
     }
 
-    private static Motion ScreenStep(GameplayDemand demand, int direction, HumanMotionModel model)
+    private static bool PassesHold(PatternSegment pattern, int key, double end) =>
+        end > pattern.Start && pattern.Demands.Zip(pattern.Demands.Skip(1)).Any(pair =>
+            pair.First.Start < end &&
+            PatternAnalyzer.ButtonStep(pair.First.Note.StartPosition, key) == pattern.Direction &&
+            PatternAnalyzer.ButtonStep(key, pair.Second.Note.StartPosition) == pattern.Direction);
+
+    private static double? InsideRadius(HumanMotionModel model)
     {
-        var p = SweepContact(demand, direction, InputChannel.Touch);
+        var radius = Math.Min(ScreenRadius, CabinetGeometry.ButtonRadius -
+            2 * model.HandBodyRadiusMillimeters / model.Geometry.JudgementRadiusMillimeters);
+        return radius > 0 && Enumerable.Range(1, 8).All(i => ContactMapper.AreasAt(InputChannel.Touch,
+            SlidePath.ButtonPosition(i, radius), 0).Contains($"A{i}")) ? radius : null;
+    }
+
+    private static Motion ScreenStep(GameplayDemand demand, int direction, HumanMotionModel model,
+        double? radius = null, bool entering = false)
+    {
+        // 双扫首拍从扇区中线入屏，避免提前压到另一列稍后才会扫到的邻区。
+        var p = entering ? SlidePath.ButtonPosition(demand.Note.StartPosition, radius ?? ScreenRadius)
+            : SweepContact(demand.Note.StartPosition, direction, InputChannel.Touch, radius ?? ScreenRadius);
         var t = demand.Start;
         return Prepare([new(t, p, Fingers(p, InputChannel.Touch)), new(t + Pulse, p, [])], model)
             with { Technique = "screen-rotation" };

@@ -13,10 +13,10 @@ internal static class SlowSlide
         public double Resume => Tail[0].Time;
         public HandFrame[] Whole() => [.. Prefix[..^1].Select(f => f with { Time = f.Time + (Resume - Free) }), .. Tail];
 
-        public bool WaitsForTail(int id, IReadOnlyList<SlideTrace> trace)
+        public bool WaitsForTail(int id, IReadOnlyList<SlideTrace> trace, double? sharedEnd = null)
         {
             var events = trace.Where(t => t.NoteId == id && t.Branch == 0).ToArray();
-            return events.LastOrDefault(t => t.Time <= Free + 2 * Step)?.RemainingAreas is 1 or 2 &&
+            return events.LastOrDefault(t => t.Time <= (sharedEnd ?? Free) + 2 * Step)?.RemainingAreas is 1 or 2 &&
                 events.FirstOrDefault(t => t.RemainingAreas == 0) is { } done &&
                 done.Time >= Resume && done.Time <= Tail[^1].Time + Step;
         }
@@ -144,6 +144,7 @@ internal static class SlowSlide
         // 把动作放在共同空档中间，两边都能收手，避开先到那条轨在入口处的其他接触。
         var available = splits.Min(s => s.Resume) - splits.Max(s => s.Free);
         if (available < slack) return null;
+        if (SharedCircle(plan, old, splits, slack, model, token) is { } shared) return shared;
         var delay = Math.Floor(available / 2 / Step) * Step;
         var tracks = new List<HandTrack>();
         var strokes = new List<PlannedStroke>();
@@ -163,6 +164,51 @@ internal static class SlowSlide
         return Verify(plan, tracks, strokes, old.Min(s => s.Start), Math.Max(a.EndTime, b.EndTime),
             new PlayerMotion(plan.Replay), model, token,
             trace => splits[0].WaitsForTail(old[0].NoteId, trace) && splits[1].WaitsForTail(old[1].NoteId, trace));
+    }
+
+    // 同向的两条对径 p/q 共用内圈。两手各清入口，一手沿圈继续带过另一条的后半圈。
+    private static HandPlan? SharedCircle(HandPlan plan, PlannedStroke[] old, Split[] splits, double slack,
+        HumanMotionModel model, CancellationToken token)
+    {
+        var a = plan.Chart.Notes[old[0].NoteId];
+        var b = plan.Chart.Notes[old[1].NoteId];
+        var shape = a.SlidePath!.Segments[0].Shape;
+        if (shape is not ("p" or "q") || b.SlidePath!.Segments[0].Shape != shape ||
+            Math.Abs(a.StartPosition - b.StartPosition) != 4 || Math.Abs(a.EndPosition - b.EndPosition) != 4 ||
+            splits.Any(s => Side(s.Prefix[0].Position) != Side(s.Tail[^1].Position))) return null;
+
+        var lead = splits[0].Prefix;
+        var other = splits[1].Prefix;
+        // 找两段弧的接缝，拼出的连续轨迹仍须通过实际速度和消区检查。
+        var join = Enumerable.Range(1, other.Length - 2).MinBy(i => lead[^1].Position.DistanceTo(other[i].Position));
+        var cut = Array.FindIndex(other, f => f.Position.DistanceTo(default) <= .5);
+        if (cut <= 0 || cut >= join) return null;
+        HandFrame[] circle = [.. lead[..^1], .. other[join..]];
+        var helper = other[..(cut + 1)];
+        helper[^1] = helper[^1] with { Contacts = [] };
+        var start = lead[0].Time;
+        var wait = splits.Min(s => s.Resume) - start - (circle.Length - 1) * Step;
+        if (wait < slack) return null;
+        var delay = Math.Floor(wait / 2 / Step) * Step;
+        var strokes = new List<PlannedStroke>();
+        var ids = new HashSet<int> { a.Id, b.Id };
+        IReadOnlyList<HandFrame> Frames(HandSide hand)
+        {
+            var i = Side(lead[0].Position) == hand ? 0 : 1;
+            var prefix = (i == 0 ? circle : helper).Select((f, j) => f with { Time = start + delay + j * Step }).ToArray();
+            var split = splits[i];
+            strokes.Add(old[i] with { Hand = hand, Start = prefix[0].Time, End = prefix[^1].Time,
+                FullPath = null, Method = "slide-prepare" });
+            strokes.Add(old[i] with { Hand = hand, Start = split.Resume, End = split.Tail[^1].Time,
+                FullPath = null, Method = "slide-resume" });
+            return [.. prefix, .. split.Tail];
+        }
+        var tracks = TechniqueVerification.Join(plan, ids, Frames, model);
+        if (tracks == null) return null;
+        var free = start + delay + (circle.Length - 1) * Step;
+        return Verify(plan, tracks, strokes, old.Min(s => s.Start), Math.Max(a.EndTime, b.EndTime),
+            new PlayerMotion(plan.Replay), model, token, trace =>
+                splits[0].WaitsForTail(a.Id, trace, free) && splits[1].WaitsForTail(b.Id, trace, free));
     }
 
     private static IEnumerable<Split> Routes(Chart chart, ChartNote note, double start, double travel, double slack, double scale = 1)

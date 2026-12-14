@@ -20,6 +20,7 @@ public sealed class HumanMotionModel
     private const double Epsilon = 1e-9;
     public const double DefaultPreferredStrikeIntervalSeconds = .125;
     public const double FastSweepIntervalSeconds = .1;
+    internal const double CrossingClearanceCost = 4;
 
     public CabinetGeometry Geometry { get; }
     public double MaxSpeedMillimetersPerSecond { get; }

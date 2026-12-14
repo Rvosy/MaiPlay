@@ -1,6 +1,6 @@
 namespace MaiPlay.Core;
 
-public enum PatternKind { SingleTap, Chord, ChordStream, Jack, Trill, Anchor, Stair, Rotation, Stream, HoldLock, SimpleSlide, Wifi, Touch, HoldSweep, ChordSweep }
+public enum PatternKind { SingleTap, Chord, ChordStream, Jack, Trill, Anchor, Stair, Rotation, Stream, HoldLock, SimpleSlide, Wifi, Touch, HoldSweep, ChordSweep, SweepRelay }
 
 public sealed record PatternSegment(PatternKind Kind, IReadOnlyList<GameplayDemand> Demands, int Direction = 0, int SecondDirection = 0)
 {
@@ -22,10 +22,10 @@ public static class PatternAnalyzer
         var segments = new List<PatternSegment>();
         for (var index = 0; index < ordered.Length;)
         {
-            if (IdentifySingleSweep(ordered, index, time) is { } holdSweep)
+            if ((IdentifySweepRelay(ordered, index, time) ?? IdentifySingleSweep(ordered, index, time)) is { } sweep)
             {
-                segments.Add(holdSweep);
-                index += holdSweep.Demands.Count;
+                segments.Add(sweep);
+                index += sweep.Demands.Count;
                 continue;
             }
             if (IdentifyChordStream(ordered, index, time) is { } chordStream)
@@ -84,10 +84,42 @@ public static class PatternAnalyzer
         return segments;
     }
 
+    // 如龙扫。双押的一侧沿相邻键扫到下一组双押，另一手从上一条扫的第二键接力。
+    // 将每组双押排成“旧手收尾、新手起扫”，于是首尾各留一键，中间每四键是一条完整的扫。
+    private static PatternSegment? IdentifySweepRelay(GameplayDemand[] demands, int start, Func<GameplayDemand, double> time)
+    {
+        if (start + 9 >= demands.Length || !IsPair(demands, start, time)) return null;
+        int Key(int i) => demands[i].Note.StartPosition;
+        var direction = ButtonStep(Key(start + 2), Key(start + 3));
+        if (Math.Abs(direction) != 1) return null;
+        var entry = ButtonStep(Key(start), Key(start + 2)) == direction ? start : start + 1;
+        List<GameplayDemand>? sequence = null;
+        for (var i = start; i + 5 < demands.Length; i += 4)
+        {
+            if (!IsStrike(demands[entry]) || !IsStrike(demands[i + 2]) || !IsStrike(demands[i + 3]) ||
+                !IsPair(demands, i + 4, time, allowHolds: true) ||
+                ButtonStep(Key(entry), Key(i + 2)) != direction || ButtonStep(Key(i + 2), Key(i + 3)) != direction) break;
+            bool Fast(int j) => time(demands[j]) - time(demands[j - 1]) is > Epsilon and
+                <= HumanMotionModel.DefaultPreferredStrikeIntervalSeconds + Epsilon;
+            if (!Fast(i + 2) || !Fast(i + 3) || !Fast(i + 4)) break;
+            var exit = ButtonStep(Key(i + 3), Key(i + 4)) == direction ? i + 4 : i + 5;
+            if (ButtonStep(Key(i + 3), Key(exit)) != direction) break;
+            sequence ??= [demands[entry == start ? start + 1 : start], demands[entry]];
+            sequence.Add(demands[i + 2]);
+            sequence.Add(demands[i + 3]);
+            sequence.Add(demands[exit]);
+            entry = exit == i + 4 ? i + 5 : i + 4;
+            sequence.Add(demands[entry]);
+            if (Key(entry) != Key(i + 2) || IsSustained(demands[exit])) break;
+        }
+        return sequence is { Count: >= 10 } ? new(PatternKind.SweepRelay, sequence, direction) : null;
+    }
+
     private static PatternSegment? IdentifySingleSweep(GameplayDemand[] demands, int start, Func<GameplayDemand, double> time)
     {
-        if (!IsStrike(demands[start])) return null;
-        var paired = IsPair(demands, start, time);
+        // 长按与起扫可以同拍，只有短键一侧能沿后两键扫走。谱面书写顺序不决定分手。
+        var paired = IsPair(demands, start, time, allowHolds: true);
+        if (!paired && !IsStrike(demands[start])) return null;
         var next = start + (paired ? 2 : 1);
         if (!paired && next < demands.Length && time(demands[next]) <= time(demands[start]) + Epsilon) return null;
         PatternSegment? best = null;
@@ -95,6 +127,7 @@ public static class PatternAnalyzer
         var bestDistance = int.MaxValue;
         for (var seed = start; seed < start + (paired ? 2 : 1); seed++)
         {
+            if (!IsStrike(demands[seed])) continue;
             var sequence = new List<GameplayDemand> { demands[seed] };
             if (paired) sequence.Add(demands[start + 1 - (seed - start)]);
             var previous = demands[seed];
@@ -194,9 +227,9 @@ public static class PatternAnalyzer
     }
 
     private static bool IsSustained(GameplayDemand demand) =>
-        demand.Note.Kind == NoteKind.Hold && demand.Note.Duration > 0;
+        demand.Note.Kind == NoteKind.Hold && demand.Note.Duration > ContactTrajectoryCompiler.Pulse;
 
-    // 零长 Hold 仍由原判定器结算，分段时它没有持续占手，可以继续原来的扫线。
+    // 不超过一次点按接触时长的短条也能连扫。仍保留 Hold，实际覆盖时长由原判定器核验。
     private static bool IsStrike(GameplayDemand demand) => demand.Note.Kind == NoteKind.Tap ||
         demand.Note.Kind == NoteKind.Hold && !IsSustained(demand);
 

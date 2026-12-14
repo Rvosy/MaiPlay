@@ -48,6 +48,52 @@ public sealed class HumanRepetitionPlanningTests
     }
 
     [Theory]
+    [InlineData("0.05", 1)]
+    [InlineData("0.05555556", -1)]
+    public void MovingIntoARapidTrillDoesNotCauseThreeStrikesOnOneHand(string interval, int direction)
+    {
+        foreach (var start in Enumerable.Range(0, 8))
+        {
+            var keys = new[] { 2, 0, 1, 0, 1, 0, 1 }.Select(offset => (start + 8 + direction * offset) % 8 + 1);
+            var chart = SimaiParser.ParseChart($"(120){{#{interval}}}{string.Join(',', keys)},E", first: 1.003);
+            var plan = HumanPlanner.Plan(chart);
+            Verify(plan);
+            var hands = TapHands(plan, 7);
+            Assert.All(hands.Zip(hands.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
+        }
+    }
+
+    [Theory]
+    [InlineData("3,4,3", "6,5,6")]
+    [InlineData("6,5,6", "3,4,3")]
+    public void ShortReversalsCanAlternateOutsideATrill(string first, string second)
+    {
+        var chart = SimaiParser.ParseChart($"(120){{#0.046}}{first},,{second},E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Verify(plan);
+        var hands = TapHands(plan, 6);
+        foreach (var group in hands.Chunk(3))
+        {
+            Assert.NotEqual(group[0], group[1]);
+            Assert.Equal(group[0], group[2]);
+        }
+    }
+
+    [Fact]
+    public void WaitingForASlowSlideLeavesBothHandsAvailableForTheMovingAxis()
+    {
+        var chart = SimaiParser.ParseChart(
+            "(188){4}1p8[8:17],,,{16}4,5,4,5,3,5,3,5,3,4,3,4,2,4,2,4,2,3,2,3,1,,,,,,,,6,2,8,4,E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Verify(plan);
+        var slide = chart.Notes.Single(n => n.Kind == NoteKind.Slide);
+        var during = plan.Strokes.Where(s => s.Start > slide.SlideStartTime && s.Start < slide.EndTime &&
+            chart.Notes[s.NoteId].Kind == NoteKind.Tap).ToArray();
+        Assert.Equal(21, during.Length);
+        Assert.All(during.Zip(during.Skip(1)), pair => Assert.NotEqual(pair.First.Hand, pair.Second.Hand));
+    }
+
+    [Theory]
     [MemberData(nameof(FastRepeatCases))]
     public void FastSameKeyRepeatsAlternateHandsWhenBothAreAvailable(double interval, int key, int strikeCount)
     {

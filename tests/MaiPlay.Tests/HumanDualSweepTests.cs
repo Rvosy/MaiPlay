@@ -57,6 +57,10 @@ public sealed class HumanDualSweepTests
     [InlineData("1/8,7,6", 8)]
     [InlineData("2/4,5,6", 4)]
     [InlineData("7/5,4,3", 5)]
+    [InlineData("1/7h[#0.19],2,3", 1)]
+    [InlineData("7h[#0.19]/1,2,3", 1)]
+    [InlineData("2h[#0.19]/8,7,6", 8)]
+    [InlineData("3/8bh[#0.19],4,5b", 3)]
     public void ShortOuterSweepStartsFromTheMovingSideOfTheChord(string keys, int start)
     {
         var chart = SimaiParser.ParseChart($"(110){{64}}{keys},E", first: 1.003);
@@ -72,10 +76,14 @@ public sealed class HumanDualSweepTests
         Assert.All(sweep, s => Assert.Equal(InputChannel.Button, s.Channel));
     }
 
-    [Fact]
-    public void AZeroLengthHoldLapCanUseTheSameScreenRouteAsTaps()
+    [Theory]
+    [InlineData("0", 1)]
+    [InlineData("0.01744", 1)]
+    [InlineData("0.01744", -1)]
+    public void ShortHoldsCanKeepContactWhileCircling(string duration, int direction)
     {
-        var chart = SimaiParser.ParseChart("(264){32}5h[#0],6h[#0],7h[#0],8h[#0],1h[#0],2h[#0],3h[#0],4h[#0],E", first: 1.003);
+        var keys = Enumerable.Range(0, 8).Select(i => $"{(12 + i * direction) % 8 + 1}h[#{duration}]");
+        var chart = SimaiParser.ParseChart($"(264){{32}}{string.Join(',', keys)},E", first: 1.003);
         var plan = HumanPlanner.Plan(chart);
         HumanHoldSweepTests.Verify(plan);
         Assert.Single(plan.Strokes.Select(s => s.Hand).Distinct());
@@ -83,8 +91,41 @@ public sealed class HumanDualSweepTests
         Assert.All(plan.Results, e => Assert.Equal(NoteKind.Hold, e.Note.Kind));
     }
 
+    [Theory]
+    [InlineData("1b/5,2/6,3/7,4/8,5/1h[#0.38],6,7,8,,2,3,4,5,6,7,8")]
+    [InlineData("4/8,3/7,2/6,1/5,4h[#0.38]/8,7,6,5,,3,2,1,8,7,6,5")]
+    public void PairedSweepCanEnterTheScreenBeforeTheOtherHandStopsOnAHold(string keys)
+    {
+        var chart = SimaiParser.ParseChart($"(222){{#0.028}}{keys},E", first: 1.00118);
+        var plan = HumanPlanner.Plan(chart);
+        HumanHoldSweepTests.Verify(plan);
+        var held = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Kind == NoteKind.Hold);
+        Assert.Equal(InputChannel.Button, held.Channel);
+        var moving = plan.Strokes.Where(s => s.Hand != held.Hand).ToArray();
+        Assert.Equal(chart.Notes[0].Time, chart.Notes[moving[0].NoteId].Time);
+        Assert.All(moving, s => Assert.Equal(InputChannel.Touch, s.Channel));
+        foreach (var (a, b) in moving.Zip(moving.Skip(1))) Assert.Equal(a.NoteId, b.SweepFromNoteId);
+        Assert.True(plan.Diagnostics!.Movement.SatisfiesMotionConstraints);
+    }
+
+    [Theory]
+    [InlineData("0.028", "0.042")]
+    [InlineData("0.027", "0.0405")]
+    public void FastDoubleSweepReservesTimeForBothLastKeys(string step, string lead)
+    {
+        var chart = SimaiParser.ParseChart(
+            $"(222){{#{lead}}}4/6,5/7,6/8,7,8,1,{{#{step}}}2/6,3/7,4/8,1h[#2]/5,E", first: 1.00118);
+        var plan = HumanPlanner.Plan(chart, new HumanPlannerOptions { BeamWidth = 12, VerificationCandidates = 1 });
+        HumanHoldSweepTests.Verify(plan);
+        var tail = plan.Strokes.Where(s => chart.Notes[s.NoteId].Time == chart.Notes[^1].Time).ToArray();
+        Assert.Equal(2, tail.Length);
+        Assert.NotEqual(tail[0].Hand, tail[1].Hand);
+        Assert.All(tail, s => Assert.NotNull(s.SweepFromNoteId));
+        Assert.True(plan.Diagnostics!.Movement.SatisfiesMotionConstraints);
+    }
+
     [Fact]
-    public void APositiveHoldInTheMiddleStopsTheSweep()
+    public void ASustainedHoldInTheMiddleStopsTheSweep()
     {
         var chart = SimaiParser.ParseChart("(220){32}1/8,2h[#0]/7h[#0],3h[#0.2]/6h[#0],4h[#0]/5h[#0],E", first: 1);
         var segments = PatternAnalyzer.Analyze(GameplayDemandCompiler.Compile(chart));

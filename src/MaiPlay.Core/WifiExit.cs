@@ -14,8 +14,22 @@ internal static class WifiExit
         {
             token.ThrowIfCancellationRequested();
             var at = wifi.SlideStartTime;
-            if (notes.Any(n => n.Kind == NoteKind.Slide && n.Id != wifi.Id && Math.Abs(n.SlideStartTime - at) < Epsilon)) continue;
+            var others = notes.Where(n => n.Kind == NoteKind.Slide && n.Id != wifi.Id &&
+                Math.Abs(n.SlideStartTime - at) < Epsilon).ToArray();
             var failed = plan.Results.Any(e => e.Note.Id == wifi.Id && e.Grade != AchievementGrade.Perfect);
+            // 直星与扇形共用中路，末端要送到 A 区。同向的 Touch 列可随双掌一起带过。
+            if (others is [{ SlidePath.Segments: [{ Shape: "-" }] } line] &&
+                line.StartPosition == wifi.StartPosition && line.EndPosition == wifi.EndPosition &&
+                Math.Abs(line.EndTime - wifi.EndTime) < Epsilon &&
+                (failed || plan.Errors.Any(e => e.Note.Id == line.Id)))
+                plan = PullThrough(plan, wifi, line, model, token) ?? plan;
+            if (others.Length > 0) continue;
+            if (failed && notes.Any(n => n.Kind == NoteKind.Touch && n.Time > at && n.Time <= wifi.EndTime) &&
+                PullThrough(plan, wifi, null, model, token) is { } pulled)
+            {
+                plan = pulled;
+                continue;
+            }
             var touches = notes.Where(n => n.Kind == NoteKind.Touch && Math.Abs(n.Time - at) < Epsilon).ToArray();
             if (!failed && touches.Length == 0 && !notes.Any(n => n.Kind == NoteKind.Tap &&
                 n.StartPosition == wifi.StartPosition && Math.Abs(n.Time - at) < Epsilon)) continue;
@@ -123,5 +137,48 @@ internal static class WifiExit
                 replaced: touchIds, covered: covered) is { } result) return result;
         }
         return plan;
+    }
+
+    private static HandPlan? PullThrough(HandPlan plan, ChartNote wifi, ChartNote? line, HumanMotionModel model,
+        CancellationToken token)
+    {
+        var touches = plan.Chart.Notes.Where(n => n.Kind == NoteKind.Touch && n.Time >= wifi.SlideStartTime - Epsilon &&
+            n.Time <= wifi.EndTime + Epsilon).ToArray();
+        var ids = touches.Select(n => n.Id).Append(wifi.Id).ToHashSet();
+        var covered = touches.Select(n => new CoveredDemand(n.Id, [wifi.Id])).ToList();
+        if (line != null)
+        {
+            ids.Add(line.Id);
+            covered.Add(new(line.Id, [wifi.Id]));
+        }
+        var down = SlidePath.ButtonPosition(wifi.EndPosition);
+        var axis = new ChartPoint(down.Y, -down.X);
+        var reach = line == null ? .35 : SlidePath.TouchPosition("A" + wifi.EndPosition).DistanceTo(default);
+        var start = wifi.SlideStartTime;
+        var paths = new Dictionary<HandSide, ContactPoint[]>();
+        foreach (var hand in new[] { HandSide.Left, HandSide.Right })
+        {
+            var path = WifiPalm(down, axis, (hand == HandSide.Left ? -1 : 1) * Math.Sign(axis.X), 0, 1, reach);
+            paths.Add(hand, path);
+            var previous = plan.Strokes.Where(s => s.Hand == hand && !ids.Contains(s.NoteId) &&
+                plan.Chart.Notes[s.NoteId].Time <= wifi.SlideStartTime + Epsilon).MaxBy(s => s.End);
+            if (previous == null) continue;
+            var from = HumanMotionModel.PositionAt(plan.Replay.TrackFor(hand)!.Frames, previous.End);
+            var travel = model.Geometry.DistanceMillimeters(from, path[0].Position) / model.MaxSpeedMillimetersPerSecond;
+            start = Math.Max(start, previous.End + travel + PlaybackSession.LogicStep);
+        }
+        var minimum = (reach + .8) * model.Geometry.JudgementRadiusMillimeters / model.MaxSpeedMillimetersPerSecond;
+        var end = Math.Max(start + minimum + PlaybackSession.LogicStep, wifi.EndTime);
+        var release = end + PlaybackSession.LogicStep;
+        var tracks = TechniqueVerification.Join(plan, ids, hand =>
+        {
+            var path = paths[hand];
+            return ContactFrames([path[0] with { Time = start }, path[1] with { Time = end },
+                path[2] with { Time = release }], InputChannel.Touch, 0);
+        }, model);
+        if (tracks == null) return null;
+        var added = paths.Keys.Select(h => new PlannedStroke(wifi.Id, h, start, release, InputChannel.Touch,
+            HandTechnique.Slide) { Method = "wifi-through" }).ToArray();
+        return TechniqueVerification.Replace(plan, tracks, added, model, token, replaced: ids, covered: covered);
     }
 }

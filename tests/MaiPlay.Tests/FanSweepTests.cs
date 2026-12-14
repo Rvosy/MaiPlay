@@ -6,6 +6,50 @@ namespace MaiPlay.Tests;
 public sealed class FanSweepTests
 {
     [Theory]
+    [InlineData("8b-2[8:1]*-3[8:1],8b", HandSide.Left)]
+    [InlineData("1b-7[8:1]*-6[8:1],1b", HandSide.Right)]
+    [InlineData("5b-2[8:1]*-3[8:1],5b", HandSide.Left)]
+    public void GuardKeepsTheRepeatedButtonWhileOnePalmClearsBothAdjacentTails(string notes, HandSide guard)
+    {
+        var chart = SimaiParser.ParseChart($"(185){{4}}{notes},E", first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        HumanHoldSweepTests.Verify(plan);
+        Assert.True(plan.Diagnostics!.Movement.SatisfiesMotionConstraints);
+        var slide = Assert.Single(plan.Strokes, s => s.Technique == HandTechnique.Slide);
+        Assert.NotEqual(guard, slide.Hand);
+        var repeat = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Time == chart.Notes[^1].Time);
+        Assert.Equal(guard, repeat.Hand);
+        var other = Assert.Single(chart.Notes, n => n.Kind == NoteKind.Slide && n.Id != slide.NoteId);
+        var cover = Assert.Single(plan.Diagnostics.CoveredDemands, c => c.DemandId == other.Id);
+        Assert.Equal(slide.NoteId, Assert.Single(cover.ActionDemandIds));
+        var solo = new HandReplay([plan.Replay.TrackFor(slide.Hand)!]);
+        var results = PlanVerification.Replay(chart, solo, default).Results;
+        Assert.All(results.Where(e => e.Note.Kind == NoteKind.Slide), e => Assert.Equal(AchievementGrade.Perfect, e.Grade));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    public void ConsecutiveRaysCanCoverEachMatchingHeadAtEntry(int key)
+    {
+        int Key(int step) => (key + step + 7) % 8 + 1;
+        var rays = new[] { 2, -2, 3, -3, 4 }.Select(step => $"{key}-{Key(step)}[8:1]");
+        var chart = SimaiParser.ParseChart($"(225){{8}}{string.Join(',', rays)},{key},{key},{Key(-2)},E", first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        HumanHoldSweepTests.Verify(plan);
+        var slides = plan.Strokes.Where(s => s.Technique == HandTechnique.Slide).ToArray();
+        Assert.Equal(5, slides.Length);
+        foreach (var (a, b) in slides.Zip(slides.Skip(1))) Assert.NotEqual(a.Hand, b.Hand);
+        foreach (var slide in slides)
+        {
+            var tap = Assert.Single(chart.Notes, n => n.Kind == NoteKind.Tap &&
+                Math.Abs(n.Time - chart.Notes[slide.NoteId].SlideStartTime) < 1e-7);
+            var cover = Assert.Single(plan.Diagnostics!.CoveredDemands, c => c.DemandId == tap.Id);
+            Assert.Equal(slide.NoteId, Assert.Single(cover.ActionDemandIds));
+        }
+    }
+
+    [Theory]
     [InlineData(1, 2, 120)]
     [InlineData(2, 2, 240)]
     [InlineData(3, -2, 160)]

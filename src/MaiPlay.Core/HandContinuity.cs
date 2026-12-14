@@ -1,7 +1,8 @@
 namespace MaiPlay.Core;
 
 /// <summary>先按名义拍点建立跨段关系。选择哪只手、是否接受引导仍由实际占用和移动决定。</summary>
-internal readonly record struct HandContinuity(bool TwoHandChord, double? PreviousPairedTime, ChartNote? Lead)
+internal readonly record struct HandContinuity(bool TwoHandChord, double? PreviousPairedTime, ChartNote? Lead,
+    int? ReturnFrom = null)
 {
     public static Dictionary<int, HandContinuity> Compile(IReadOnlyList<GameplayDemand> demands)
     {
@@ -9,12 +10,22 @@ internal readonly record struct HandContinuity(bool TwoHandChord, double? Previo
         var buttons = new Dictionary<(double Time, int Position), (ChartNote? Note, int Beat)>();
         var index = 0;
         double? lastPair = null;
+        ChartNote? first = null, middle = null;
         foreach (var beat in demands.Where(d => d.Note.Kind != NoteKind.Slide).GroupBy(d => d.Start))
         {
             index++;
             var notes = beat.Select(d => d.Note).ToArray();
             var pair = notes.Length == 2 && notes.All(n => n.Kind == NoteKind.Tap) &&
                 notes[0].StartPosition != notes[1].StartPosition;
+            // 配置边界可能切开 A-B-A。只连接两次实际换键，双押、星头和长按都会中断。
+            var single = notes is [{ Kind: NoteKind.Tap, IsStar: false } tap] ? tap : null;
+            if (first != null && middle != null && single != null &&
+                first.StartPosition == single.StartPosition && first.StartPosition != middle.StartPosition)
+            {
+                links[middle.Id] = links.GetValueOrDefault(middle.Id) with { ReturnFrom = first.Id };
+                links[single.Id] = links.GetValueOrDefault(single.Id) with { ReturnFrom = middle.Id };
+            }
+            (first, middle) = (middle, single);
             foreach (var n in notes)
             {
                 if (notes.Length == 2) links[n.Id] = new(true, pair ? lastPair : null, null);

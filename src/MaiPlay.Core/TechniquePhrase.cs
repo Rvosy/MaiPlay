@@ -21,8 +21,11 @@ internal sealed class TechniquePhrase
         {
             var opensPair = segment.Kind == PatternKind.ChordStream && i + 1 < demands.Count &&
                 Math.Abs(demands[i + 1].Start - demands[i].Start) < Epsilon;
-            Steps[i] = new(segment.Kind == PatternKind.Trill, circle && i > 0 ? demands[i - 1] : null, opensPair,
-                links.GetValueOrDefault(demands[i].Id));
+            var relay = segment.Kind == PatternKind.SweepRelay && i > 0 && i < demands.Count - 1;
+            var startsSweep = relay && i % 4 == 1;
+            var continues = circle && i > 0 || relay && !startsSweep;
+            Steps[i] = new(segment.Kind is PatternKind.Trill or PatternKind.Anchor, continues ? demands[i - 1] : null, opensPair,
+                links.GetValueOrDefault(demands[i].Id), startsSweep);
         }
 
         _normal = TechniqueCandidates.Create(segment, model.PreferredStrikeIntervalSeconds, fast, false);
@@ -40,7 +43,7 @@ internal sealed class TechniquePhrase
         PatternAnalyzer.ButtonStep(from.Note.StartPosition, to.Note.StartPosition);
 }
 
-internal readonly record struct ButtonStep(bool Trill, GameplayDemand? SweepFrom, bool OpensPair, HandContinuity Beat)
+internal readonly record struct ButtonStep(bool Alternating, GameplayDemand? SweepFrom, bool OpensPair, HandContinuity Beat, bool StartsSweep)
 {
     public double StrikeCost(HumanMotionModel model, GameplayDemand demand, double start,
         ChartNote? previous, double previousStart, bool sameSegment, bool continues)
@@ -53,9 +56,11 @@ internal readonly record struct ButtonStep(bool Trill, GameplayDemand? SweepFrom
         // 相邻两拍都需要双手各落一次，交换键位无法让任何一只手多休息。
         // 共同的击打负荷不影响分手排序，实际横移、时移和姿态仍逐手计价。
         if (Beat.PreviousPairedTime == previous.Time) return cost;
-        if (Trill && sameSegment)
+        // 交互和跨段快速折返都要重新抬手。连续扫过的键不额外计一次击打。
+        var rapidReturn = !continues && Beat.ReturnFrom == previous.Id &&
+            2 * nominal <= model.PreferredStrikeIntervalSeconds + 1e-8;
+        if (Alternating && sameSegment || rapidReturn)
         {
-            // 交互按这一只手两次独立击打之间的间隔计负荷，换到相邻键也要抬手。
             var excess = Math.Max(0, model.PreferredStrikeIntervalSeconds / interval - 1);
             return cost + 3 * excess * excess;
         }

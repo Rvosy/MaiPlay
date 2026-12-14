@@ -2,14 +2,109 @@ using static MaiPlay.Core.ContactTrajectoryCompiler;
 
 namespace MaiPlay.Core;
 
-/// <summary>一手守外键，另一手沿两颗滑尾的连线横扫，避开复打键对应的 A 区。</summary>
+/// <summary>同位复打与放射状直星共存时，比较横扫滑尾与交替起滑。</summary>
 internal static class FanSweep
 {
+    // 连续直星从同一键向两侧展开，起滑和同位复打重合。让两手轮流从 A 区入滑，
+    // 每次入滑同时完成复打，避免叠加一次外键按下，抢走下一拍。
+    private static HandPlan AlternateEntries(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        var early = plan.Errors.Where(e => e.Note.Kind == NoteKind.Tap && e.DifferenceSeconds < 0)
+            .Select(e => e.Note.Id).ToHashSet();
+        if (early.Count == 0) return plan;
+        var taps = plan.Chart.Notes.Where(n => n.Kind == NoteKind.Tap)
+            .ToLookup(n => (n.StartPosition, Math.Round(n.Time, 7)));
+        var slides = plan.Chart.Notes.Where(n => n.Duration > 0 && n.SlidePath?.Segments is [{ Shape: "-" }])
+            .OrderBy(n => n.SlideStartTime).ToArray();
+        for (var i = 0; i < slides.Length;)
+        {
+            var end = i + 1;
+            while (end < slides.Length && slides[end].StartPosition == slides[i].StartPosition &&
+                   Math.Abs(slides[end].SlideStartTime - slides[end - 1].EndTime) < 1e-7) end++;
+            var start = i;
+            i = end;
+            if (end - start < 3) continue;
+            var run = slides[start..end];
+            if (run.All(n => n.EndPosition == run[0].EndPosition)) continue;
+            var covered = new List<CoveredDemand>();
+            foreach (var slide in run)
+            {
+                var heads = taps[(slide.StartPosition, Math.Round(slide.SlideStartTime, 7))];
+                if (heads.Count() != 1) break;
+                covered.Add(new(heads.First().Id, [slide.Id]));
+            }
+            if (covered.Count != run.Length || !covered.Any(c => early.Contains(c.DemandId))) continue;
+            token.ThrowIfCancellationRequested();
+            var ids = run.Select(n => n.Id).Concat(covered.Select(c => c.DemandId)).ToHashSet();
+            if (plan.Diagnostics!.CoveredDemands.Any(c => !ids.Contains(c.DemandId) && c.ActionDemandIds.Any(ids.Contains)))
+                continue;
+            var frames = new[] { new List<HandFrame>(), new List<HandFrame>() };
+            for (var j = 0; j < run.Length; j++)
+                frames[j % 2].AddRange(ContactFrames(SlidePoints(run[j], run[j].Duration), InputChannel.Touch, 0));
+            var rightFirst = run.Select((n, j) => SlidePath.ButtonPosition(n.EndPosition).X * (j % 2 == 0 ? 1 : -1)).Sum() >= 0;
+            var first = rightFirst ? HandSide.Right : HandSide.Left;
+            var second = rightFirst ? HandSide.Left : HandSide.Right;
+            var tracks = TechniqueVerification.Join(plan, ids, h => frames[h == first ? 0 : 1], model);
+            if (tracks == null) continue;
+            var added = run.Select((s, j) => new PlannedStroke(s.Id, j % 2 == 0 ? first : second,
+                s.SlideStartTime, s.EndTime, InputChannel.Touch, HandTechnique.Slide) { Method = "fan-entry" }).ToArray();
+            plan = TechniqueVerification.Replace(plan, tracks, added, model, token, replaced: ids, covered: covered) ?? plan;
+        }
+        return plan;
+    }
+
+    // 同位复打与双直星同时起滑。守键手保留原分工，空手从键内侧扫向相邻两尾之间。
+    private static HandPlan ShareAdjacentTails(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        var groups = plan.Chart.Notes.Where(n => n.Kind == NoteKind.Slide).GroupBy(n => Math.Round(n.SlideStartTime, 7));
+        foreach (var group in groups)
+        {
+            if (group.Count() != 2) continue;
+            var a = group.First();
+            var b = group.Last();
+            if (a.Duration <= 0 || a.StartPosition != b.StartPosition ||
+                a.SlidePath?.Segments is not [{ Shape: "-" }] || b.SlidePath?.Segments is not [{ Shape: "-" }] ||
+                Math.Abs(a.Duration - b.Duration) > 1e-7 || Math.Abs(PatternAnalyzer.ButtonStep(a.EndPosition, b.EndPosition)) != 1) continue;
+            var guard = plan.Strokes.FirstOrDefault(s => s.Channel == InputChannel.Button &&
+                plan.Chart.Notes[s.NoteId] is { Kind: NoteKind.Tap } n &&
+                n.StartPosition == a.StartPosition && Math.Abs(n.Time - a.SlideStartTime) < 1e-7);
+            if (guard == null) continue;
+            var ids = new HashSet<int> { a.Id, b.Id };
+            var old = plan.Strokes.Where(s => ids.Contains(s.NoteId)).ToArray();
+            if (old.Length != 2 || old[0].Hand == old[1].Hand || old[0].NoteId == old[1].NoteId ||
+                plan.Diagnostics!.SlideConnections.Any(c => ids.Contains(c.PreviousId) || ids.Contains(c.NextId)) ||
+                plan.Diagnostics.CoveredDemands.Any(c => c.ActionDemandIds.Any(ids.Contains))) continue;
+            token.ThrowIfCancellationRequested();
+            var hand = guard.Hand == HandSide.Left ? HandSide.Right : HandSide.Left;
+            var tail = ChartPoint.Lerp(SlidePath.TouchPosition("A" + a.EndPosition), SlidePath.TouchPosition("A" + b.EndPosition), .5);
+            if (Math.Abs(tail.X) < 1e-7 || (tail.X < 0) != (hand == HandSide.Left)) continue;
+            // 两掌之间留一个掌半径的余量，复打结束再入屏。单掌轨迹须独立通过两条星的完整判定。
+            var head = SlidePath.ButtonPosition(a.StartPosition, CabinetGeometry.ButtonRadius - 3 * PalmRadius);
+            var start = a.SlideStartTime + Pulse;
+            var end = a.EndTime + Pulse;
+            var frames = ContactFrames([new(start, head), new(end, tail)], InputChannel.Touch, 0);
+            var inputs = new HandReplay([new(hand, frames)]).Events;
+            var probe = new DemandCoverageProbe(plan.Chart);
+            if (!probe.IsCoveredByInputs(a, inputs) || !probe.IsCoveredByInputs(b, inputs)) continue;
+            var tracks = TechniqueVerification.Join(plan, ids, h => h == hand ? frames : null, model);
+            if (tracks == null) continue;
+            var added = new PlannedStroke(a.Id, hand, start, end, InputChannel.Touch, HandTechnique.Slide) { Method = "shared-path" };
+            var trial = TechniqueVerification.Replace(plan, tracks, [added], model, token, replaced: ids, covered: [new(b.Id, [a.Id])]);
+            if (trial?.Diagnostics?.Movement is { } movement &&
+                movement.TotalDistanceMillimeters < plan.Diagnostics.Movement.TotalDistanceMillimeters &&
+                movement.PeakSpeedMillimetersPerSecond <= plan.Diagnostics.Movement.PeakSpeedMillimetersPerSecond)
+                plan = trial;
+        }
+        return plan;
+    }
+
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (plan.AllCriticalPerfect || plan.Diagnostics is null) return plan;
-        var linked = plan.Diagnostics.SlideConnections.SelectMany(c => new[] { c.PreviousId, c.NextId }).ToHashSet();
+        if (plan.Diagnostics is null) return plan;
+        plan = ShareAdjacentTails(plan, model, token);
+        if (plan.AllCriticalPerfect) return plan;
+        var linked = plan.Diagnostics!.SlideConnections.SelectMany(c => new[] { c.PreviousId, c.NextId }).ToHashSet();
         var groups = plan.Chart.Notes.Where(n => n.Kind == NoteKind.Slide)
             .GroupBy(n => Math.Round(n.SlideStartTime, 7)).OrderBy(g => g.Key)
             .Select(g => g.Count() == 1 ? g.Single() : null).ToArray();
@@ -29,7 +124,7 @@ internal static class FanSweep
             linked.Add(b.Id);
             if (plan.AllCriticalPerfect) break;
         }
-        return plan;
+        return plan.AllCriticalPerfect ? plan : AlternateEntries(plan, model, token);
     }
 
     private static HandPlan TrySweep(HandPlan plan, ChartNote a, ChartNote b, HumanMotionModel model,

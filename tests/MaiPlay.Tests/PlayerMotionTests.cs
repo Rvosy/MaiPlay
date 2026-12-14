@@ -204,6 +204,125 @@ public sealed class PlayerMotionTests
         }
     }
 
+    [Theory]
+    [InlineData(HandSide.Left, 2, 1)]
+    [InlineData(HandSide.Right, 7, -1)]
+    public void ReachingAcrossTurnsChestAndHipsTowardTheButton(HandSide hand, int key, int direction)
+    {
+        var contact = new HandContact("finger", InputChannel.Button, default, .035);
+        var p = SlidePath.ButtonPosition(key, CabinetGeometry.ButtonRadius);
+        var motion = new PlayerMotion(new HandReplay([new(hand, [new(1, p, [contact]), new(2, p, [])])]));
+        var pose = motion.At(1.5);
+        Assert.True(direction * pose.Hip.X > 0);
+        Assert.True(direction * pose.Chest.X > direction * pose.Hip.X);
+        var chest = Vector3.Transform(-Vector3.UnitZ, pose.Torso);
+        var hips = Vector3.Transform(-Vector3.UnitZ, pose.Pelvis);
+        Assert.True(direction * hips.X > 0);
+        Assert.True(direction * chest.X > direction * hips.X);
+        var arm = hand == HandSide.Left ? pose.Left : pose.Right;
+        Assert.Equal(PlayerMotion.ArmSegment, Vector3.Distance(arm.Shoulder, arm.Elbow), 4);
+        Assert.Equal(PlayerMotion.ArmSegment, Vector3.Distance(arm.Elbow, arm.Wrist), 4);
+        var rest = PlayerModel.Rest(pose, 1);
+        Assert.Equal(Quaternion.Identity, rest.Torso);
+        Assert.Equal(Quaternion.Identity, rest.Pelvis);
+    }
+
+    [Fact]
+    public void PalmOpensBeforeTheEdgeLandsAndKeepsItsAxisAsTheOtherEdgeJoins()
+    {
+        var edge = new HandContact("palm1", InputChannel.Touch, new(-.19, 0), .19) { RigidGroup = "palm" };
+        var center = edge with { Id = "palm", Offset = default };
+        var other = edge with { Id = "palm2", Offset = new(.19, 0) };
+        var p = new ChartPoint(.42, -.3);
+        var replay = new HandReplay([new(HandSide.Right, [
+            new(1, p, [edge]), new(1.025, p, [center, other, edge]), new(1.05, p, [])])]);
+        var motion = new PlayerMotion(replay);
+        Assert.InRange(motion.At(.95).Right.PalmAxis.Length(), .01f, .99f);
+        var first = motion.At(1).Right.PalmAxis;
+        Assert.Equal(1, Math.Abs(first.X), 5);
+        foreach (var time in new[] { 1d, 1.0125, 1.025, 1.05 })
+        {
+            var arm = motion.At(time).Right;
+            Assert.Equal(1, Vector3.Dot(first, arm.PalmAxis), 5);
+            var palm = PanelSpace.Local(arm.Palm);
+            Assert.Equal((float)p.X, palm.X, 5);
+            Assert.Equal((float)-p.Y, palm.Y, 5);
+            Assert.Equal(ArmPose.ContactDepth, palm.Z, 5);
+        }
+        Assert.Equal(Vector3.Zero, motion.At(1.2).Right.PalmAxis);
+        Assert.Single(replay.PoseAt(HandSide.Right, 1)!.Contacts);
+        Assert.Empty(replay.PoseAt(HandSide.Right, 1.05)!.Contacts);
+    }
+
+    [Theory]
+    [InlineData(2, 7)]
+    [InlineData(3, 6)]
+    public void CrossedButtonHoldsSeparateForearmsWithoutMovingFingerPads(int leftKey, int rightKey)
+    {
+        var contact = new HandContact("finger", InputChannel.Button, default, .035);
+        HandTrack Hold(HandSide hand, int key)
+        {
+            var p = SlidePath.ButtonPosition(key, CabinetGeometry.ButtonRadius);
+            return new(hand, [new(1, p, [contact]), new(2, p, [])]);
+        }
+        var motion = new PlayerMotion(new HandReplay([Hold(HandSide.Left, leftKey), Hold(HandSide.Right, rightKey)]));
+        var middle = motion.At(1.5);
+        Assert.True(middle.HeadRetraction > 0);
+        Assert.Equal(0, PlayerModel.Rest(middle, 1).HeadRetraction);
+        foreach (var time in new[] { 1d, 1.25, 1.5, 1.75, 2 })
+        {
+            var pose = motion.At(time);
+            Assert.True(pose.Left.Wrist.X > pose.Right.Wrist.X);
+            Assert.False(PlayerMotion.Overlap(pose));
+            foreach (var (key, arm) in new[] { (leftKey, pose.Left), (rightKey, pose.Right) })
+            {
+                var pad = PanelSpace.Local(arm.Palm + arm.FingerDirection * ArmPose.FingerLength);
+                var target = SlidePath.ButtonPosition(key, CabinetGeometry.ButtonFaceRadius);
+                Assert.Equal((float)target.X, pad.X, 5);
+                Assert.Equal(-(float)target.Y, pad.Y, 5);
+                Assert.Equal(PlayerMotion.ArmSegment, Vector3.Distance(arm.Shoulder, arm.Elbow), 4);
+                Assert.Equal(PlayerMotion.ArmSegment, Vector3.Distance(arm.Elbow, arm.Wrist), 4);
+            }
+        }
+        Assert.Equal(middle, motion.At(1.5));
+    }
+
+    [Theory]
+    [InlineData(.3)]
+    [InlineData(-.3)]
+    public void ShortCrossedGapGoesAroundHeldPalmAndReturnsOnTime(double y)
+    {
+        var contact = new HandContact("palm", InputChannel.Touch, default, .1);
+        ChartPoint left = new(.8, 0), right = new(-.8, y);
+        var replay = new HandReplay([
+            new(HandSide.Left, [new(0, left, [contact]), new(1, left, []),
+                new(1.3, left, [contact]), new(2, left, [])]),
+            new(HandSide.Right, [new(0, right, [contact]), new(2, right, [])])
+        ]);
+        var motion = new PlayerMotion(replay);
+        foreach (var time in new[] { 1d, 1.1, 1.15, 1.2, 1.3 })
+        {
+            var pose = motion.At(time);
+            var idle = PanelSpace.Local(pose.Left.Palm);
+            var held = PanelSpace.Local(pose.Right.Palm);
+            Assert.Equal((float)right.X, held.X, 5);
+            Assert.Equal(-(float)y, held.Y, 5);
+            Assert.Equal(ArmPose.ContactDepth, held.Z, 5);
+            Assert.Equal(left, replay.PoseAt(HandSide.Left, time)!.Position);
+            if (time == 1 || time == 1.3)
+            {
+                Assert.Equal((float)left.X, idle.X, 5);
+                Assert.Equal(0, idle.Y, 5);
+                Assert.Equal(ArmPose.ContactDepth, idle.Z, 5);
+            }
+            else
+            {
+                Assert.True(idle.Y * held.Y < 0);
+                Assert.False(PlayerMotion.Overlap(pose));
+            }
+        }
+    }
+
     [Fact]
     public void SaturatedTransitionLeavesNoSpeedForAdditionalRetreat()
     {

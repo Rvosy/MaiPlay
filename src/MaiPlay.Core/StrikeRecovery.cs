@@ -21,7 +21,8 @@ internal static class StrikeRecovery
                 NoteKind.TouchHold => CombineHolds(plan, note, model, token),
                 NoteKind.Hold => SweepIntoHolds(plan, note, model, token),
                 NoteKind.Tap when error.DifferenceSeconds < 0 =>
-                    AlignTail(plan, error, model, token) ?? AvoidEarlyStrike(plan, error, model, token),
+                    AlignTail(plan, error, model, token) ?? ReturnToStart(plan, error, model, token) ??
+                    AvoidEarlyStrike(plan, error, model, token),
                 NoteKind.Touch => AvoidMask(plan, note, model, token),
                 NoteKind.Tap => RingExit(plan, note, model, token),
                 _ => null
@@ -116,8 +117,20 @@ internal static class StrikeRecovery
     {
         var holds = plan.Chart.Notes.Where(n => n.Kind == NoteKind.TouchHold && Math.Abs(n.EndTime - note.EndTime) < Epsilon)
             .OrderBy(n => TouchCentre(n.TouchArea).X).ToArray();
-        if (holds.Length is not (3 or 4)) return null;
+        if (holds.Length < 3) return null;
         var release = plan.Strokes.Where(s => holds.Any(n => n.Id == s.NoteId)).Select(s => s.End).DefaultIfEmpty(note.EndTime).Min();
+        if (holds.Length > 4)
+        {
+            // 长按逐个亮起时，在同一手掌范围内依次落指，已经压住的指尖不抬起。
+            var fingers = Fingers(default, InputChannel.Touch);
+            for (var split = Math.Max(1, holds.Length - fingers.Length); split <= Math.Min(fingers.Length, holds.Length - 1); split++)
+            {
+                var left = Spread(holds[..split], HandSide.Left, fingers, release);
+                var right = Spread(holds[split..], HandSide.Right, fingers, release);
+                if (left != null && right != null && Replace(plan, model, token, left, right) is { } result) return result;
+            }
+            return null;
+        }
         Route? Press(ChartNote[] group, HandSide hand)
         {
             var ordered = group.OrderBy(n => n.Time).ToArray();
@@ -151,6 +164,29 @@ internal static class StrikeRecovery
             if (left != null && right != null && Replace(plan, model, token, left, right) is { } result) return result;
         }
         return null;
+    }
+
+    private static Route? Spread(ChartNote[] notes, HandSide hand, HandContact[] tips, double release)
+    {
+        var ordered = notes.OrderBy(n => n.Time).ToArray();
+        if (release <= ordered[^1].Time) return null;
+        var targets = ordered.Select(n => TouchCentre(n.TouchArea)).ToArray();
+        var centre = new ChartPoint(targets.Average(p => p.X), targets.Average(p => p.Y));
+        var contacts = new List<HandContact>();
+        var frames = new List<HandFrame>();
+        for (var i = 0; i < ordered.Length; i++)
+        {
+            var p = targets[i];
+            var offset = new ChartPoint(p.X - centre.X, p.Y - centre.Y);
+            if (p.DistanceTo(centre) + tips[i].Radius > PalmHalfLength ||
+                contacts.Any(c => c.Offset.DistanceTo(offset) < c.Radius + tips[i].Radius)) return null;
+            contacts.Add(tips[i] with { Offset = offset });
+            if (i + 1 == ordered.Length || ordered[i + 1].Time != ordered[i].Time)
+                frames.Add(new(ordered[i].Time, centre, contacts.ToArray()));
+        }
+        frames.Add(new(release, centre, []));
+        return new(hand, frames.ToArray(), ordered.Select(n => new PlannedStroke(n.Id, hand, n.Time, release,
+            InputChannel.Touch) { Method = "spread-hold" }).ToArray());
     }
 
     // 一列快速 Touch 带向外圈长按，同手掠过，直接在末端 A 区按住。相互重叠的两列一起分手。
@@ -223,6 +259,60 @@ internal static class StrikeRecovery
                 InputChannel.Touch, HandTechnique.Rotation)
                 { SweepFromNoteId = i > 0 ? targets[i - 1].Note.Id : null, Method = "touch-ring" }).ToArray();
             if (Replace(plan, model, token, new Route(hand, frames, steps)) is { } result) return result;
+        }
+        return null;
+    }
+
+    // 一条直星的出口马上成为双押，另一头又要在原位起滑。提早收起直星，
+    // 划手折回原侧接复打和后续滑轨，另一手从侧面接出口键。
+    private static HandPlan? ReturnToStart(HandPlan plan, PlaybackEvent error, HumanMotionModel model, CancellationToken token)
+    {
+        var at = error.Note.Time;
+        foreach (var (early, _, _) in PlannerTimingFeedback.EarlyButtonContacts(plan, [error]))
+        {
+            var line = plan.Chart.Notes[early.NoteId];
+            if (line.SlidePath?.Segments is not [{ Shape: "-" }] || line.EndPosition != error.Note.StartPosition) continue;
+            var origin = line.StartPosition;
+            var partner = plan.Chart.Notes.FirstOrDefault(n => n.Kind == NoteKind.Tap &&
+                n.StartPosition == origin && Math.Abs(n.Time - at) < Epsilon);
+            var next = plan.Chart.Notes.FirstOrDefault(n => n.SlidePath is { IsWifi: false } &&
+                n.StartPosition == origin && Math.Abs(n.SlideStartTime - at) < Epsilon);
+            if (partner == null || next == null) continue;
+            var ids = new HashSet<int> { line.Id, error.Note.Id, partner.Id, next.Id };
+            if (plan.Diagnostics!.SlideConnections.Any(c => ids.Contains(c.PreviousId) || ids.Contains(c.NextId)) ||
+                plan.Strokes.Any(s => s.SweepFromNoteId is { } prev && (ids.Contains(s.NoteId) || ids.Contains(prev)))) continue;
+            var returning = early.Hand;
+            var other = returning == HandSide.Left ? HandSide.Right : HandSide.Left;
+            var before = plan.Strokes.Where(s => s.Hand == returning && s.End <= early.Start).MaxBy(s => s.End);
+            if (before == null) continue;
+            var from = HumanMotionModel.PositionAt(plan.Replay.TrackFor(returning)!.Frames, before.End);
+            var p = line.SlidePath.PointAt(0);
+            var q = line.SlidePath.PointAt(1);
+            var lift = PlannerTimingFeedback.LastTickBeforeEarlyWindow(at);
+            // 外键指腹换到内屏掌心时，也给手型变化留出一段移动时间。
+            var approach = model.Geometry.DistanceMillimeters(from, p) + model.HandBodyRadiusMillimeters;
+            var share = approach / (approach + model.Geometry.DistanceMillimeters(p, q));
+            var enter = Math.Max(line.SlideStartTime, before.End + Math.Max(PlaybackSession.LogicStep, (lift - before.End) * share));
+            if (lift - enter <= PlaybackSession.LogicStep) continue;
+            var pull = plan.Strokes.FirstOrDefault(s => s.NoteId == next.Id);
+            if (pull == null || pull.Start <= at + Pulse) continue;
+            var after = plan.Replay.TrackFor(pull.Hand)!.Frames.Where(f => f.Time >= pull.Start && f.Time <= pull.End).ToArray();
+            if (after.Length < 2 || after[^1].Contacts.Count != 0) continue;
+            HandFrame[] Tap(ChartNote n)
+            {
+                var pos = SlidePath.ButtonPosition(n.StartPosition, CabinetGeometry.ButtonRadius);
+                return [new(at, pos, Fingers(pos, InputChannel.Button)), new(at + Pulse, pos, [])];
+            }
+            var sweep = ContactFrames([new(enter, p), new(lift, q)], InputChannel.Touch, 0);
+            var tracks = TechniqueVerification.Join(plan, ids, h => h == returning
+                ? [.. sweep, .. Tap(partner), .. after] : Tap(error.Note), model);
+            if (tracks == null) continue;
+            if (TechniqueVerification.Replace(plan, tracks, [
+                early with { Start = enter, End = lift, FullPath = null, Method = "short-exit" },
+                new(partner.Id, returning, at, at + Pulse, InputChannel.Button),
+                new(error.Note.Id, other, at, at + Pulse, InputChannel.Button),
+                pull with { Hand = returning }
+            ], model, token) is { } solved) return solved;
         }
         return null;
     }

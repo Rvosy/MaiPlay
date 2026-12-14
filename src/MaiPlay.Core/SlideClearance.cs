@@ -1,3 +1,4 @@
+using MaiPlay.Rendering;
 using static MaiPlay.Core.ContactTrajectoryCompiler;
 
 namespace MaiPlay.Core;
@@ -7,18 +8,49 @@ internal static class SlideClearance
 {
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
+        bool Linked(int id) => plan.Diagnostics!.SlideConnections.Any(c => c.PreviousId == id || c.NextId == id);
+        var mirrors = plan.Chart.Notes.Where(n => n.SlidePath?.Segments is [{ Shape: "s" or "z" or "pp" or "qq" }])
+            .GroupBy(n => (n.StartPosition, End: Math.Round(n.EndTime, 7)));
+        foreach (var group in mirrors)
+        {
+            if (group.Count() != 2 || group.Any(n => Linked(n.Id))) continue;
+            var a = group.First();
+            var b = group.Last();
+            var shapes = (a.SlidePath!.Segments[0].Shape, b.SlidePath!.Segments[0].Shape);
+            var loops = shapes is ("pp", "qq") or ("qq", "pp");
+            if (loops)
+            {
+                // 两圈关于起点半径镜像，手只需各走本侧。错拍和已拆段的轨迹保留原解。
+                if (Math.Abs(a.SlideStartTime - b.SlideStartTime) > 1e-7 ||
+                    (a.EndPosition + b.EndPosition - 2 * a.StartPosition) % 8 != 0 ||
+                    plan.Strokes.Count(s => s.NoteId == a.Id || s.NoteId == b.Id) > 2) continue;
+            }
+            else if (shapes is not (("s", "z") or ("z", "s")) || a.EndPosition != b.EndPosition) continue;
+            // 提前入滑也可能抢走第二颗星头。两条滑轨本身全判时仍要检查头判。
+            bool Affected(ChartNote n) => group.Any(s => n.Id == s.Id ||
+                n is { Kind: NoteKind.Tap, IsStar: true } && n.Time == s.Time && n.StartPosition == s.StartPosition);
+            var failed = plan.Errors.Any(e => Affected(e.Note));
+            if (!failed && !loops) continue;
+            token.ThrowIfCancellationRequested();
+            if (Mirror(plan, a, b, loops, model, token) is { } proposal &&
+                (failed || LessOverlap(plan, proposal, a.Time, a.EndTime)))
+                plan = proposal;
+        }
         foreach (var error in plan.Errors)
         {
             var note = error.Note;
-            if (note.SlidePath is not { IsWifi: false } || !plan.Gaps.Any(g => g.NoteId == note.Id) ||
-                plan.Strokes.Any(s => s.NoteId == note.Id)) continue;
+            if (note.SlidePath is not { IsWifi: false }) continue;
             token.ThrowIfCancellationRequested();
+            if (!plan.Gaps.Any(g => g.NoteId == note.Id) || plan.Strokes.Any(s => s.NoteId == note.Id)) continue;
+            if (Linked(note.Id))
+            {
+                plan = Uncross(plan, note, model, token) ?? plan;
+                continue;
+            }
             var overlaps = plan.Strokes.Where(s => s.Start < note.EndTime && s.End > note.SlideStartTime).Take(2).ToArray();
             if (overlaps is not [var old]) continue;
             var partner = plan.Chart.Notes[old.NoteId];
             var pair = partner.SlidePath is { IsWifi: false };
-            bool Linked(int id) => plan.Diagnostics!.SlideConnections.Any(c => c.PreviousId == id || c.NextId == id);
-            if (Linked(note.Id)) continue;
             if (pair)
             {
                 if (Math.Abs(note.EndTime - partner.EndTime) > PlaybackSession.LogicStep ||
@@ -151,5 +183,106 @@ internal static class SlideClearance
             }
         }
         return result;
+    }
+
+    private static bool LessOverlap(HandPlan plan, HandPlan proposal, double start, double end)
+    {
+        var before = new PlayerMotion(plan.Replay);
+        var after = new PlayerMotion(proposal.Replay);
+        var gain = 0;
+        for (var i = (long)Math.Ceiling(start * PlaybackSession.LogicHz); i <= end * PlaybackSession.LogicHz; i++)
+        {
+            var t = i * PlaybackSession.LogicStep;
+            if (PlayerMotion.Overlap(before.At(t))) gain++;
+            if (PlayerMotion.Overlap(after.At(t))) gain--;
+        }
+        return gain > 0;
+    }
+
+    // 双手在交会处各留在原侧。S/Z 按原拍折返，镜像双圈按偏好速度一起入滑。
+    private static HandPlan? Mirror(HandPlan plan, ChartNote a, ChartNote b, bool loops, HumanMotionModel model, CancellationToken token)
+    {
+        var p = a.SlidePath!;
+        var q = b.SlidePath!;
+        var start = Math.Max(a.SlideStartTime, b.SlideStartTime);
+        var end = Math.Min(a.EndTime, b.EndTime);
+        if (loops) start = Math.Max(start, end - p.Length * model.Geometry.JudgementRadiusMillimeters /
+            model.PreferredSpeedMillimetersPerSecond);
+        var count = (int)Math.Ceiling((end - start) * PlaybackSession.LogicHz);
+        if (count < 2) return null;
+        var radial = SlidePath.ButtonPosition(a.StartPosition);
+        var side = new ChartPoint(Math.Abs(radial.Y), -radial.X * Math.Sign(radial.Y));
+        // 两掌相向时拇指会越过掌心碰撞圆，离屏等拍和接轨也要留足指端空间。
+        var gap = Math.Max(PalmHalfLength, model.HandBodyRadiusMillimeters / model.Geometry.JudgementRadiusMillimeters);
+        var left = new HandFrame[count + 1];
+        var right = new HandFrame[count + 1];
+        for (var i = 0; i <= count; i++)
+        {
+            var t = (double)i / count;
+            var u = loops ? p.PointAtDistance(t) : p.PointAt(t);
+            var v = loops ? q.PointAtDistance(t) : q.PointAt(t);
+            var mid = ChartPoint.Lerp(u, v, .5);
+            var width = Math.Max(gap, u.DistanceTo(v) / 2);
+            HandFrame Frame(int sign)
+            {
+                var point = new ChartPoint(mid.X + sign * width * side.X, mid.Y + sign * width * side.Y);
+                return new(start + t * (end - start), point, i == count ? [] :
+                    Contacts(point, InputChannel.Touch, ContactProfile.Palm));
+            }
+            left[i] = Frame(-1);
+            right[i] = Frame(1);
+        }
+        var tracks = TechniqueVerification.Join(plan, new HashSet<int> { a.Id, b.Id },
+            h => h == HandSide.Left ? left : right, model);
+        if (tracks == null) return null;
+        var first = loops ? p.PointAtDistance(.5) : p.PointAt(.25);
+        if (first.X * side.X + first.Y * side.Y > 0) (a, b) = (b, a);
+        var method = loops ? "mirror-loops" : "fold-across";
+        return TechniqueVerification.Replace(plan, tracks, [
+            new(a.Id, HandSide.Left, start, end, InputChannel.Touch, HandTechnique.Slide) { Method = method },
+            new(b.Id, HandSide.Right, start, end, InputChannel.Touch, HandTechnique.Slide) { Method = method }
+        ], model, token);
+    }
+
+    // 前一对弧线已经把两手带到对侧。保留各自的落点，用分开的两条近直线回到本侧。
+    private static HandPlan? Uncross(HandPlan plan, ChartNote note, HumanMotionModel model, CancellationToken token)
+    {
+        var notes = plan.Chart.Notes;
+        var pair = plan.Diagnostics!.SlideConnections.Where(c => Math.Abs(c.Time - note.SlideStartTime) < 1e-7)
+            .Select(c => (Before: notes[c.PreviousId], After: notes[c.NextId])).OrderBy(c =>
+                SlidePath.ButtonPosition(c.Before.StartPosition).X).ToArray();
+        if (pair.Length != 2 || !pair.Any(c => c.After == note) ||
+            pair.Any(c => c.Before.SlidePath!.Segments is not [{ Shape: ">" or "<" }] ||
+                c.After.SlidePath!.Segments is not [{ Shape: "-" }] || c.Before.StartPosition != c.After.EndPosition) ||
+            pair[0].After.StartPosition != pair[1].After.EndPosition ||
+            Math.Abs(pair[0].After.EndTime - pair[1].After.EndTime) > 1e-7) return null;
+        var ids = pair.SelectMany(c => new[] { c.Before.Id, c.After.Id }).ToHashSet();
+        var actions = new List<PlannedStroke>();
+        var sides = new Dictionary<HandSide, HandFrame[]>();
+        var gap = Math.Sqrt(2) * model.HandBodyRadiusMillimeters / model.Geometry.JudgementRadiusMillimeters;
+        foreach (var (before, after) in pair)
+        {
+            var hand = before == pair[0].Before ? HandSide.Left : HandSide.Right;
+            var prev = plan.Strokes.FirstOrDefault(s => s.NoteId == before.Id && s.Hand == hand);
+            if (prev == null) return null;
+            var offset = prev.Start - before.SlideStartTime;
+            var middle = prev.Start + before.Duration;
+            var first = SlidePoints(before, before.Duration).SkipLast(1).Select(p => p with { Time = p.Time + offset });
+            var axis = SlidePath.ButtonPosition(after.StartPosition);
+            var count = Math.Max(2, (int)Math.Ceiling(after.Duration * PlaybackSession.LogicHz));
+            var last = Enumerable.Range(0, count + 1).Select(i =>
+            {
+                var t = (double)i / count;
+                var v = after.SlidePath!.PointAtDistance(t);
+                var delta = gap * Math.Sin(t * Math.PI);
+                return new ContactPoint(middle + after.Duration * t, new(v.X - axis.Y * delta, v.Y + axis.X * delta));
+            });
+            sides[hand] = ContactFrames(first.Concat(last).ToArray(), InputChannel.Touch, 0);
+            actions.Add(prev with { End = middle, FullPath = null });
+            actions.Add(new(after.Id, hand, middle, middle + after.Duration, InputChannel.Touch, HandTechnique.Slide)
+                { Method = "uncross" });
+        }
+        var tracks = TechniqueVerification.Join(plan, ids, h => sides[h], model);
+        return tracks == null ? null : TechniqueVerification.Replace(plan, tracks, actions, model, token);
     }
 }

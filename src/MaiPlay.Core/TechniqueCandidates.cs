@@ -37,6 +37,38 @@ public static class TechniqueCandidates
                     candidates.Add(new(direction < 0 ? "continue-sweep-backward" : "continue-sweep-forward",
                         [null], direction, RequiresSweepContinuation: true));
                 break;
+            case PatternKind.SweepRelay:
+                // 起扫手先从本侧出发，第二手留出跨入下一条扫线的时间。前后动作受限时仍可换手。
+                var keys = segment.Demands;
+                HandSide Home(Index i) => keys[i].Note.StartPosition <= 4 ? HandSide.Right : HandSide.Left;
+                var partner = Home(^1);
+                var finish = Home(^2);
+                var relaysAgain = keys[^1].Note.StartPosition == keys[^4].Note.StartPosition && keys[^2].Note.Kind != NoteKind.Hold;
+                foreach (var first in new[] { HandSide.Left, HandSide.Right })
+                {
+                    var hands = new HandSide?[count];
+                    var directions = new int[count];
+                    hands[0] = Other(first);
+                    for (var i = 1; i < count; i++)
+                    {
+                        hands[i] = (i - 1) / 4 % 2 == 0 ? first : Other(first);
+                        if (i < count - 1) directions[i] = segment.Direction;
+                    }
+                    // 偏好按键累加，逆手入场只计一次让路成本。
+                    var entryCost = first == Home(1) ? 0 : HumanMotionModel.CrossingClearanceCost / count;
+                    candidates.Add(new("sweep-relay", hands, PreferenceCost: entryCost, SweepDirections: directions));
+
+                    // 末组跨侧收尾时，前手扫前两键再接双押的另一键，后手连扫末两键并留在本侧。
+                    // 若前手正忙于上一组收尾，就从上一组开始分页，保留此前完整的四键扫。
+                    if (relaysAgain || partner == finish || Home(^5) != partner || Home(^3) != finish) continue;
+                    var start = hands[^5] == partner ? count - 5 : count - 9;
+                    if (Home(start) != partner || Home(start + 3) != finish) continue;
+                    var split = (HandSide?[])hands.Clone();
+                    for (var i = start; i < count; i++)
+                        split[i] = (i - start) % 4 < 2 ? partner : finish;
+                    candidates.Add(new("sweep-relay-split", split, PreferenceCost: entryCost, SweepDirections: directions));
+                }
+                break;
             case PatternKind.ChordSweep:
             case PatternKind.HoldSweep:
                 var sweepName = segment.Kind == PatternKind.HoldSweep ? "hold-sweep" : "chord-sweep";
