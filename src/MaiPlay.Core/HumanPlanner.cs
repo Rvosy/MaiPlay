@@ -134,7 +134,9 @@ public static partial class HumanPlanner
         plan = PalmTrill.Improve(plan, options.MotionModel, options.PinchDelaySeconds, cancellationToken);
         plan = FastPairedSweeps(plan, options.MotionModel, cancellationToken);
         plan = PalmGroups.Improve(plan, options.MotionModel, cancellationToken);
+        plan = WifiExit.CompleteRims(plan, options.MotionModel, cancellationToken);
         plan = SlideFingers.Improve(plan, options.MotionModel, cancellationToken);
+        plan = PalmGroups.AlignTaps(plan, options.MotionModel, cancellationToken);
         return HandPreparation.Improve(plan, options.MotionModel, cancellationToken);
     }
 

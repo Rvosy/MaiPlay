@@ -24,7 +24,12 @@ public sealed class WifiContactFeedbackTests
 
         var next = SimaiParser.ParseChart($"(120){button},E", first: time).Notes[0] with { Id = basis.Notes.Count };
         var chart = basis with { Notes = basis.Notes.Append(next).ToArray() };
-        var unadjustedInputs = original.Replay.Events.Concat(new[]
+        // 直接重放初始横掌，避免把已经延伸到三处 A 区的成品轨迹当作未调整的输入。
+        var initial = ContactTrajectoryCompiler.CreateMotions(basis, default)
+            .Where(m => m.Note.Id == wifi.Id)
+            .Select((m, i) => new HandTrack(defaultPair[i].Hand,
+                ContactTrajectoryCompiler.ContactFrames(m.Points, m.Channel, 0))).ToArray();
+        var unadjustedInputs = new HandReplay(initial).Events.Concat(new[]
         {
             new InputEvent(next.Time, InputChannel.Button, button.ToString(), true, "next-tap"),
             new InputEvent(next.Time + .025, InputChannel.Button, button.ToString(), false, "next-tap")
@@ -41,7 +46,7 @@ public sealed class WifiContactFeedbackTests
         Assert.Equal(2, pair.Length);
         Assert.All(pair, s => Assert.Contains(ContactPose(plan, s).Contacts, c => c.Id == "palm"));
         var unrelated = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Kind == NoteKind.Touch);
-        Assert.Equal("palm", Assert.Single(ContactPose(plan, unrelated).Contacts).Id);
+        Assert.Contains(ContactPose(plan, unrelated).Contacts, c => c.RigidGroup == "fingers");
 
         var session = new PlaybackSession(chart, PlayMode.Algorithm, new HandReplay(plan.Tracks).Events);
         var results = session.Advance(session.FinishTime + .1).Where(e => e.IsFinal).ToArray();

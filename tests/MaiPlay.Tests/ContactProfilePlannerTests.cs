@@ -5,22 +5,26 @@ namespace MaiPlay.Tests;
 public sealed class ContactProfilePlannerTests
 {
     [Fact]
-    public void OrdinaryTouchesKeepPalmContact()
+    public void OrdinaryTouchesUseButtonFingertipsOnGlass()
     {
         var chart = SimaiParser.ParseChart("(120)C,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.AllCriticalPerfect, Explain(plan));
         var pose = ContactPose(plan, Assert.Single(plan.Strokes));
-        var contact = Assert.Single(pose.Contacts);
-        Assert.Equal("palm", contact.Id);
-        Assert.InRange(contact.Radius * 2 * CabinetGeometry.Approximate43Inch.JudgementRadiusMillimeters, 89, 90);
+        Assert.Equal(4, pose.Contacts.Count);
+        Assert.All(pose.Contacts, contact =>
+        {
+            Assert.Equal("fingers", contact.RigidGroup);
+            Assert.Equal(InputChannel.Touch, contact.Channel);
+            Assert.Equal(.035, contact.Radius);
+        });
         VerifyReplay(plan);
     }
 
     [Theory]
     [InlineData("E2", "1")]
     [InlineData("E2", "1h[#0.5]")]
-    public void TouchContactAvoidsEarlyHitsAndUnrelatedTouchKeepsPalm(string touch, string next)
+    public void TouchContactAvoidsEarlyHitsAndUnrelatedTouchUsesFingers(string touch, string next)
     {
         var chart = SimaiParser.ParseChart($"(120){{#0.1}}{touch},{{#1}}{next},C,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
@@ -28,8 +32,9 @@ public sealed class ContactProfilePlannerTests
         Assert.Empty(plan.Gaps);
         var hit = Assert.Single(plan.Results, e => e.IsFinal && e.Note.Source == next);
         Assert.Equal(AchievementGrade.Perfect, hit.Grade);
-        var palm = ContactPose(plan, Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].TouchArea == "C"));
-        Assert.Equal("palm", Assert.Single(palm.Contacts).Id);
+        var pose = ContactPose(plan, Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].TouchArea == "C"));
+        Assert.Equal(4, pose.Contacts.Count);
+        Assert.All(pose.Contacts, c => Assert.Equal("fingers", c.RigidGroup));
         VerifyReplay(plan);
     }
 

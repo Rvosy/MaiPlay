@@ -25,7 +25,7 @@ public sealed class TouchClickFeedbackTests
         Assert.Empty(plan.Gaps);
         var touch = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Kind == NoteKind.Touch);
         var pose = Assert.IsType<HandPose>(plan.Replay.PoseAt(touch.Hand, touch.Start + .005));
-        Assert.Contains(pose.Contacts, c => c.Id == "palm");
+        Assert.Contains(pose.Contacts, c => c.RigidGroup == "fingers");
         var session = new PlaybackSession(chart, PlayMode.Algorithm, new HandReplay(plan.Tracks).Events);
         var results = session.Advance(session.FinishTime + .1).Where(e => e.IsFinal).ToArray();
         Assert.Equal(chart.Notes.Count, results.Length);

@@ -25,34 +25,49 @@ internal static class PalmGroups
         }
     }
 
-    // 连通组按原谱时刻分开计算多数。不同拍只能共用落掌，不能跨组借判。
+    // 每拍独立落手。判定窗口重叠并不表示可以把两拍的动作合成一掌。
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
-        var groups = plan.Chart.Notes.Where(n => n.Kind is NoteKind.Touch or NoteKind.TouchHold)
-            .OrderBy(n => n.Time).GroupBy(n => n.Time)
-            .SelectMany(t => HeadJudgements.ConnectedGroups(t, n => n.TouchArea))
-            .Where(g => g.All(n => n.Kind == NoteKind.Touch)).ToArray();
-        for (var i = 0; i < groups.Length; i++)
+        foreach (var beat in plan.Chart.Notes.Where(n => n.Kind is NoteKind.Touch or NoteKind.TouchHold)
+                     .GroupBy(n => n.Time))
         {
             token.ThrowIfCancellationRequested();
-            var first = groups[i][0].Time;
-            var areas = new HashSet<string>();
-            var end = i;
-            while (end < groups.Length && groups[end][0].Time - first <=
-                   HeadJudgements.EarlyInputWindow + HeadJudgements.TouchCriticalWindow + HeadJudgements.BoundaryTolerance &&
-                   groups[end].All(n => areas.Add(n.TouchArea))) end++;
-
-            // 同一区的第二次落指需要新的按下沿。优先找能用一次落掌处理的最长一段。
-            for (var j = end; j > i; j--)
+            var groups = HeadJudgements.ConnectedGroups(beat, n => n.TouchArea)
+                .Where(g => g.All(n => n.Kind == NoteKind.Touch)).ToArray();
+            // 一掌盖不住整拍时，仍可分别处理两侧的小簇。
+            for (var i = 0; i < groups.Length; i++)
+            for (var j = groups.Length; j > i; j--)
             {
-                var result = Stamp(plan, groups[i..j], model, token);
-                if (result == null) continue;
-                plan = result;
+                if (Stamp(plan, groups[i..j], model, token) is not { } stamped) continue;
+                plan = stamped;
                 i = j - 1;
                 break;
             }
         }
         return SplitSides(plan, model, token);
+    }
+
+    // 搜索为宽掌避让预留的时移，换成指尖后可能已不再需要。
+    internal static HandPlan AlignTaps(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        foreach (var stroke in plan.Strokes)
+        {
+            var note = plan.Chart.Notes[stroke.NoteId];
+            if (note.Kind != NoteKind.Touch || stroke.Method != "free" || stroke.Technique != HandTechnique.Strike ||
+                Math.Abs(stroke.Start - note.Time) < PlaybackSession.LogicStep ||
+                plan.Replay.PoseAt(stroke.Hand, stroke.Start) is not { Contacts: [{ RigidGroup: "fingers" }, _, _, _] } pose)
+                continue;
+            token.ThrowIfCancellationRequested();
+            var ids = new HashSet<int> { note.Id };
+            if (!TechniqueVerification.SelfContained(plan, ids)) continue;
+            var end = note.Time + Pulse;
+            HandFrame[] frames = [new(note.Time, pose.Position, pose.Contacts), new(end, pose.Position, [])];
+            var tracks = TechniqueVerification.Join(plan, ids, h => h == stroke.Hand ? frames : null, model);
+            if (tracks != null)
+                plan = TechniqueVerification.Replace(plan, tracks, [stroke with { Start = note.Time, End = end }],
+                    model, token) ?? plan;
+        }
+        return plan;
     }
 
     // 合掌后再分手。以实际落掌位置判断左右，组的代表音有时是正中的 C。
@@ -89,12 +104,7 @@ internal static class PalmGroups
         var old = plan.Strokes.Where(s => ids.Contains(s.NoteId)).ToArray();
         if (old.Length < 2 || old.Any(s => s.Technique != HandTechnique.Strike) ||
             !TechniqueVerification.SelfContained(plan, ids)) return null;
-        var firstTick = Math.Ceiling(
-            (notes[^1].Time - HeadJudgements.EarlyInputWindow - HeadJudgements.BoundaryTolerance) * PlaybackSession.LogicHz);
-        var lastTick = Math.Floor(
-            (notes[0].Time + HeadJudgements.TouchCriticalWindow + HeadJudgements.BoundaryTolerance) * PlaybackSession.LogicHz);
-        if (firstTick > lastTick) return null;
-        var t = Math.Round((firstTick + lastTick) / 2) * PlaybackSession.LogicStep;
+        var t = notes[0].Time;
         var centres = notes.Select(n => TouchCentre(n.TouchArea)).ToArray();
         var candidates = Placements(notes).Where(p => groups.All(g => g.Count(p.Covered.Contains) * 2 > g.Length))
             .OrderByDescending(p => p.Covered.Length)

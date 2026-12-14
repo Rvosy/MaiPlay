@@ -1,6 +1,6 @@
 namespace MaiPlay.Core;
 
-// 不改变手路和滑速。按实际接触选择指尖，保留需要宽覆盖的轨道。
+// 单点 Touch 用按键指型，普通滑星用两指。保留需要宽覆盖的动作。
 internal static class SlideFingers
 {
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
@@ -9,9 +9,15 @@ internal static class SlideFingers
         // Replace 以音符为单位替换动作，不能只替换交接前的半条轨道。
         shared.UnionWith(plan.Strokes.GroupBy(s => s.NoteId).Where(g => g.Count() > 1).Select(g => g.Key));
         shared.UnionWith(plan.Errors.Select(e => e.Note.Id));
-        var candidates = plan.Strokes.Where(s => s.Technique == HandTechnique.Slide &&
-            !shared.Contains(s.NoteId) && plan.Chart.Notes[s.NoteId].SlidePath is { IsWifi: false } &&
-            plan.Replay.PoseAt(s.Hand, s.Start) is { } pose && CanNarrow(pose.Contacts)).OrderBy(s => s.Start).ToList();
+        var candidates = plan.Strokes.Where(s => s.Channel == InputChannel.Touch && !shared.Contains(s.NoteId) &&
+            (s.Technique switch
+            {
+                HandTechnique.Slide => plan.Chart.Notes[s.NoteId].SlidePath is { IsWifi: false } &&
+                    plan.Replay.PoseAt(s.Hand, s.Start) is { } pose && CanNarrow(pose.Contacts),
+                HandTechnique.Strike => plan.Chart.Notes[s.NoteId].Kind == NoteKind.Touch &&
+                    plan.Replay.PoseAt(s.Hand, s.Start)?.Contacts is [{ Id: "palm" }],
+                _ => false
+            })).OrderBy(s => s.Start).ToList();
         // 整批重放，若收窄后丢掉末区或影响相邻音符，只撤销相关时段。
         while (candidates.Count > 0)
         {
@@ -23,8 +29,8 @@ internal static class SlideFingers
                 plan.Results.Any(r => r.Note.Id == e.Note.Id && r.Grade != e.Grade)).ToArray();
             if (failed.Length == 0)
                 return TechniqueVerification.Replace(plan, tracks,
-                    candidates.Select(s => s.Method == "free" ? s with { Method = "two-finger-slide" } : s).ToArray(),
-                    model, token) ?? plan;
+                    candidates.Select(s => s.Technique == HandTechnique.Slide && s.Method == "free"
+                        ? s with { Method = "two-finger-slide" } : s).ToArray(), model, token) ?? plan;
             // 双星或相邻轨道中某一条丢尾，先只还原该轨，不连带撤回同拍的另一手。
             var missed = failed.Select(e => e.Note.Id).ToHashSet();
             if (candidates.RemoveAll(s => missed.Contains(s.NoteId)) > 0) continue;
@@ -46,7 +52,11 @@ internal static class SlideFingers
                 for (; i < frames.Length && frames[i].Time < s.End; i++)
                 {
                     if (!CanNarrow(frames[i].Contacts)) continue;
-                    frames[i] = frames[i] with { Contacts = Pads(track.Hand, frames[i].Position) };
+                    var p = frames[i].Position;
+                    var contacts = s.Technique == HandTechnique.Strike
+                        ? ContactTrajectoryCompiler.Fingers(p, InputChannel.Touch)
+                        : Pads(track.Hand, p);
+                    frames[i] = frames[i] with { Contacts = contacts };
                 }
             }
             return track with { Frames = frames };

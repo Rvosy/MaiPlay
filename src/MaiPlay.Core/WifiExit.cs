@@ -60,35 +60,132 @@ internal static class WifiExit
         return plan;
     }
 
-    // 向下的扇形保留原来的起落手时刻，双掌并排。先推到圆心，再加速带到三个末区。
-    private static HandPlan? PullToRim(HandPlan plan, ChartNote wifi, HumanMotionModel model, CancellationToken token)
+    // 中路 B 区就能完成判定。分手确定后再尝试把双掌送到三个 A 区，
+    // 包括复打后短推的扇形。若前后动作占手或引发抢判，保留原手路。
+    internal static HandPlan CompleteRims(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
-        if (wifi.EndPosition is not (4 or 5)) return null;
+        foreach (var wifi in plan.Chart.Notes.Where(n => n.SlidePath?.IsWifi == true))
+        {
+            token.ThrowIfCancellationRequested();
+            plan = PullToRim(plan, wifi, model, token, final: true) ?? plan;
+        }
+        return plan;
+    }
+
+    private static HandPlan? PullToRim(HandPlan plan, ChartNote wifi, HumanMotionModel model, CancellationToken token,
+        bool final = false)
+    {
+        if (!final && wifi.EndPosition is not (4 or 5)) return null;
         var strokes = plan.Strokes.Where(s => s.NoteId == wifi.Id).ToArray();
+        var ids = new HashSet<int> { wifi.Id };
+        if (!final && !TechniqueVerification.SelfContained(plan, ids)) return null;
+        if (final && strokes.Length == 0 && plan.Errors.Any(e => e.Note.Id == wifi.Id))
+            strokes = AfterRestrike(plan, wifi, model);
         if (strokes.Length != 2 || strokes[0].Hand == strokes[1].Hand ||
             Math.Abs(strokes[0].Start - strokes[1].Start) > Epsilon ||
             Math.Abs(strokes[0].End - strokes[1].End) > Epsilon) return null;
-        var ids = new HashSet<int> { wifi.Id };
-        if (!TechniqueVerification.SelfContained(plan, ids)) return null;
-        var down = SlidePath.ButtonPosition(wifi.EndPosition);
-        var start = strokes[0].Start;
-        var duration = strokes[0].End - PlaybackSession.LogicStep - start;
-        // 已有全判的短推掌。只有加速段仍在舒适滑速内，才把双掌多送到外圈。
-        const double driveStart = .73, driveEnd = .91, from = -.04, to = .51;
-        if ((to - from) * model.Geometry.JudgementRadiusMillimeters >
-            (driveEnd - driveStart) * duration * model.PreferredSpeedMillimetersPerSecond) return null;
-        var tracks = TechniqueVerification.Join(plan, ids, hand =>
+        var end = strokes[0].End - PlaybackSession.LogicStep;
+        // 旧手路可能已误触弧线。只保证等级不下降会把同样的抢判保留下来。
+        var earlyArcs = plan.Errors.Where(e => e.Note.Kind == NoteKind.Slide && e.Note.Id != wifi.Id &&
+            e.DifferenceSeconds < 0 && e.Time >= strokes[0].Start && e.Time <= strokes[0].End)
+            .Select(e => e.Note.Id).ToHashSet();
+        if (final && earlyArcs.Count == 0 && CoversRim(plan.Replay, wifi.EndPosition, end)) return null;
+        // 短轨末段占全程 12%，需要再送出 .22 个判定半径。必要时利用前面的空档提前入屏。
+        var minimum = .22 / .12 * model.Geometry.JudgementRadiusMillimeters / model.MaxSpeedMillimetersPerSecond;
+        var start = Math.Min(strokes[0].Start, end - minimum);
+        if (start < 0) return null;
+        var duration = end - start;
+        var relaxed = .55 * model.Geometry.JudgementRadiusMillimeters <=
+            .18 * duration * model.PreferredSpeedMillimetersPerSecond;
+        if (!final && !relaxed) return null;
+
+        var added = strokes.Select(s => s with
         {
-            // 朝尾区一侧的手略微领先，让掌根先压到中间 A 区，另一手再带齐外侧。
-            var side = hand == HandSide.Left ? -1 : 1;
-            ContactPoint At(double fraction, double reach) => SweepPalm(start + duration * fraction,
-                new(down.X * reach + side * .33, down.Y * reach + side * Math.Sign(down.X) * .04), hand);
+            Start = start, Method = s.Method == "free" ? "wifi-through" : s.Method, FullPath = null
+        }).ToArray();
+        HandPlan? Try(Func<HandSide, HandFrame[]> path)
+        {
+            var tracks = TechniqueVerification.Join(plan, ids, path, model);
+            return tracks == null ? null : TechniqueVerification.Replace(plan, tracks, added, model, token,
+                affected: earlyArcs);
+        }
+
+        var angled = Try(hand =>
+        {
+            ContactPoint At(double fraction, double reach) =>
+                RimPoint(wifi.EndPosition, hand, start + duration * fraction, reach);
             var last = At(1, .73);
-            return ContactFrames([At(0, -.74), At(driveStart, from), At(driveEnd, to), last,
-                last with { Time = strokes[0].End }], InputChannel.Touch, 0);
-        }, model);
-        return tracks == null ? null : TechniqueVerification.Replace(plan, tracks,
-            strokes.Select(s => s with { Method = "wifi-through", FullPath = null }).ToArray(), model, token);
+            return ContactFrames([At(0, -.74), At(relaxed ? .73 : .52, -.04), At(relaxed ? .91 : .88, .51),
+                last, last with { Time = strokes[0].End }], InputChannel.Touch, 0);
+        });
+        if (angled != null || !final) return angled;
+
+        // 同起点还有弧线时，指尖收拢入屏，过圆心才展掌，避免提前扫到弧线。
+        // 如果原来的横掌还负责带拍邻区，则保持横掌延伸。
+        var down = SlidePath.ButtonPosition(wifi.EndPosition);
+        var axis = new ChartPoint(down.Y, -down.X);
+        int Side(HandSide h) => (h == HandSide.Left ? -1 : 1) * Math.Sign(axis.X);
+        return Try(hand =>
+        {
+            ContactPoint At(double time, double reach, double width, ChartPoint direction) =>
+                new(time, new(down.X * reach + axis.X * Side(hand) * width,
+                    down.Y * reach + axis.Y * Side(hand) * width), direction);
+            var last = At(end, .58, .32, axis);
+            var frames = ContactFrames([At(start, -.7, .2, down), At(start + duration / 2, 0, .2, down),
+                last, last with { Time = strokes[0].End }], InputChannel.Touch, 0);
+            frames[0] = frames[0] with { Contacts = Fingers(frames[0].Position, InputChannel.Touch, down) };
+            return frames;
+        }) ?? Try(hand => ContactFrames(WifiPalm(down, axis, Side(hand), start, end, .64), InputChannel.Touch, 0));
+    }
+
+    private static PlannedStroke[] AfterRestrike(HandPlan plan, ChartNote wifi, HumanMotionModel model)
+    {
+        var enter = wifi.SlideStartTime;
+        HandSide[] hands = [HandSide.Left, HandSide.Right];
+        foreach (var hand in hands)
+        {
+            var before = plan.Strokes.Where(s => s.Hand == hand && s.Start <= wifi.SlideStartTime + Epsilon).MaxBy(s => s.End);
+            if (before == null) continue;
+            if (plan.Replay.PoseAt(hand, before.End) is not { } pose) return [];
+            var origin = RimPoint(wifi.EndPosition, hand, enter, -.74).Position;
+            var travel = model.Geometry.DistanceMillimeters(pose.Position, origin) / model.MaxSpeedMillimetersPerSecond;
+            enter = Math.Max(enter, before.End + travel + PlaybackSession.LogicStep);
+        }
+        if (enter >= wifi.EndTime) return [];
+        return hands.Select(h => new PlannedStroke(wifi.Id, h, enter, wifi.EndTime + PlaybackSession.LogicStep,
+            InputChannel.Touch, HandTechnique.Slide) { Method = "wifi-through" }).ToArray();
+    }
+
+    // 以向下的 4/5 为基准。整掌和掌轴一起旋转，朝末区一侧的手略微领先。
+    private static ContactPoint RimPoint(int end, HandSide hand, double time, double reach)
+    {
+        var guide = 4 + end % 2;
+        var down = SlidePath.ButtonPosition(guide);
+        var turns = (end - guide + 8) / 2 % 4;
+        ChartPoint Rotate(ChartPoint p) => turns switch
+        {
+            1 => new(-p.Y, p.X),
+            2 => new(-p.X, -p.Y),
+            3 => new(p.Y, -p.X),
+            _ => p
+        };
+        var side = (hand == HandSide.Left ? -1 : 1) * Math.Sign(Rotate(down).Y);
+        var palm = SweepPalm(time, new(down.X * reach + side * .33, down.Y * reach + side * Math.Sign(down.X) * .04),
+            side < 0 ? HandSide.Left : HandSide.Right);
+        return palm with { Position = Rotate(palm.Position), ContactAxis = Rotate(palm.ContactAxis!.Value) };
+    }
+
+    private static bool CoversRim(HandReplay replay, int end, double time)
+    {
+        var areas = new HashSet<string>();
+        foreach (var hand in new[] { HandSide.Left, HandSide.Right })
+        {
+            if (replay.PoseAt(hand, time) is not { } pose) continue;
+            foreach (var c in pose.Contacts)
+                areas.UnionWith(ContactMapper.AreasAt(c.Channel,
+                    new(pose.Position.X + c.Offset.X, pose.Position.Y + c.Offset.Y), c.Radius));
+        }
+        return Enumerable.Range(-1, 3).All(k => areas.Contains("A" + ((end + k + 7) % 8 + 1)));
     }
 
     private static HandPlan TryExit(HandPlan plan, ChartNote wifi, ChartNote[] chord, PlannedStroke[] strikes,

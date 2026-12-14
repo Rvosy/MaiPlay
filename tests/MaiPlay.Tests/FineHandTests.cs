@@ -205,12 +205,22 @@ public sealed class FineHandTests
     [Theory]
     [InlineData("{#0.116}B1,B2,E2")]
     [InlineData("{#0.280}A1,A2")]
-    public void NeighbouringTouchesShareOneStrikeAcrossBeats(string notes)
+    [InlineData("{#0.30}B1,B2")]
+    public void NeighbouringTouchesKeepTheirOwnBeats(string notes)
     {
         var plan = Plan(notes);
-        var strike = Assert.Single(plan.Strokes);
-        Assert.Equal("cluster-touch", strike.Method);
-        Assert.All(plan.Chart.Notes, n => Assert.InRange(Math.Abs(n.Time - strike.Start), 0, .150));
+        Assert.Equal(plan.Chart.Notes.Count, plan.Strokes.Count);
+        var motion = new PlayerMotion(plan.Replay);
+        foreach (var stroke in plan.Strokes)
+        {
+            Assert.Equal(plan.Chart.Notes[stroke.NoteId].Time, stroke.Start, 7);
+            var pose = plan.Replay.PoseAt(stroke.Hand, stroke.Start)!;
+            Assert.All(pose.Contacts, c => Assert.Equal("fingers", c.RigidGroup));
+            var player = motion.At(stroke.Start);
+            var arm = stroke.Hand == HandSide.Left ? player.Left : player.Right;
+            Assert.Equal(1f, arm.ScreenFingers);
+            Assert.Equal(Vector3.Zero, arm.PalmAxis);
+        }
         Assert.All(plan.Results, r => Assert.NotEqual("touch-group", r.Reason));
     }
 
@@ -224,13 +234,17 @@ public sealed class FineHandTests
     }
 
     [Fact]
-    public void TouchWindowBoundaryRequiresASharedLogicTick()
+    public void StaggeredClustersKeepTwoPalmStrikes()
     {
-        const string simai = "(120){#0.30}B1,B2,E";
-        var aligned = HumanPlanner.Plan(SimaiParser.ParseChart(simai, first: 1));
-        Assert.True(aligned.AllCriticalPerfect);
-        Assert.Equal(1.15, Assert.Single(aligned.Strokes).Start, 8);
-        Assert.Equal(2, HumanPlanner.Plan(SimaiParser.ParseChart(simai, first: 1.001)).Strokes.Count);
+        var plan = Plan("{#0.23}B1/B2/E2,B4/B5/E5");
+        Assert.Equal(2, plan.Strokes.Count);
+        Assert.True(plan.Strokes[0].End < plan.Strokes[1].Start);
+        foreach (var stroke in plan.Strokes)
+        {
+            Assert.Equal(plan.Chart.Notes[stroke.NoteId].Time, stroke.Start, 7);
+            var pose = plan.Replay.PoseAt(stroke.Hand, stroke.Start)!;
+            Assert.Contains(pose.Contacts, c => c.RigidGroup == "palm");
+        }
     }
 
     [Fact]

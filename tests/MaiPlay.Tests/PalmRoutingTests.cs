@@ -19,6 +19,55 @@ public sealed class PalmRoutingTests
         AssertAngledPalms(plan, finish);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void ShortWifiReachesAllThreeEndsInEveryDirection(int start)
+    {
+        var end = (start + 3) % 8 + 1;
+        var chart = SimaiParser.ParseChart($"(180){start}w{end}[8:1],E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved);
+        var finish = plan.Results.Single(r => r.Note.Kind == NoteKind.Slide).Time;
+        var session = new PlaybackSession(chart, PlayMode.Algorithm, new HandReplay(plan.Tracks).Events);
+        session.Advance(finish);
+        for (var k = -1; k <= 1; k++)
+            Assert.True(session.Inputs.IsSensorOn("A" + ((end + k + 7) % 8 + 1)));
+    }
+
+    [Fact]
+    public void RestrikeBeforeShortWifiStillAllowsThreeEndsAndFollowingHold()
+    {
+        var chart = SimaiParser.ParseChart("(177.6){4}1bw5b[8:1],1b,3bh[4:1]/7b,E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved);
+        var finish = plan.Results.Single(r => r.Note.Kind == NoteKind.Slide).Time;
+        var session = new PlaybackSession(chart, PlayMode.Algorithm, new HandReplay(plan.Tracks).Events);
+        session.Advance(finish);
+        Assert.All(new[] { "A4", "A5", "A6" }, a => Assert.True(session.Inputs.IsSensorOn(a), a));
+        AssertAngledPalms(plan, finish);
+    }
+
+    [Fact]
+    public void WifiBetweenTwoStarHeadsLeavesBothArcsForTheirBeat()
+    {
+        var chart = SimaiParser.ParseChart("(155){4}8w4[8:1],8b<6[8:1]*>2[8:1],8bw4[8:1],E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.True(plan.IsSolved, string.Join(", ", plan.Errors.Select(e => $"{e.Note.Source} {e.Grade}")));
+        var wifi = chart.Notes.First(n => n.Kind == NoteKind.Slide);
+        Assert.Equal(2, plan.Strokes.Count(s => s.NoteId == wifi.Id));
+        var session = new PlaybackSession(chart, PlayMode.Algorithm, new HandReplay(plan.Tracks).Events);
+        var hits = session.Advance(session.FinishTime + .1).Where(e => e.IsFinal).ToArray();
+        Assert.Equal(chart.Notes.Count, hits.Length);
+        Assert.All(hits, hit => Assert.Equal(AchievementGrade.Perfect, hit.Grade));
+    }
+
     [Fact]
     public void OpeningArcsPickUpTouchGroupWithoutCrossing()
     {
