@@ -149,8 +149,8 @@ internal static class StrikeAlternation
 
     private static bool Interferes(HandReplay original, HandReplay candidate, double start, double end)
     {
-        var before = TechniqueVerification.Motion(original);
-        var after = TechniqueVerification.Motion(candidate);
+        var before = PlayerMotion.ForReplay(original);
+        var after = PlayerMotion.ForReplay(candidate);
         for (var i = (long)Math.Floor(start * PlaybackSession.LogicHz); i <= end * PlaybackSession.LogicHz; i++)
         {
             var t = i / (double)PlaybackSession.LogicHz;

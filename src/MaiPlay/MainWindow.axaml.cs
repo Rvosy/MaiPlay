@@ -115,7 +115,8 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                var input = InputLog.Load(inputPath);
+                var input = await ReadInputAsync(inputPath);
+                if (_closed) return;
                 if (_preview && input.HandReplay is null) throw new InvalidDataException("验收日志没有手部轨迹。");
                 _inputLog = input;
                 _settings.InputLogPath = inputPath;
@@ -155,7 +156,7 @@ public sealed partial class MainWindow : Window
         CancelPlanning();
         _loading = true;
         Pause();
-        PlayButton.IsEnabled = RestartButton.IsEnabled = false;
+        UpdateTransport();
         ClearError();
         try
         {
@@ -463,6 +464,7 @@ public sealed partial class MainWindow : Window
         if (!_ready) return;
         PlayButton.IsEnabled = RestartButton.IsEnabled = _audioReady && !_loading && _planning is null;
         PreviousFrameButton.IsEnabled = NextFrameButton.IsEnabled = PlayButton.IsEnabled;
+        ModePicker.IsEnabled = DifficultyPicker.IsEnabled = LoadInputButton.IsEnabled = ClearInputButton.IsEnabled = !_loading;
         PlaybackRatePicker.IsEnabled = !_loading && _planning is null;
         Progress.IsEnabled = _audioReady && !_loading && _planning is null;
         OpenMusicButton.IsVisible = _session != null && !_audioReady && !_loading;
@@ -662,7 +664,13 @@ public sealed partial class MainWindow : Window
         ClearError();
         try
         {
-            var plan = await Task.Run(() => HumanPlanner.Plan(chart, cancellation.Token), cancellation.Token);
+            var plan = await Task.Run(() =>
+            {
+                var result = HumanPlanner.Plan(chart, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                if (result.Replay.Hands.Count > 0) PlayerMotion.ForReplay(result.Replay);
+                return result;
+            }, cancellation.Token);
             if (_closed || _planning != cancellation || cancellation.IsCancellationRequested || _session?.Chart != chart) return;
             _planning = null;
             _generatedPlan = plan;
@@ -688,13 +696,36 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async Task<InputLog> ReadInputAsync(string path)
+    {
+        _loading = true;
+        UpdateTransport();
+        try
+        {
+            return await Task.Run(() =>
+            {
+                var input = InputLog.Load(path);
+                if (input.HandReplay is { } replay) PlayerMotion.ForReplay(replay);
+                return input;
+            });
+        }
+        finally
+        {
+            _loading = false;
+            if (!_closed) UpdateTransport();
+        }
+    }
+
     private async void LoadInputLog_Click(object? sender, RoutedEventArgs e)
     {
         var path = await PickFile("加载时间戳输入日志", "JSON", ["*.json"]);
-        if (path is null) return;
+        if (path is null || _closed || _loading) return;
+        CancelPlanning();
+        Pause();
         try
         {
-            var input = InputLog.Load(path);
+            var input = await ReadInputAsync(path);
+            if (_closed) return;
             _generatedPlan = null;
             _inputLog = input;
             _settings.InputLogPath = path;

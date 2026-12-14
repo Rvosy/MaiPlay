@@ -31,7 +31,7 @@ public sealed class GameView : Control
         {
             if (ReferenceEquals(field, value)) return;
             field = value;
-            _motion = value is { Hands.Count: > 0 } ? new(value) : null;
+            _motion = value is { Hands.Count: > 0 } ? PlayerMotion.ForReplay(value) : null;
         }
     }
     internal void LoadCover(string directory) => _scene.LoadCover(directory);

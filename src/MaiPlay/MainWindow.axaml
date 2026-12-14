@@ -209,8 +209,8 @@
                     </ComboBox>
                   </Grid>
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                    <Button Content="加载输入日志" HorizontalAlignment="Stretch" Click="LoadInputLog_Click" />
-                    <Button Grid.Column="1" Content="清空输入" Click="ClearInputLog_Click" />
+                    <Button x:Name="LoadInputButton" Content="加载输入日志" HorizontalAlignment="Stretch" Click="LoadInputLog_Click" />
+                    <Button Grid.Column="1" x:Name="ClearInputButton" Content="清空输入" Click="ClearInputLog_Click" />
                   </Grid>
                   <TextBlock x:Name="InputLogHint" Classes="caption" TextWrapping="Wrap" />
                   <TextBlock Text="最近输入" FontWeight="SemiBold" Margin="0,8,0,0" />

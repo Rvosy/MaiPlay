@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using MaiPlay.Core;
 
 namespace MaiPlay.Rendering;
@@ -56,6 +57,10 @@ internal sealed partial class PlayerMotion
     private const int AvoidanceHz = PlaybackSession.LogicHz / 4;
     private const float WristWidth = 22 * Unit, ElbowWidth = 42 * Unit;
     private readonly HandPath _left, _right;
+
+    // 候选复核与播放器共享整条回放的避让结果。局部试解不进入缓存。
+    private static readonly ConditionalWeakTable<HandReplay, PlayerMotion> Motions = new();
+    internal static PlayerMotion ForReplay(HandReplay replay) => Motions.GetValue(replay, static r => new(r));
 
     public PlayerMotion(HandReplay replay) : this(replay.TrackFor(HandSide.Left), replay.TrackFor(HandSide.Right),
         double.NegativeInfinity, double.PositiveInfinity) { }
