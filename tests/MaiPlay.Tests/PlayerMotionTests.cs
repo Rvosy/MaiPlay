@@ -8,6 +8,43 @@ namespace MaiPlay.Tests;
 public sealed class PlayerMotionTests
 {
     [Fact]
+    public void BodyTurnsMoreForDenseReachesThanForAQuietHold()
+    {
+        var contact = new HandContact("palm", InputChannel.Touch, default, .19);
+        var point = new ChartPoint(.72, -.35);
+        var hold = new HandTrack(HandSide.Left, [new(1, point, [contact]), new(3, point, [])]);
+        var taps = new List<HandFrame>();
+        for (var i = 0; i < 24; i++)
+        {
+            var time = 1 + i / 12d;
+            taps.Add(new(time, point, [contact]));
+            taps.Add(new(time + .025, point, []));
+        }
+        var quiet = new PlayerMotion(new HandReplay([hold])).At(2);
+        var busy = new PlayerMotion(new HandReplay([new(HandSide.Left, taps)])).At(2);
+        Assert.InRange(Math.Abs(quiet.Chest.X), 0, .04f);
+        Assert.True(busy.Chest.X > quiet.Chest.X + .1f);
+        Assert.True(Math.Abs(busy.Torso.Y) > Math.Abs(quiet.Torso.Y));
+        Assert.Equal(quiet.Left.Palm, busy.Left.Palm);
+    }
+
+    [Fact]
+    public void BothArmsSettleOnTheirOwnSideAfterACrossedFinish()
+    {
+        var contact = new HandContact("palm", InputChannel.Touch, default, .19);
+        var motion = new PlayerMotion(new HandReplay([
+            new(HandSide.Left, [new(1, new(.8, -.5), [contact]), new(2, new(.8, -.5), [])]),
+            new(HandSide.Right, [new(1, new(-.8, .5), [contact]), new(2, new(-.8, .5), [])])
+        ]));
+        var rest = motion.At(0);
+        var end = motion.At(4);
+        Assert.Equal(rest.Left.Palm.X, end.Left.Palm.X, 5);
+        Assert.Equal(rest.Right.Palm.X, end.Right.Palm.X, 5);
+        Assert.False(PlayerMotion.Overlap(end));
+        Assert.True(motion.At(1.9).Left.Palm.X > motion.At(1.9).Right.Palm.X);
+    }
+
+    [Fact]
     public void WristsFollowForearmsAndFingersSettleAgainstThePanel()
     {
         var contact = new HandContact("palm", InputChannel.Touch, default, .1);

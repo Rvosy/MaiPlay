@@ -23,7 +23,8 @@ internal static class HoldPosture
             var next = notes[first.NoteId];
             var step = PatternAnalyzer.ButtonStep(hold.StartPosition, next.StartPosition);
             var separation = SlidePath.ButtonPosition(hold.StartPosition).X - SlidePath.ButtonPosition(next.StartPosition).X;
-            if (Math.Abs(step) != 1 || (anchor.Hand == HandSide.Right ? -separation : separation) < 1e-7) continue;
+            if (Math.Abs(step) != 1) continue;
+            var crossed = (anchor.Hand == HandSide.Right ? -separation : separation) >= 1e-7;
 
             var swap = next.Kind == NoteKind.Tap;
             if (swap)
@@ -34,8 +35,20 @@ internal static class HoldPosture
                     .TakeWhile(s => s.SweepFromNoteId != null);
                 other = [.. other, .. tail];
                 if (other.Any(s => s.Channel != InputChannel.Button || notes[s.NoteId].Kind != NoteKind.Tap)) continue;
+                // 搜索已把连打和整条扫交给同一只手时，守键手也可按足尾拍。
+                if (!crossed)
+                {
+                    if (anchor.End >= hold.EndTime || !other.Any(s => s.SweepFromNoteId.HasValue)) continue;
+                    var full = anchor with { End = hold.EndTime };
+                    var press = Press(full, SlidePath.ButtonPosition(hold.StartPosition, CabinetGeometry.ButtonRadius));
+                    var extended = TechniqueVerification.Join(plan, new HashSet<int> { hold.Id },
+                        h => h == full.Hand ? press : null, model);
+                    if (extended != null)
+                        plan = TechniqueVerification.Replace(plan, extended, [full], model, token) ?? plan;
+                    continue;
+                }
             }
-            else if (next.Kind != NoteKind.Hold || other.Length != 1 ||
+            else if (!crossed || next.Kind != NoteKind.Hold || other.Length != 1 ||
                 Math.Min(first.End, anchor.End) - first.Start < cadence) continue;
 
             var ids = other.Select(s => s.NoteId).Append(hold.Id).ToHashSet();

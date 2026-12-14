@@ -6,6 +6,27 @@ namespace MaiPlay.Tests;
 public sealed class HoldPostureTests
 {
     [Theory]
+    [InlineData("2,4,2,4h[16:9],,,,,5h[16:8],,,,,,,,6,5,6,5h[16:9]", HandSide.Right)]
+    [InlineData("7,5,7,5h[16:9],,,,,4h[16:8],,,,,,,,3,4,3,4h[16:9]", HandSide.Left)]
+    public void OverlappingHoldsAfterAlternationCanReturnToTheirOwnSides(string notes, HandSide first)
+    {
+        var chart = SimaiParser.ParseChart($"(190){{16}}{notes},E", first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        HumanHoldSweepTests.Verify(plan);
+        var holds = plan.Strokes.Where(s => chart.Notes[s.NoteId].Kind == NoteKind.Hold).ToArray();
+        Assert.Equal(first, holds[0].Hand);
+        Assert.NotEqual(first, holds[1].Hand);
+        Assert.True(holds[0].End > holds[1].Start);
+        var motion = new PlayerMotion(plan.Replay);
+        for (var t = holds[1].Start; t < holds[0].End; t += PlaybackSession.LogicStep)
+        {
+            Assert.False(PlayerMotion.Overlap(motion.At(t)));
+            Assert.NotEmpty(plan.Replay.PoseAt(HandSide.Left, t)!.Contacts);
+            Assert.NotEmpty(plan.Replay.PoseAt(HandSide.Right, t)!.Contacts);
+        }
+    }
+
+    [Theory]
     [InlineData("5h[4:7]/7h[4:3],,,,4h[8:9],,,,2h[16:3]", HandSide.Right)]
     [InlineData("4h[4:7]/2h[4:3],,,,5h[8:9],,,,7h[16:3]", HandSide.Left)]
     public void StaggeredHoldsStayOnTheirOwnButtonThroughoutTheCrossing(string notes, HandSide guard)

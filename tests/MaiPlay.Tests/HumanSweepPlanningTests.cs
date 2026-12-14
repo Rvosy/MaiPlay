@@ -4,6 +4,61 @@ namespace MaiPlay.Tests;
 
 public sealed class HumanSweepPlanningTests
 {
+    [Theory]
+    [InlineData("8b,7,6,4/5,3,2", "8765", "432")]
+    [InlineData("8,7,6,5/4,3,2", "8765", "432")]
+    [InlineData("1b,2,3,4/5,6,7", "1234", "567")]
+    [InlineData("2,3,4,1/5,8,7,6,1h[#0.5]/5h[#0.5]", "2345", "18765")]
+    public void SweepReachesTheChordWhileTheOtherHandStartsItsOwnRun(string keys, string first, string second)
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart($"(180){{#0.061}}{keys},E", first: 1.003));
+        Verify(plan);
+        Assert.Equal(2, plan.Strokes.Select(s => s.Hand).Distinct().Count());
+        foreach (var lane in new[] { first, second })
+        {
+            var start = lane == first ? 0 : first.Length - 1;
+            var run = lane.Select((c, i) => plan.Strokes.Single(s =>
+                plan.Chart.Notes[s.NoteId].StartPosition == c - '0' &&
+                Math.Abs(plan.Chart.Notes[s.NoteId].Time - 1.003 - (start + i) * .061) < 1e-7)).ToArray();
+            var hand = Assert.Single(run.Select(s => s.Hand).Distinct());
+            for (var t = run[0].Start; t <= run[^1].Start; t += PlaybackSession.LogicStep)
+                Assert.NotEmpty(plan.Replay.PoseAt(hand, t)!.Contacts);
+        }
+    }
+
+    [Theory]
+    [InlineData("8bx,7,6,5,,,,,,8bx,7,6,5", "0.02815", 4)]
+    [InlineData("1,2,3,4,1,2,3,4", "0.0652173913", 4)]
+    [InlineData("7,6,5,8,7,6,1,8,7,2,1,8,3,2,1,4,3,2,5,4,3,6,5,4", "0.0625", 3)]
+    [InlineData("2,3,4,1,2,3,8,1,2,7,8,1,6,7,8,5,6,7,4,5,6,3,4,5", "0.0625", 3)]
+    public void ShortRunsRelayBetweenSweepsAndKeepContactWithinEachRun(string keys, string interval, int count)
+    {
+        var chart = SimaiParser.ParseChart($"(160){{#{interval}}}{keys},E", first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        Verify(plan);
+        var strokes = plan.Strokes.ToDictionary(s => s.NoteId);
+        foreach (var run in chart.Notes.Chunk(count))
+        {
+            var sweep = run.Select(n => strokes[n.Id]).ToArray();
+            var hand = Assert.Single(sweep.Select(s => s.Hand).Distinct());
+            Assert.All(sweep.Zip(sweep.Skip(1)), pair =>
+            {
+                Assert.Equal(pair.First.NoteId, pair.Second.SweepFromNoteId);
+                var t = (pair.First.Start + pair.Second.Start) / 2;
+                Assert.NotEmpty(plan.Replay.PoseAt(hand, t)!.Contacts);
+            });
+        }
+    }
+
+    [Theory]
+    [InlineData("4/6,5/7,6/8,7,8,1,{#0.02815}2/6,3/7,4/8,5/1h[#2]")]
+    [InlineData("5/3,4/2,3/1,2,1,8,{#0.02815}7/3,6/2,5/1,4/8h[#2]")]
+    public void PairedSweepReleasesThePreviousKeyBeforeItIsSweptAgain(string keys)
+    {
+        var chart = SimaiParser.ParseChart($"(160){{#0.04223}}{keys},E", first: 1.003);
+        Verify(HumanPlanner.Plan(chart));
+    }
+
     public static IEnumerable<object[]> SweepCases()
     {
         foreach (var bpm in new[] { 180, 200, 240 })

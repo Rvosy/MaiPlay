@@ -27,6 +27,16 @@ public sealed class HumanMotionModel
     public double PreferredSpeedMillimetersPerSecond { get; }
     public double PreferredStrikeIntervalSeconds { get; }
     public double HandBodyRadiusMillimeters { get; }
+    // 预划是一段短促的连续扫动，仍受同一只手的速度上限约束。
+    internal double PreparationSpeed => Math.Min(MaxSpeedMillimetersPerSecond, 2 * PreferredSpeedMillimetersPerSecond);
+
+    // 指腹落在外键表面，掌心接触内屏。给转腕和加减速留出空间，同时核对判定平面上的位移。
+    internal double ButtonTransferTime(ChartPoint button, ChartPoint screen)
+    {
+        var distance = Math.Max(Geometry.DistanceMillimeters(button, screen),
+            Geometry.DistanceMillimeters(CabinetGeometry.ButtonFace(button), screen) + HandBodyRadiusMillimeters);
+        return 1.5 * distance / MaxSpeedMillimetersPerSecond;
+    }
 
     public HumanMotionModel(CabinetGeometry? geometry = null, double? maxSpeedMillimetersPerSecond = null,
         double preferredSpeedMillimetersPerSecond = 1300,

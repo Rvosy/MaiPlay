@@ -39,9 +39,11 @@ public sealed class SweepFeedbackCandidateTests
         }
         else
         {
-            var flight = Assert.Single(frames.Zip(frames.Skip(1)), pair => pair.First.Contacts.Count == 0 &&
-                pair.First.Time >= sixStroke.Start && pair.Second.Time <= eightStroke.Start && pair.Second.Time > pair.First.Time);
-            Assert.True(flight.Second.Time - flight.First.Time > PlaybackSession.LogicStep);
+            // 离屏段可以带加减速采样，整段不能重新按下。
+            var flight = frames.Where(f => f.Time >= sixStroke.End && f.Time < eightStroke.Start).ToArray();
+            Assert.NotEmpty(flight);
+            Assert.True(eightStroke.Start - flight[0].Time > PlaybackSession.LogicStep);
+            Assert.All(flight, f => Assert.Empty(f.Contacts));
         }
         for (var time = sixStroke.Start; time <= eightStroke.Start; time += PlaybackSession.LogicStep)
         {

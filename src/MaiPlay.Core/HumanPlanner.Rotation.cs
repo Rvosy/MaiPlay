@@ -92,6 +92,26 @@ public static partial class HumanPlanner
     {
         foreach (var choice in choices) yield return (choice, null, null);
         var notes = pattern.Demands;
+        // 双押一边是上条扫线的终点，另一边已是下一条的起点。两手要能在同一拍各自沿弧移动。
+        if (pattern.Kind is PatternKind.ChordSweep or PatternKind.HoldSweep &&
+            Math.Abs(notes[1].Start - notes[0].Start) < Epsilon)
+        {
+            foreach (var choice in choices.Where(c => c.SweepDirections != null))
+            {
+                var partner = notes[1];
+                var hand = choice.Hands[1];
+                foreach (var direction in beam.Select(s => hand == HandSide.Left ? s.Left : s.Right)
+                    .Where(a => a is { Continues: true, Channel: InputChannel.Button } &&
+                        PatternAnalyzer.ButtonStep(a.Note.StartPosition, partner.Note.StartPosition) == a.Direction &&
+                        CanContinueSweep(a, partner, a.Direction, partner.Start))
+                    .Select(a => a!.Direction).Distinct())
+                {
+                    var directions = choice.SweepDirections!.ToArray();
+                    directions[1] = direction;
+                    yield return (choice with { SweepDirections = directions }, null, null);
+                }
+            }
+        }
         if (refine && pattern.Kind == PatternKind.ChordStream && PairedSweepTiming(pattern, model) is { } timing)
             foreach (var choice in choices.Where(c => c.SweepDirections != null))
                 yield return (choice, null, timing);
@@ -117,6 +137,20 @@ public static partial class HumanPlanner
             yield break;
         }
         if (pattern.Kind is not (PatternKind.Rotation or PatternKind.Stair) || notes.Count < 3) yield break;
+        // 每步都略快于外键上限时，固定的几档时移无法给连续四键分摊余量。
+        // 以整串中点对拍，沿键弧按最短可达时间逐步展开。首尾仍须在原 CP 窗内。
+        var minimum = CabinetGeometry.ButtonRadius * Math.PI / 4 * model.Geometry.JudgementRadiusMillimeters /
+            model.MaxSpeedMillimetersPerSecond;
+        if (notes.Zip(notes.Skip(1)).All(p => p.Second.Start - p.First.Start < minimum &&
+            PatternAnalyzer.ButtonStep(p.First.Note.StartPosition, p.Second.Note.StartPosition) == pattern.Direction))
+        {
+            var span = (notes.Count - 1) * minimum;
+            var begin = (notes[0].Start + notes[^1].Start - span) / 2;
+            var offsets = notes.Select((n, i) => (double?)(begin + minimum * i - n.Start)).ToArray();
+            if (offsets.All(o => Math.Abs(o!.Value) <= HeadJudgements.TapCriticalWindow - PlaybackSession.LogicStep))
+                foreach (var choice in choices.Where(c => c.SweepDirection != 0 && c.Hands.All(h => h == c.Hands[0])))
+                    yield return (choice, null, offsets);
+        }
         var arc = CabinetGeometry.ButtonFaceRadius * Math.PI / 4 * model.Geometry.JudgementRadiusMillimeters;
         var limit = (arc + model.HandBodyRadiusMillimeters) / model.MaxSpeedMillimetersPerSecond;
         // 另一手在外键定轴时，从其内侧跨过空缺的扇区，整段同手走同一半径。

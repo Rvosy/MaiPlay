@@ -1,3 +1,5 @@
+using static MaiPlay.Core.ContactTrajectoryCompiler;
+
 namespace MaiPlay.Core;
 
 /// <summary>起滑触摸抢走同位外键时，给复打留出时间，再由复打手或原划手带走滑轨。</summary>
@@ -32,6 +34,53 @@ internal static class SlidePickup
                 plan = result;
                 break;
             }
+        }
+        return plan;
+    }
+
+    // 起点的外键还在长按时，空手可以从内侧接走星，省去守手在几毫秒内从指腹切到掌心的动作。
+    internal static HandPlan FromHold(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        var notes = plan.Chart.Notes;
+        var holds = notes.Where(n => n.Kind == NoteKind.Hold).ToLookup(n => n.StartPosition);
+        var diagnostics = plan.Diagnostics!;
+        foreach (var note in notes.Where(n => n.SlidePath is { IsWifi: false }))
+        {
+            var held = holds[note.StartPosition].FirstOrDefault(h => h.Time < note.SlideStartTime &&
+                h.EndTime > note.SlideStartTime + PlaybackSession.LogicStep);
+            if (held == null || plan.Strokes.Where(s => s.NoteId == held.Id).ToArray() is not
+                [{ Channel: InputChannel.Button, Technique: HandTechnique.Strike, SweepFromNoteId: null } guard] ||
+                plan.Strokes.Where(s => s.NoteId == note.Id).ToArray() is not [{ Technique: HandTechnique.Slide } old] ||
+                old.Start <= note.SlideStartTime + PlaybackSession.LogicStep ||
+                diagnostics.SlideConnections.Any(c => c.PreviousId == note.Id || c.NextId == note.Id)) continue;
+            token.ThrowIfCancellationRequested();
+            var ids = new HashSet<int> { held.Id, note.Id };
+            if (!TechniqueVerification.SelfContained(plan, ids)) continue;
+            var home = plan.Replay.TrackFor(guard.Hand)!.Frames.Where(f => f.Time >= guard.Start && f.Time <= guard.End).ToArray();
+            if (home is not [var down, var up] || down.Position != up.Position || up.Contacts.Count != 0) continue;
+            var hand = guard.Hand == HandSide.Left ? HandSide.Right : HandSide.Left;
+            var hold = guard with { End = held.EndTime };
+            var slide = old with { Hand = hand, Start = note.SlideStartTime, End = note.EndTime, FullPath = null,
+                Method = "slide-pickup" };
+            var points = SlidePoints(note, note.Duration);
+            var radius = down.Position.DistanceTo(default) -
+                2 * model.HandBodyRadiusMillimeters / model.Geometry.JudgementRadiusMillimeters;
+            if (radius <= 0) continue;
+            // 只在起点附近往内收。离开守手一掌宽后回到谱面轨道，不缩小手的碰撞半径。
+            var start = points[0].Position;
+            for (var i = 0; i < points.Length; i++)
+            {
+                var point = points[i];
+                var away = point.Position.DistanceTo(start);
+                var scale = Math.Min(1, radius + (1 - radius) * away * away);
+                points[i] = point with { Position = ChartPoint.Lerp(default, point.Position, scale) };
+            }
+            points[^1] = points[^1] with { Time = slide.End };
+            var entry = ContactFrames(points, InputChannel.Touch, 0);
+            var tracks = TechniqueVerification.Join(plan, ids, h => h == guard.Hand ?
+                [down, up with { Time = hold.End }] : entry, model);
+            if (tracks != null && TechniqueVerification.Replace(plan, tracks, [hold, slide], model, token) is { } result)
+                plan = result;
         }
         return plan;
     }

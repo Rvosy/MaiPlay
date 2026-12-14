@@ -43,7 +43,6 @@ public static class TechniqueCandidates
                 HandSide Home(Index i) => keys[i].Note.StartPosition <= 4 ? HandSide.Right : HandSide.Left;
                 var partner = Home(^1);
                 var finish = Home(^2);
-                var relaysAgain = keys[^1].Note.StartPosition == keys[^4].Note.StartPosition && keys[^2].Note.Kind != NoteKind.Hold;
                 foreach (var first in new[] { HandSide.Left, HandSide.Right })
                 {
                     var hands = new HandSide?[count];
@@ -58,9 +57,9 @@ public static class TechniqueCandidates
                     var entryCost = first == Home(1) ? 0 : HumanMotionModel.CrossingClearanceCost / count;
                     candidates.Add(new("sweep-relay", hands, PreferenceCost: entryCost, SweepDirections: directions));
 
-                    // 末组跨侧收尾时，前手扫前两键再接双押的另一键，后手连扫末两键并留在本侧。
-                    // 若前手正忙于上一组收尾，就从上一组开始分页，保留此前完整的四键扫。
-                    if (relaysAgain || partner == finish || Home(^5) != partner || Home(^3) != finish) continue;
+                    // 如龙末组可直接跨到对侧守长按。仅在正常路线失败时，为守键手保留接最后两键的备选。
+                    if (!refineSweepTiming || keys[^2].Note.Kind != NoteKind.Hold ||
+                        partner == finish || Home(^5) != partner || Home(^3) != finish) continue;
                     var start = hands[^5] == partner ? count - 5 : count - 9;
                     if (Home(start) != partner || Home(start + 3) != finish) continue;
                     var split = (HandSide?[])hands.Clone();
@@ -149,12 +148,16 @@ public static class TechniqueCandidates
                 Alternating(.1);
                 SameHand("strike", .2);
                 SameHand("sweep", fastSweep ? 0 : .15, segment.Direction);
+                // 短扫只跨过一次左右分界时，交接还需要另一只手提前就位。
+                var transfer = fastSweep && count < 8 && segment.Demands.Zip(segment.Demands.Skip(1)).All(pair =>
+                    PatternAnalyzer.ButtonStep(pair.First.Note.StartPosition, pair.Second.Note.StartPosition) == segment.Direction)
+                    ? HumanMotionModel.CrossingClearanceCost / count : 0;
                 foreach (var swap in new[] { false, true })
                     candidates.Add(new(swap ? "relay-crossed" : "relay", segment.Demands.Select(d =>
                     {
                         var hand = d.Note.StartPosition <= 4 ? HandSide.Right : HandSide.Left;
                         return (HandSide?)(swap ? Other(hand) : hand);
-                    }).ToArray(), segment.Direction, fastSweep ? .1 : 0));
+                    }).ToArray(), segment.Direction, fastSweep ? .1 + transfer : 0));
                 // 细化恢复时在段内交接一次，让扫尾越过半圈分界后仍可由当前手完成。
                 if (fastSweep && refineSweepTiming)
                     foreach (var split in new[] { count / 2, (count + 1) / 2 }.Distinct())

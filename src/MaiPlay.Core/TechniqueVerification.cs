@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using MaiPlay.Rendering;
 
 namespace MaiPlay.Core;
@@ -5,6 +6,15 @@ namespace MaiPlay.Core;
 /// <summary>跨多个节拍重排动作后，用搜索时的谱面分段核对最终判定。</summary>
 internal static class TechniqueVerification
 {
+    // 分批试解时，同一份回放会多次作为基准。缓存跟随回放释放，互不复用不同的轨迹。
+    private static readonly ConditionalWeakTable<HandReplay, PlayerMotion> Motions = new();
+    internal static PlayerMotion Motion(HandReplay replay) => Motions.GetValue(replay, static r => new(r));
+
+    // 不能移走仍负责带判其它触区的动作，也不能从一条连续扫中间抽走一拍。
+    internal static bool SelfContained(HandPlan plan, IReadOnlySet<int> ids) =>
+        !plan.Diagnostics!.CoveredDemands.Any(c => !ids.Contains(c.DemandId) && c.ActionDemandIds.Any(ids.Contains)) &&
+        !plan.Strokes.Any(s => s.SweepFromNoteId is { } from && ids.Contains(from) != ids.Contains(s.NoteId));
+
     // 局部方案只接入第一次落手到最后一次抬手。前后离屏移动由原谱相邻动作决定，
     // 移交给另一手后，原手可以只重连空档，也可以整条撤下。
     internal static HandTrack[]? Join(HandPlan plan, IReadOnlySet<int> ids,
@@ -48,8 +58,8 @@ internal static class TechniqueVerification
 
     internal static bool LessOverlap(HandPlan plan, HandPlan proposal, double start, double end)
     {
-        var before = new PlayerMotion(plan.Replay);
-        var after = new PlayerMotion(proposal.Replay);
+        var before = Motion(plan.Replay);
+        var after = Motion(proposal.Replay);
         var gain = 0;
         for (var i = (long)Math.Ceiling(start * PlaybackSession.LogicHz); i <= end * PlaybackSession.LogicHz; i++)
         {

@@ -13,70 +13,97 @@ internal static class SlowSlide
         public double Resume => Tail[0].Time;
         public HandFrame[] Whole() => [.. Prefix[..^1].Select(f => f with { Time = f.Time + (Resume - Free) }), .. Tail];
 
-        public bool WaitsForTail(int id, IReadOnlyList<SlideTrace> trace, double? sharedEnd = null)
+        public bool WaitsForTail(int id, IReadOnlyList<SlideTrace> trace, double? sharedEnd = null, PlannedStroke? finish = null)
         {
             var events = trace.Where(t => t.NoteId == id && t.Branch == 0).ToArray();
+            if (events.Length == 0) return false;
+            var last = events.Max(t => t.Segment);
+            events = events.Where(t => t.Segment == last).ToArray();
             return events.LastOrDefault(t => t.Time <= (sharedEnd ?? Free) + 2 * Step)?.RemainingAreas is 1 or 2 &&
                 events.FirstOrDefault(t => t.RemainingAreas == 0) is { } done &&
-                done.Time >= Resume && done.Time <= Tail[^1].Time + Step;
+                done.Time >= (finish?.Start ?? Resume) && done.Time <= (finish?.End ?? Tail[^1].Time) + Step;
         }
     }
 
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
-        var linked = plan.Diagnostics!.SlideConnections.SelectMany(c => new[] { c.PreviousId, c.NextId }).ToHashSet();
+        var linked = plan.Diagnostics!.SlideConnections.Where(c => c.PreviousHand.HasValue && c.NextHand.HasValue)
+            .SelectMany(c => new[] { c.PreviousId, c.NextId }).ToHashSet();
         foreach (var c in plan.Diagnostics.CoveredDemands)
         {
             linked.Add(c.DemandId);
             if (plan.Chart.Notes[c.DemandId].Kind == NoteKind.Slide) linked.UnionWith(c.ActionDemandIds);
         }
         var slides = plan.Chart.Notes.Where(n => n.Kind == NoteKind.Slide).ToArray();
-        var radiusTime = model.Geometry.JudgementRadiusMillimeters / model.PreferredSpeedMillimetersPerSecond;
+        var natural = model.Geometry.JudgementRadiusMillimeters / model.PreferredSpeedMillimetersPerSecond;
+        var radiusTime = model.Geometry.JudgementRadiusMillimeters / model.PreparationSpeed;
         // 往返两个直径、平滑起停（峰速为均速的 1.5 倍），另留一次击打。
         var slack = 6 * radiusTime + model.PreferredStrikeIntervalSeconds;
         bool Eligible(ChartNote n) => !linked.Contains(n.Id) && !n.IsHeadless &&
-            n.SlidePath is { IsWifi: false, Segments.Count: 1 } p &&
-            n.Duration >= p.Length * radiusTime + slack && n.Duration >= 2 * p.Length * radiusTime;
+            n.SlidePath is { IsWifi: false } p && n.Duration >= p.Length * radiusTime + slack &&
+            n.Duration >= (p.Segments.Count == 1 ? 2 * p.Length * natural : p.Length * natural + slack);
 
         // 两条轨道只在头尾短暂碰面时由实际回放检查干涉。共用大段时间的轨道必须整体决策。
         ChartNote[] Together(ChartNote n) => slides.Where(m =>
-            Math.Min(n.EndTime, m.EndTime) - Math.Max(n.SlideStartTime, m.SlideStartTime) >= slack ||
+            Math.Min(n.EndTime, m.EndTime) - Math.Max(n.SlideStartTime, m.SlideStartTime) >= 6 * natural + model.PreferredStrikeIntervalSeconds ||
             m.StartPosition == n.StartPosition && Math.Abs(m.Time - n.Time) < 1e-7).ToArray();
-        foreach (var note in slides.Where(Eligible))
+        foreach (var note in slides.Where(Eligible).OrderBy(n => n.SlideStartTime))
         {
             token.ThrowIfCancellationRequested();
             var group = Together(note);
-            if (group.Length == 2 && group[0] == note && Eligible(group[1]) && Together(group[1]).Length == 2)
-                plan = Pair(plan, note, group[1], model, radiusTime, slack, token) ?? plan;
-            if (group.Length != 1) continue;
+            if (group.Length == 2)
+            {
+                var other = group.Single(n => n != note);
+                if (Together(other).Length != 2) continue;
+                var earlier = note.SlideStartTime < other.SlideStartTime ? note : other;
+                var separate = Math.Abs(note.SlideStartTime - other.SlideStartTime) >=
+                    Math.Max(slack, earlier.SlidePath!.Length * radiusTime + model.PreferredStrikeIntervalSeconds);
+                if (!separate)
+                {
+                    if (group[0] == note && Eligible(other))
+                        plan = Pair(plan, note, other, model, radiusTime, slack, token) ?? plan;
+                    continue;
+                }
+                // 第一条已能在第二条起滑前划完前段，分别安排两次补尾，保留各自的末拍。
+                if (note != earlier && !plan.Strokes.Any(s => s.NoteId == earlier.Id && s.Method == "slide-prepare")) continue;
+            }
+            else if (group.Length != 1) continue;
             var old = plan.Strokes.Where(s => s.NoteId == note.Id).ToArray();
             if (old.Length > 1 || old.FirstOrDefault()?.Method is "inward-release" or "inward-return" or "shared-path") continue;
             var start = old.FirstOrDefault()?.Start ?? note.SlideStartTime;
             var travel = note.SlidePath!.Length * radiusTime;
-            var original = new PlayerMotion(plan.Replay);
             // 已有轨道为绕开长按而缩进时，预划仍要沿用该半径。
             var scale = old.Length == 0 ? 1 : plan.Replay.PoseAt(old[0].Hand, start)!.Position.DistanceTo(default);
             if (Math.Abs(scale - 1) < 1e-7) scale = 1;
-            foreach (var route in Routes(plan.Chart, note, start, travel, slack, scale))
+            // 守 C 时让划手在最后一次折返前先收手，余下两区交给补尾。
+            var locked = plan.Chart.Notes.Any(n => n is { Kind: NoteKind.TouchHold, TouchArea: "C" } &&
+                n.Time < start + travel && n.EndTime > start);
+            IEnumerable<Split> Options(double time)
+            {
+                var splits = Routes(plan.Chart, note, time, travel, slack, scale);
+                return locked ? splits.Reverse() : splits;
+            }
+            foreach (var route in new[] { note.SlideStartTime, start }.Distinct().SelectMany(Options))
             {
                 var split = route;
+                var launch = route.Prefix[0].Time;
                 if (old.Length == 1)
                 {
                     // 另一手的 Touch 若会提前碰末区，等它离开再推进队列。不能把尾判交给中途的夹音。
                     var area = "A" + note.EndPosition;
-                    var lift = plan.Replay.Events.LastOrDefault(e => e.Time >= start && e.Time < route.Resume &&
+                    var lift = plan.Replay.Events.LastOrDefault(e => e.Time >= launch && e.Time < route.Resume &&
                         !e.IsDown && e.Channel == InputChannel.Touch && e.Area == area &&
                         plan.Replay.HandForSource(e.Source) != old[0].Hand);
                     if (lift != null && route.Resume - lift.Time - travel >= slack)
                     {
-                        var delay = lift.Time + 2 * Step - start;
+                        var delay = lift.Time + 2 * Step - launch;
                         split = route with { Prefix = route.Prefix.Select(f => f with { Time = f.Time + delay }).ToArray() };
                     }
                 }
                 var middle = plan.Chart.Notes.Any(n => n.Kind != NoteKind.Slide && n.Time >= split.Free && n.Time < split.Resume);
                 // 没有夹音且腾出的时间连回正、再做一次自然划动都不够，维持原本的连续手势。
                 if (!middle && split.Resume - split.Free < slack + travel) continue;
-                var candidate = Schedule(plan, note, old, split, original, model, token);
+                var candidate = Schedule(plan, note, old, split, model, token);
                 if (candidate == null) continue;
                 plan = candidate;
                 break;
@@ -130,41 +157,114 @@ internal static class SlowSlide
         if (old.Length != 2 || old[0].Hand == old[1].Hand || old[0].NoteId == old[1].NoteId ||
             old.Any(s => s.Method is "shared-path" or "inward-release" or "inward-return") ||
             Math.Abs(a.EndTime - b.EndTime) > model.PreferredStrikeIntervalSeconds) return null;
-        var start = old.Max(s => s.Start);
+        var start = Math.Max(a.SlideStartTime, b.SlideStartTime);
         var end = Math.Min(a.EndTime, b.EndTime);
         if (plan.Chart.Notes.Any(n => n.Kind != NoteKind.Slide && n.Time > start && n.Time < end - Step)) return null;
 
-        var splits = old.Select(s =>
+        foreach (var at in new[] { start, Math.Max(start, old.Max(s => s.Start)) }.Distinct())
         {
-            var n = plan.Chart.Notes[s.NoteId];
-            return Routes(plan.Chart, n, start, n.SlidePath!.Length * radiusTime, slack).FirstOrDefault();
-        }).OfType<Split>().ToArray();
-        if (splits.Length != 2 || Math.Abs(splits[0].Resume - splits[1].Resume) > model.PreferredStrikeIntervalSeconds)
-            return null;
-        // 把动作放在共同空档中间，两边都能收手，避开先到那条轨在入口处的其他接触。
-        var available = splits.Min(s => s.Resume) - splits.Max(s => s.Free);
-        if (available < slack) return null;
-        if (SharedCenter(plan, old, splits, radiusTime, model, token) is { } center) return center;
-        if (SharedCircle(plan, old, splits, slack, model, token) is { } shared) return shared;
-        var delay = Math.Floor(available / 2 / Step) * Step;
-        var tracks = new List<HandTrack>();
-        var strokes = new List<PlannedStroke>();
-        for (var i = 0; i < old.Length; i++)
-        {
-            var s = old[i];
-            var prefix = splits[i].Prefix.Select(f => f with { Time = f.Time + delay }).ToArray();
-            splits[i] = new(prefix, splits[i].Tail);
-            var split = splits[i];
-            var keep = plan.Strokes.Where(p => p != s && p.Hand == s.Hand);
-            var track = FanSweep.Join(plan.Replay.TrackFor(s.Hand), keep, [s], [.. prefix, .. split.Tail], model);
-            if (track == null) return null;
-            tracks.Add(track);
-            strokes.Add(s with { Start = prefix[0].Time, End = split.Free, FullPath = null, Method = "slide-prepare" });
-            strokes.Add(s with { Start = split.Resume, End = split.Tail[^1].Time, FullPath = null, Method = "slide-resume" });
+            var routes = old.Select(s =>
+            {
+                var n = plan.Chart.Notes[s.NoteId];
+                return Routes(plan.Chart, n, at, n.SlidePath!.Length * radiusTime, slack).ToArray();
+            }).ToArray();
+            foreach (var left in routes[0])
+            foreach (var right in routes[1])
+            {
+                Split[] splits = [left, right];
+                if (Math.Min(left.Resume, right.Resume) - Math.Max(left.Free, right.Free) < slack) continue;
+                if (SharedCenter(plan, old, splits, radiusTime, model, token) is { } center) return center;
+                if (SharedCircle(plan, old, splits, slack, model, token) is { } shared) return shared;
+                if (PreparePair(plan, old, splits, model, token) is { } pair) return pair;
+            }
         }
-        return Verify(plan, tracks, strokes, old.Min(s => s.Start), Math.Max(a.EndTime, b.EndTime),
-            new PlayerMotion(plan.Replay), model, token,
-            trace => splits[0].WaitsForTail(old[0].NoteId, trace) && splits[1].WaitsForTail(old[1].NoteId, trace));
+        // 两手在内圈汇合时，单独沿模板加速会撞掌。保留分工时已经找到的让位轨迹。
+        foreach (var splits in PairedRoutes(plan, old, model, slack))
+            if (PreparePair(plan, old, splits, model, token) is { } pair) return pair;
+        return null;
+    }
+
+    private static IEnumerable<Split[]> PairedRoutes(HandPlan plan, PlannedStroke[] old, HumanMotionModel model, double slack)
+    {
+        var paths = old.Select(s => plan.Replay.TrackFor(s.Hand)!.Frames
+            .Where(f => f.Time >= s.Start && f.Time <= s.End).ToArray()).ToArray();
+        var n = paths[0].Length;
+        if (n < 3 || paths[1].Length != n || paths.Any(path => path[^1].Contacts.Count != 0 ||
+            path.Take(n - 1).Any(f => f.Contacts is not [{ Channel: InputChannel.Touch }]))) yield break;
+
+        // 每步取两掌较长的行程，共用一条时间轴。独立重定时会抹掉原先的错峰。
+        var distance = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            if (Math.Abs(paths[0][i].Time - paths[1][i].Time) > 1e-7) yield break;
+            if (i > 0) distance[i] = distance[i - 1] + Math.Max(
+                paths[0][i - 1].Position.DistanceTo(paths[0][i].Position),
+                paths[1][i - 1].Position.DistanceTo(paths[1][i].Position));
+        }
+        var start = paths[0][0].Time;
+        // 两掌同步转向时尽量以舒适速度过弯。中间还要留出完整的放手、等待和补尾时间。
+        var travel = 1.5 * distance[^1] * model.Geometry.JudgementRadiusMillimeters;
+        var budget = (old.Min(s => s.End) - start - slack) / 2;
+        var duration = Math.Clamp(budget, travel / model.PreparationSpeed, travel / model.PreferredSpeedMillimetersPerSecond);
+        var count = (int)Math.Ceiling(duration / Step);
+        if (count < 2 || start + count * Step + slack >= old.Min(s => s.End)) yield break;
+        var tracks = new HandTrack[2];
+        for (var h = 0; h < 2; h++)
+        {
+            var frames = new HandFrame[count + 1];
+            var k = 1;
+            for (var i = 0; i <= count; i++)
+            {
+                var u = (double)i / count;
+                var target = distance[^1] * u * u * (3 - 2 * u);
+                while (k < n - 1 && distance[k] <= target) k++;
+                var length = distance[k] - distance[k - 1];
+                var t = length > 0 ? (target - distance[k - 1]) / length : 1;
+                var position = ChartPoint.Lerp(paths[h][k - 1].Position, paths[h][k].Position, t);
+                frames[i] = new(start + i * Step, position, i == count ? [] : paths[h][k - 1].Contacts);
+            }
+            tracks[h] = new(old[h].Hand, frames);
+        }
+        var notes = old.Select((s, i) => plan.Chart.Notes[s.NoteId] with { Id = i }).ToArray();
+        var session = new PlaybackSession(plan.Chart with { Notes = notes }, PlayMode.Algorithm, new HandReplay(tracks).Events);
+        session.Advance(start + (count + 2) * Step);
+        var cuts = notes.Select(note => Cuts(session, note, tracks[note.Id].Frames.ToArray(), slack).ToArray()).ToArray();
+        foreach (var a in cuts[0])
+        foreach (var b in cuts[1])
+            if (Math.Min(a.Resume, b.Resume) - Math.Max(a.Free, b.Free) >= slack) yield return [a, b];
+    }
+
+    private static HandPlan? PreparePair(HandPlan plan, PlannedStroke[] old, Split[] splits, HumanMotionModel model,
+        CancellationToken token)
+    {
+        // 尾区相邻时，先落下的一掌可能提前触发另一尾。用同拍入场的备选保留两掌各自的收尾。
+        var earlier = splits.Min(s => s.Resume);
+        var later = splits.Max(s => s.Resume);
+        var sync = later - earlier is > Step && later - earlier < model.PreferredStrikeIntervalSeconds;
+        foreach (var align in sync ? new[] { false, true } : [false])
+        {
+            var tracks = new List<HandTrack>();
+            var strokes = new List<PlannedStroke>();
+            var routes = splits.Select(s => align && s.Resume < later
+                ? s with { Tail = s.Tail.Select(f => f with { Time = f.Time + (later - s.Resume) }).ToArray() } : s).ToArray();
+            for (var i = 0; i < old.Length; i++)
+            {
+                var s = old[i];
+                var split = routes[i];
+                var keep = plan.Strokes.Where(p => p != s && p.Hand == s.Hand);
+                var track = FanSweep.Join(plan.Replay.TrackFor(s.Hand), keep, [s], [.. split.Prefix, .. split.Tail], model);
+                if (track == null) break;
+                tracks.Add(track);
+                strokes.Add(s with { Start = split.Prefix[0].Time, End = split.Free, FullPath = null, Method = "slide-prepare" });
+                strokes.Add(s with { Start = split.Resume, End = split.Tail[^1].Time, FullPath = null, Method = "slide-resume" });
+            }
+            if (tracks.Count != 2) continue;
+            if (Verify(plan, tracks, strokes, Math.Min(old.Min(s => s.Start), routes[0].Prefix[0].Time),
+                Math.Max(old.Max(s => s.End), routes.Max(s => s.Tail[^1].Time)), model, token,
+                trace => routes[0].WaitsForTail(old[0].NoteId, trace) && routes[1].WaitsForTail(old[1].NoteId, trace)) is { } pair)
+                return pair;
+        }
+        return null;
     }
 
     // 对向 v 或异侧镜像 S/Z。横掌沿两轨的中线扫过 B、C，离屏后各用本侧手补尾。
@@ -192,12 +292,14 @@ internal static class SlowSlide
         var axis = new ChartPoint(-middle.Y / length, middle.X / length);
         var from = ChartPoint.Lerp(default, middle, radius / length);
         var to = new ChartPoint(-from.X, -from.Y);
-        var start = Math.Max(a.SlideStartTime, b.SlideStartTime) + radiusTime;
+        // 掌面已经通过中央，分手后从 B 圈向外补，不让两手在 C 区重新相向落下。
+        splits = splits.Select(s => s with { Tail = s.Tail.SkipWhile(f => f.Position.DistanceTo(default) < radius).ToArray() }).ToArray();
+        if (splits.Any(s => s.Tail.Length < 2)) return null;
+        var start = splits[0].Prefix[0].Time;
         var end = start + 2 * radius * radiusTime;
         if (splits.Min(s => s.Resume) - end < model.PreferredStrikeIntervalSeconds) return null;
         var palm = ContactFrames([new(start, from, axis), new(end, to, axis)], InputChannel.Touch, 0);
         var ids = new HashSet<int> { a.Id, b.Id };
-        var original = new PlayerMotion(plan.Replay);
         var index = Side(from) == first ? 0 : 1;
         foreach (var i in new[] { index, 1 - index })
         {
@@ -213,7 +315,7 @@ internal static class SlowSlide
                 strokes.Add(old[k] with { Hand = k == 0 ? first : Other(first), Start = splits[k].Resume,
                     End = splits[k].Tail[^1].Time, FullPath = null, Method = "slide-resume" });
             var candidate = Verify(plan, tracks, strokes, old.Min(s => s.Start), Math.Max(a.EndTime, b.EndTime),
-                original, model, token, trace =>
+                model, token, trace =>
                     splits[0].WaitsForTail(a.Id, trace, end) && splits[1].WaitsForTail(b.Id, trace, end));
             if (candidate != null) return candidate;
         }
@@ -226,10 +328,9 @@ internal static class SlowSlide
     {
         var a = plan.Chart.Notes[old[0].NoteId];
         var b = plan.Chart.Notes[old[1].NoteId];
-        var shape = a.SlidePath!.Segments[0].Shape;
-        if (shape is not ("p" or "q") || b.SlidePath!.Segments[0].Shape != shape ||
-            Math.Abs(a.StartPosition - b.StartPosition) != 4 || Math.Abs(a.EndPosition - b.EndPosition) != 4 ||
-            splits.Any(s => Side(s.Prefix[0].Position) != Side(s.Tail[^1].Position))) return null;
+        if (a.SlidePath!.Segments is not [{ Shape: "p" or "q" } first] ||
+            b.SlidePath!.Segments is not [var otherSegment] || otherSegment.Shape != first.Shape ||
+            Math.Abs(a.StartPosition - b.StartPosition) != 4 || Math.Abs(a.EndPosition - b.EndPosition) != 4) return null;
 
         var lead = splits[0].Prefix;
         var other = splits[1].Prefix;
@@ -243,25 +344,25 @@ internal static class SlowSlide
         var start = lead[0].Time;
         var wait = splits.Min(s => s.Resume) - start - (circle.Length - 1) * Step;
         if (wait < slack) return null;
-        var delay = Math.Floor(wait / 2 / Step) * Step;
         var strokes = new List<PlannedStroke>();
         var ids = new HashSet<int> { a.Id, b.Id };
         IReadOnlyList<HandFrame> Frames(HandSide hand)
         {
             var i = Side(lead[0].Position) == hand ? 0 : 1;
-            var prefix = (i == 0 ? circle : helper).Select((f, j) => f with { Time = start + delay + j * Step }).ToArray();
-            var split = splits[i];
+            var prefix = (i == 0 ? circle : helper).Select((f, j) => f with { Time = start + j * Step }).ToArray();
+            var finish = Side(splits[0].Tail[^1].Position) == hand ? 0 : 1;
+            var split = splits[finish];
             strokes.Add(old[i] with { Hand = hand, Start = prefix[0].Time, End = prefix[^1].Time,
                 FullPath = null, Method = "slide-prepare" });
-            strokes.Add(old[i] with { Hand = hand, Start = split.Resume, End = split.Tail[^1].Time,
+            strokes.Add(old[finish] with { Hand = hand, Start = split.Resume, End = split.Tail[^1].Time,
                 FullPath = null, Method = "slide-resume" });
             return [.. prefix, .. split.Tail];
         }
         var tracks = TechniqueVerification.Join(plan, ids, Frames, model);
         if (tracks == null) return null;
-        var free = start + delay + (circle.Length - 1) * Step;
+        var free = start + (circle.Length - 1) * Step;
         return Verify(plan, tracks, strokes, old.Min(s => s.Start), Math.Max(a.EndTime, b.EndTime),
-            new PlayerMotion(plan.Replay), model, token, trace =>
+            model, token, trace =>
                 splits[0].WaitsForTail(a.Id, trace, free) && splits[1].WaitsForTail(b.Id, trace, free));
     }
 
@@ -272,17 +373,27 @@ internal static class SlowSlide
         var table = SlideJudgeTables.Get(SlidePath.GetTemplate(path.Segments[segment]).Name);
         if (segment == 0 && table.Queues[0].Length < 4) yield break;
 
-        // 先按舒适速度试划。用掌面实际触区和末区判定偏差确定断点和等待时间。
+        // 先按快速扫动的速度试划。用掌面实际触区和末区判定偏差确定断点和等待时间。
         var count = Math.Max(2, (int)Math.Ceiling(travel / Step));
         var points = Enumerable.Range(0, count + 1).Select(i =>
             new ContactPoint(start + i * Step, ChartPoint.Lerp(default, path.PointAtDistance((double)i / count), scale))).ToArray();
         var frames = ContactFrames(points, InputChannel.Touch, 0);
         var inputs = new HandReplay([new(HandSide.Left, frames)]).Events;
-        var session = new PlaybackSession(chart with { Notes = [note with { Id = 0 }] }, PlayMode.Algorithm, inputs);
-        var hit = session.Advance(frames[^1].Time + 2 * Step).SingleOrDefault(e => e.IsFinal);
+        var local = note with { Id = 0 };
+        var session = new PlaybackSession(chart with { Notes = [local] }, PlayMode.Algorithm, inputs);
+        session.Advance(frames[^1].Time + 2 * Step);
+        foreach (var split in Cuts(session, local, frames, slack)) yield return split;
+    }
+
+    private static IEnumerable<Split> Cuts(PlaybackSession session, ChartNote note, HandFrame[] frames, double slack)
+    {
+        var hit = session.GetResult(note);
         if (hit?.DifferenceSeconds is not { } error || -error < slack) yield break;
+        var count = frames.Length - 1;
+        var start = frames[0].Time;
+        var segment = note.SlidePath!.Segments.Count - 1;
         var wait = Math.Round(-error / Step) * Step;
-        var trace = session.SlideTrace.Where(t => t.Segment == segment && t.Branch == 0).ToArray();
+        var trace = session.SlideTrace.Where(t => t.NoteId == note.Id && t.Segment == segment && t.Branch == 0).ToArray();
         foreach (var remaining in new[] { 1, 2 })
         {
             // 离屏会再消掉当前按住的一区。取两次推进之间的中点，给掌缘留余量。
@@ -299,7 +410,7 @@ internal static class SlowSlide
     }
 
     private static HandPlan? Schedule(HandPlan plan, ChartNote note, PlannedStroke[] old, Split split,
-        PlayerMotion original, HumanMotionModel model, CancellationToken token)
+        HumanMotionModel model, CancellationToken token)
     {
         var first = split.Prefix;
         var tail = split.Tail;
@@ -324,11 +435,12 @@ internal static class SlowSlide
             var replace = hand == preferred ? old : [];
             var stroke = new PlannedStroke(note.Id, hand, start, split.Free, InputChannel.Touch, HandTechnique.Slide)
                 { Method = "slide-prepare" };
-            // 若一趟短划能塞进最后几拍，先把双手留给夹键。较长的环轨优先清屏。
+            // 先预划，只有前段确实占手时才把短划留到最后。
+            var prefix = Insert(track, hand, keep, replace, first, model);
             var whole = split.Whole();
             var hits = plan.Chart.Notes.Where(n => n.Kind != NoteKind.Slide &&
                 n.Time > start && n.Time < whole[0].Time).ToArray();
-            if (hits.Length > 0 && (note.SlidePath!.Length <= 2.000001 || hits.All(n => n.Kind == NoteKind.Touch)) &&
+            if (prefix == null && hits.Length > 0 && (note.SlidePath!.Length <= 2.000001 || hits.All(n => n.Kind == NoteKind.Touch)) &&
                 Insert(track, hand, keep, replace, whole, model) is { } late)
             {
                 var close = stroke with { Start = whole[0].Time, End = tail[^1].Time, Method = "slide-late" };
@@ -336,13 +448,25 @@ internal static class SlowSlide
                 revised[hand] = late;
                 var assigned = new List<PlannedStroke> { close };
                 Reassign(plan, stroke with { End = start }, close, [.. keep, close], revised, assigned, model, token);
-                if (Verify(plan, revised.Values, assigned, start, end, original, model, token,
+                if (Verify(plan, revised.Values, assigned, start, end, model, token,
                     trace => trace.FirstOrDefault(t => t.NoteId == note.Id && t.RemainingAreas == 0)?.Time >= close.Start)
                     is { } deferred) return deferred;
             }
 
-            var prefix = Insert(track, hand, keep, replace, first, model);
             if (prefix == null) continue;
+            // 同一轨迹上再来一颗快星时，最后一次送手可以同时清掉两条尾判。
+            foreach (var other in keep.Where(s => s.Technique == HandTechnique.Slide && s.Method == "free" &&
+                s.Start > split.Free && s.Start < tail[^1].Time && s.End >= split.Resume - model.PreferredStrikeIntervalSeconds &&
+                plan.Chart.Notes[s.NoteId].SlidePath!.Segments[^1] == note.SlidePath!.Segments[^1]))
+            {
+                if (keep.Count(s => s.NoteId == other.NoteId) != 1) continue;
+                var shared = other with { Method = "shared-tail" };
+                var tracks = new Dictionary<HandSide, HandTrack>(originalTracks) { [hand] = prefix };
+                var added = new List<PlannedStroke> { stroke, shared };
+                Reassign(plan, stroke, shared, [.. keep, stroke], tracks, added, model, token);
+                if (Verify(plan, tracks.Values, added, start, end, model, token,
+                    trace => split.WaitsForTail(note.Id, trace, finish: shared)) is { } both) return both;
+            }
             // 看尾段落在哪一侧。腾手后原划手可能已经接了别的键。
             var side = Side(tail[tail.Length / 2].Position);
             foreach (var finish in new[] { side, Other(side) })
@@ -361,10 +485,10 @@ internal static class SlowSlide
                 Reassign(plan, stroke, close, [.. keep, stroke, close], arranged, assigned, model, token);
                 bool Accept(IReadOnlyList<SlideTrace> trace) =>
                     split.WaitsForTail(note.Id, trace) &&
-                    !trace.Any(t => t.NoteId == note.Id && t.Time < start && t.RemainingAreas <= 2);
-                if (assigned.Count > 2 && Verify(plan, arranged.Values, assigned, start, end, original, model, token,
+                    !trace.Any(t => t.NoteId == note.Id && t.Time < start && t.Segment == note.SlidePath!.Segments.Count - 1 && t.RemainingAreas <= 2);
+                if (assigned.Count > 2 && Verify(plan, arranged.Values, assigned, start, end, model, token,
                     Accept) is { } better) return better;
-                if (Verify(plan, tracks.Values, [stroke, close], start, end, original, model, token,
+                if (Verify(plan, tracks.Values, [stroke, close], start, end, model, token,
                     Accept) is { } regular) return regular;
             }
         }
@@ -372,7 +496,7 @@ internal static class SlowSlide
     }
 
     private static HandPlan? Verify(HandPlan plan, IEnumerable<HandTrack> tracks, List<PlannedStroke> added,
-        double start, double end, PlayerMotion original, HumanMotionModel model, CancellationToken token,
+        double start, double end, HumanMotionModel model, CancellationToken token,
         Func<IReadOnlyList<SlideTrace>, bool> accept)
     {
         token.ThrowIfCancellationRequested();
@@ -380,9 +504,10 @@ internal static class SlowSlide
             added, model, token, acceptTrace: accept);
         if (candidate == null) return null;
         // 把离屏回正也计入比较，避免把停在对侧的旧等待姿势误当成整段穿臂。
+        var original = TechniqueVerification.Motion(plan.Replay);
         bool Interferes(HandReplay replay)
         {
-            var proposed = new PlayerMotion(replay);
+            var proposed = TechniqueVerification.Motion(replay);
             var delta = 0;
             for (var i = (long)Math.Floor(start / Step); i * Step < end; i++)
             {
@@ -392,6 +517,10 @@ internal static class SlowSlide
             return delta > 0;
         }
         if (!Interferes(candidate.Replay)) return candidate;
+        // 预划腾手后，守 C 和补尾可以重新分工。先连同支点一起试，再决定是否改回连续划。
+        var adjusted = CenterHold.MakeRoom(candidate, model, token, start, end, accept);
+        if (adjusted != candidate && !Interferes(adjusted.Replay)) return adjusted;
+        candidate = adjusted;
         var recovered = HandPreparation.Improve(candidate, model, token);
         return !Interferes(recovered.Replay) ? candidate : null;
     }
