@@ -1,27 +1,37 @@
-# 项目文档
+# MaiPlay 文档
 
-## 行为契约
+[返回首页](../README.md) · [在 B 站看《系ぎて》白谱演示](https://www.bilibili.com/video/BV1t8UAzFEmJ/)
 
-- [游玩机制与算法输入](specs/gameplay.md)：基础判定、输入契约与开发版手顺求解行为；0.2.0 的验收范围见本版记录。
-- [播放界面与二级设置](specs/player-settings.md)：设置按钮、主画面布局和设置生效行为。
-- [DX 达成率与 Rating](specs/achievement.md)：减分计分、单曲 Rating 和批量验证的 B50 分组规则。
+## 看谱和练手顺
 
-## 架构决策
+| 想做什么 | 从这里开始 |
+| --- | --- |
+| 第一次用，想跟着奶娃打一段 | [用自带示例学换手](guide/player.md#跟着示例看一次换手) |
+| 换自己的歌，试试镜像 | [打开谱面、选择难度和镜像](guide/player.md#打开自己的谱面) |
+| 看清一串连打是谁接的 | [定位和慢放](guide/player.md#定位和慢放) · [切换视角](guide/player.md#选择视角) |
+| 查时间轴上的红线 | [找到失误的原因](guide/player.md#找到失误的原因) |
+| 播放不了、缺音乐或音画不同步 | [常见问题](guide/player.md#常见问题) |
+| 回放别人给的手顺文件 | [加载输入日志](INPUT-REPLAY.md) |
 
-- [ADR-0001：以固定上游实现建立完整游玩核心](adr/0001-upstream-gameplay.md)。
-- [ADR-0002：分离配置候选与动作搜索，保留基线对照](adr/0002-pattern-human-planner.md)。
-- [ADR-0003：用同一音频输出帧对齐音乐与判定音效](adr/0003-replay-audio.md)。
-- [ADR-0004：多视角共享回放与三维场景](adr/0004-replay-cameras.md)。
+## 开发与验证
 
-## 使用、兼容与证据
+- [运行源码、打包与测试](guide/development.md) · [导出手顺和判定报告](guide/development.md#生成并复查一份手顺) · [批量评估](guide/development.md#批量评估)
+- [手顺求解原理](HUMAN-PLANNER.md) · [分手与打法细节](TECHNIQUES.md) · [输入格式与采样](INPUT-REPLAY.md#区域日志)
+- [Simai 语法和时序](CHART-COMPATIBILITY.md) · [皮肤与素材](SKIN-COMPATIBILITY.md) · [音频和判定音效](AUDIO.md)
+- [MA2 转换与整库检查](OFFICIAL-CHARTS.md) · [水鱼评估账号上传](DIVING-FISH.md)
 
-- [输入回放](INPUT-REPLAY.md)、[0.2.0 验收记录](GAMEPLAY-VALIDATION.md)。
-- [配置与动作规划](HUMAN-PLANNER.md)：默认手顺求解器、运动模型范围与分级对照报告。
-- [程序使用](../README.md)。
-- [谱面与时序](CHART-COMPATIBILITY.md)、[皮肤](SKIN-COMPATIBILITY.md)、[音频](AUDIO.md)：现有版本的兼容行为及限制。
-- [官方谱面转换](OFFICIAL-CHARTS.md)：转换工具、版本分类与独立的整库验收记录。
-- [水鱼成绩上传](DIVING-FISH.md)：从算法评估报告生成上传包，使用个人 Import-Token 上传并读回核对。
-- [既有验收记录](VALIDATION.md)：对应记录中的版本，不代表下一阶段已完成。
-- [上游研究记录](../research/upstream-gameplay.md)：固定源码、调查证据、差异与后续核验入口。
+### 行为契约与设计依据
 
-实现发生变化时，同步更新对应契约与兼容说明；历史结果留在对应版本的验收记录中。新文件进入后续发布，既有发布目录保持其原版本内容。
+| 行为契约 | 架构决策 |
+| --- | --- |
+| [输入、判定与游玩模式](specs/gameplay.md) · [达成率、DX 分数和 Rating](specs/achievement.md) | [固定上游判定基准](adr/0001-upstream-gameplay.md) |
+| [手顺生成与核验](specs/gameplay.md#算法游玩) | [分离打法候选与动作搜索](adr/0002-pattern-human-planner.md) |
+| [播放、镜头与设置](specs/player-settings.md) | [音频同步](adr/0003-replay-audio.md) · [多视角共享回放](adr/0004-replay-cameras.md) |
+
+### 研究与历史结果
+
+[上游机制溯源](../research/upstream-gameplay.md)记录参考版本及差异。[手顺对照](../reports/human-planner/README.md)、[打法研究](../reports/technique-study/README.md)和[性能测量](../research/planner-performance/README.md)保留各自的谱面范围与测量条件。
+
+[0.1.x 验收](VALIDATION.md) · [0.2.0 验收](GAMEPLAY-VALIDATION.md) · [早期求解器扫描](../research/human-planner/2026-10-08.md)
+
+历史结果仅对应当次版本和样本。复查当前代码请从[内置示例](guide/development.md#生成并复查一份手顺)开始。

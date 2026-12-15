@@ -1,6 +1,6 @@
 # MajdataPlay 皮肤兼容说明
 
-启动时从[默认资源目录](../README.md#默认资源)读取 Light2-星鹿。文件夹须直接包含 `TapSkins/tap.png`。界面不提供皮肤导入和切换。ZIP 读取仅用于兼容性验证。
+启动时从[默认资源目录](guide/development.md#默认资源)读取 Light2-星鹿。文件夹须直接包含 `TapSkins/tap.png`。界面不提供皮肤导入和切换。ZIP 读取仅用于兼容性验证。
 
 核对基准（2026-10-07）：
 
@@ -38,7 +38,7 @@ git clone --depth 1 https://github.com/TeamMajdata/MajdataPlay-Skins.git .refere
 dotnet test tests/MaiPlay.Tests -c Release --filter FullyQualifiedName~SkinTests
 ```
 
-存在参考目录时，测试在 `artifacts/gameplay-validation/skins` 输出两个模式的 40 张组合帧；`motion` 输出流速 3 / 7.5 / 12 的 15 张出现阶段帧。若本地还有用户提供的 `.reference/acceptance`，另对 Mutation、パラマウント☆ショータイム！！、Blew Moon、System “Z” 四首 Master × 五包生成 20 张代表性帧。0.2.0 新增手写输入在矢量与五套皮肤下的过程/判定帧，输出至 `artifacts/gameplay-validation/input-feedback`。实际检查范围见[本版验收记录](GAMEPLAY-VALIDATION.md)，旧版图像仍保留在原目录。参考包和验收歌曲不进入源码或发布包；没有参考目录时，相关分支不执行。截图测试验证可解码、可组合、可实际绘制，不是与 Unity 的逐像素回归比较。
+存在参考目录时，测试在 `artifacts/gameplay-validation/skins` 输出两个模式的 40 张组合帧；`motion` 输出流速 3 / 7.5 / 12 的 15 张出现阶段帧。若本地还有用户提供的 `.reference/acceptance`，另对 Mutation、パラマウント☆ショータイム！！、Blew Moon、System “Z” 四首 Master × 五包生成 20 张代表性帧。0.2.0 新增手写输入在矢量与五套皮肤下的过程/判定帧，输出至 `artifacts/gameplay-validation/input-feedback`。实际检查范围见[0.2.0 验收记录](GAMEPLAY-VALIDATION.md)，旧版图像仍保留在原目录。额外的四套参考皮肤和验收歌曲不进入源码或发布包；没有参考目录时，相关分支不执行。截图测试验证可解码、可组合、可实际绘制，不是与 Unity 的逐像素回归比较。
 
 ## 仍然存在的差异
 
@@ -48,6 +48,6 @@ Avalonia 使用原素材合成，不运行 Unity Shader、Animator、ParticleSys
 
 ## 素材与许可
 
-皮肤仓库在核对版本未附统一授权许可证。提交要求“无侵权风险、可正常游玩”不是对所有下游项目的版权授权。五套素材仅在本地 `.reference` 作用户要求的兼容验收，不随 MaiPlay 分发。用户应自行取得使用、展示或再分发许可，作者名保留在原包名称中。
+源码和便携包包含默认皮肤 Light2-星鹿。其余四套皮肤仅用于本地兼容测试。皮肤仓库在核对版本未附统一授权许可证，使用、展示或再分发时请核对各自的授权。
 
-MajdataPlay 主仓库许可证适用于其代码，不能自动套用于这些皮肤。源码参考与第三方依赖的声明另见项目第三方说明；本兼容层为 Avalonia 实现，不执行皮肤内任何脚本。
+MajdataPlay 主仓库许可证适用于其代码，不能自动套用于这些皮肤。源码参考与第三方依赖的声明另见[第三方声明](../THIRD-PARTY-NOTICES.md)；本兼容层为 Avalonia 实现，不执行皮肤内任何脚本。

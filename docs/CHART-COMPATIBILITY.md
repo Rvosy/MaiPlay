@@ -1,15 +1,6 @@
 # 谱面、时序与运动兼容记录
 
-核验日期：2026-10-07。这里记录可复现的实现范围；不将 Auto Play 视为真人打法验证。
-
-## 参考版本与复用边界
-
-- [MajdataPlay](https://github.com/TeamMajdata/MajdataPlay/tree/dc19722d602f099131d93b37091624ad30150ad1)：`dc19722d602f099131d93b37091624ad30150ad1`，当次 `dev`。
-- 该版本固定的 [MajSimai](https://github.com/LingFeng-bbben/MajSimai/tree/fdb2a3e39d8997a0abbf8b4679062d854473cc77)：`fdb2a3e39d8997a0abbf8b4679062d854473cc77`。
-- [SimaiSharp](https://github.com/reflektone-games/SimaiSharp/tree/5ef06f91ffdcc77d494baba46d2df4c8d67ca1d6)：`5ef06f91ffdcc77d494baba46d2df4c8d67ca1d6`，MIT，Copyright 2025 Reflektone Games。仅作为独立解析对照工具，没有成为应用依赖或复制其源代码。
-- [MaiMuriDX](https://github.com/Minepig/MaiMuriDX/tree/0ebab7ff6853a159ef6af76d9e3c43b23157bb5e)：`0ebab7ff6853a159ef6af76d9e3c43b23157bb5e`。仅参考轨迹形状与机制，没有复制其 Python 实现或轨迹资源。
-
-谱面解析保留本项目的 C# 接口，游玩判定和区队列已适配固定上游；完整机制溯源见 [研究记录](../research/upstream-gameplay.md)。标准 Slide 的采样坐标直接取自上述 MajdataPlay 版本的 `Assets/Prefabs/Game/Slides/Star_*.prefab`，遵循其 GPL-3.0 许可。`SlidePathSamples.cs` 保留来源与固定提交，`tools/extract-slide-paths.py` 可从该版本重新生成数据。完整第三方说明见 `THIRD-PARTY-NOTICES.md`。皮肤及音效的素材许可单独处理，不由这份记录授权。
+导入文件、补选音乐和切换镜像见[播放指南](guide/player.md#打开自己的谱面)。本页说明 Simai 解析、判定时间和入场动画。
 
 ## 可读取的谱面
 
@@ -27,6 +18,10 @@
 `&wholebpm` 不替代音符流中的初始 `(BPM)`。当前 MajSimai 的初始 BPM 也是 0；本版遇到缺 BPM 会报错，不把所有音符压在同一时刻。
 
 无效位置、无穷/非数值时间、零或负 BPM、未闭合括号、缺少 Slide 时长，以及未知字符均报错。错误所在难度会显示在消息里，不会跳过坏音符后报告成功。当前不支持地雷 `m`、自定义 `K` 轨迹、谱内变速/其他扩展、同一实体的 Hold+Slide、Touch 的 EX/强制星形扩展、非 Touch 家族的烟花修饰。Wifi 不能组成连接 Slide。连接轨只能逐段写时长，或在最后写总时长；末尾总时长括号支持 BPM 与 `##` 等待参数，逐段模式的后续段重新指定等待参数仍会被拒绝。
+
+## 谱面镜像
+
+[ChartMirror](../src/MaiPlay.Core/ChartMirror.cs) 对解析后的原谱执行上下、左右或全反变换。按键和 A/B 区共用位置映射，D/E 区相对按键错开半格，中心 C 不动。反射时交换 p/q、pp/qq 和 s/z，左右镜像及全反还会交换 `<` 与 `>`。起点、途经点和终点一起变换，连接段权重和音乐时间保持原值。
 
 ## 音符生命周期
 
@@ -62,9 +57,20 @@ Tap 与 Touch 的有效延后窗口闭合于目标后 150 ms 和 300 ms，Slide 
 
 `CoreSlideSpeedTests` 覆盖总时长括号的等待与 BPM、逐段速度、等时采样的末段速度和折角位置、轨道消退、圆弧与 Wifi 到达时刻。
 
-## 用户提供的四份 ZIP 验证
+## 参考版本与复用边界
 
-未把用户音乐、图片或完整谱面加入发布内容。下表为用户本地 `11160.zip`、`11377.zip`、`226.zip`、`239.zip` 中全部 18 个难度的解析结果。时长是谱面结束时间，不是 MP3 文件长度。计数包含独立的 Slide 星头和轨迹。
+- [MajdataPlay](https://github.com/TeamMajdata/MajdataPlay/tree/dc19722d602f099131d93b37091624ad30150ad1)：`dc19722d602f099131d93b37091624ad30150ad1`，当次 `dev`。
+- 该版本固定的 [MajSimai](https://github.com/LingFeng-bbben/MajSimai/tree/fdb2a3e39d8997a0abbf8b4679062d854473cc77)：`fdb2a3e39d8997a0abbf8b4679062d854473cc77`。
+- [SimaiSharp](https://github.com/reflektone-games/SimaiSharp/tree/5ef06f91ffdcc77d494baba46d2df4c8d67ca1d6)：`5ef06f91ffdcc77d494baba46d2df4c8d67ca1d6`，MIT，Copyright 2025 Reflektone Games。仅作为独立解析对照工具，没有成为应用依赖或复制其源代码。
+- [MaiMuriDX](https://github.com/Minepig/MaiMuriDX/tree/0ebab7ff6853a159ef6af76d9e3c43b23157bb5e)：`0ebab7ff6853a159ef6af76d9e3c43b23157bb5e`。仅参考轨迹形状与机制，没有复制其 Python 实现或轨迹资源。
+
+谱面解析保留本项目的 C# 接口，游玩判定和区队列已适配固定上游；完整机制溯源见 [研究记录](../research/upstream-gameplay.md)。标准 Slide 的采样坐标直接取自上述 MajdataPlay 版本的 `Assets/Prefabs/Game/Slides/Star_*.prefab`，遵循其 GPL-3.0 许可。`SlidePathSamples.cs` 保留来源与固定提交，`tools/extract-slide-paths.py` 可从该版本重新生成数据。完整第三方说明见 `THIRD-PARTY-NOTICES.md`。皮肤及音效的素材许可单独处理，不由这份记录授权。
+
+## 历史谱面验证
+
+以下四份 ZIP 的初次核验日期为 2026-10-07。
+
+这批验收素材未加入发布包。下表为用户本地 `11160.zip`、`11377.zip`、`226.zip`、`239.zip` 中全部 18 个难度的解析结果。时长是谱面结束时间，不是 MP3 文件长度。计数包含独立的 Slide 星头和轨迹。
 
 | ZIP / 歌曲 | 难度 | 级别 | 音符数 | 谱面结束秒 |
 |---|---|---:|---:|---:|

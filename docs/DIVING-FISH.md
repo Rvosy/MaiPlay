@@ -6,30 +6,21 @@
 
 ## 生成上传包
 
-基线算法只运行难度 5 和 6，分别保存报告：
+上传流程使用 [HumanPlanner](HUMAN-PLANNER.md) 分别计算难度 5 和 6。通用批量命令与复查方法见[批量评估](guide/development.md#批量评估)。
 
 ```powershell
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --batch 5 .reference/charts/game-extracted artifacts/evaluation/master
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --batch 6 .reference/charts/game-extracted artifacts/evaluation/remaster
 ```
 
-评估 HumanPlanner 时，使用直接批量入口，只计算这套算法：
-
-```powershell
-dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --batch-human 5 .reference/charts/game-extracted artifacts/evaluation/human-master
-dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --batch-human 6 .reference/charts/game-extracted artifacts/evaluation/human-remaster
-```
-
-输出同样是 `summary.json`，其中 `planner` 标明求解器。所有生成入口均使用 `HumanPlanner`；实现与验证范围见[配置与动作规划](HUMAN-PLANNER.md)。不要运行其他难度后再丢弃结果。
-
-两个难度分别生成上传包，再分别上传到同一评估账号。每次使用新的输出目录：
+每个目录中的 `summary.json` 记录求解器及逐曲结果。两个难度分别生成上传包，再分别上传到同一评估账号。每次使用新的输出目录：
 
 ```powershell
 python tools/diving_fish.py prepare artifacts/evaluation/master/summary.json artifacts/diving-fish/run-001-master
 python tools/diving_fish.py prepare artifacts/evaluation/remaster/summary.json artifacts/diving-fish/run-001-remaster
 ```
 
-对照报告必须明确选择求解器：
+如果使用已有的历史对照报告，需要指定取哪一侧的成绩。当前批量命令直接生成 `summary.json`。
 
 ```powershell
 python tools/diving_fish.py prepare artifacts/evaluation/master/comparison.json artifacts/diving-fish/run-001-master --side candidate

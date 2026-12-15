@@ -1,4 +1,4 @@
-# DX 达成率
+# DX 达成率、分数与 Rating
 
 播放时显示减分制达成率。含 Break 的谱面从 `101.0000%` 开始，没有 Break 从 `100.0000%` 开始。空谱面显示 `100.0000%`。
 
@@ -33,11 +33,15 @@ Break 的分档如下；表中的 2600 等是传统分值标识，DX 额外分�
 
 例如，只有一颗 Break 的谱面判为 Perfect 2nd 后是 `100.7500%`，判为 Great 后是 `80.4000%`。三个普通 Tap 中 Miss 一颗后是 `66.6666%`，不会四舍五入为 `66.6667%`。
 
+## DX 分数
+
+每颗音符的 Critical Perfect、Perfect、Great、Good 或 Miss 分别计 3、2、1、0、0 分。最高 DX 分数为音符数乘以 3。代码中的 `AchievementGrade.Perfect` 对应界面的 Critical Perfect，Fast/Late Perfect 子档对应 Perfect。
+
 ## 播放状态
 
 [`PlaybackSession`](../../src/MaiPlay.Core/PlaybackSession.cs) 持有 `Achievement`。每个最终事件只计分一次，`Started` 不计分；Hold、TouchHold 和 Slide 在各自最终事件发生时更新达成率。重复推进同一时间或音频位置短暂回退不会重复扣分。
 
-Auto Play 提交理想 Perfect，达成率保持初始值。算法模式接收区域或接触日志，按真实最终等级扣分；无输入的音符由各自状态机自然 Miss，全谱 Miss 时为 `0.0000%`。重新开始清空损失，恢复满达成率。
+Auto Play 提交理想 Perfect，达成率保持初始值。算法模式接收生成手顺、手部轨迹、区域或接触日志，按真实最终等级扣分；无输入的音符由各自状态机自然 Miss，全谱 Miss 时为 `0.0000%`。重新开始清空损失，恢复满达成率。
 
 `AchievementState.Apply` 的调用约定是每个音符只提交一次最终判定，最终结算由游玩状态机和 `PlaybackSession` 保证。该模块只负责减分，不负责输入匹配和时间判定。
 
