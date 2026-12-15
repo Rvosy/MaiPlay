@@ -12,7 +12,16 @@ namespace MaiPlay.Rendering;
 /// <summary>Draws the current audio-clock instant; never advances chart time itself.</summary>
 public sealed partial class GameView : Control
 {
-    public Chart? Chart { get; set; }
+    public Chart? Chart
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            _deadlines = BuildDeadlines(value);
+        }
+    }
     public PlaybackSession? Session { get; set; }
     internal double Ending { get; set; } = -1;
     public double Time { get; set; }
@@ -65,6 +74,7 @@ public sealed partial class GameView : Control
     private Func<double, PlayerPose>? _motion;
     private readonly ReplayScene _scene = new();
     private readonly List<ChartNote> _visible = [];
+    private double[] _deadlines = [];
     private readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromSeconds(1d / 24) };
     private readonly System.Diagnostics.Stopwatch _idleClock = new();
     private bool AnimateIdle => Layout != ViewLayout.Flat && (WaitingForPlan || Session == null) && RenderFailure == null;
@@ -282,8 +292,12 @@ public sealed partial class GameView : Control
         Text(context, "达成率", new Point(0, -.32), .20, MutedBrush);
         Text(context, Session?.Achievement.DisplayText ?? "—", new Point(0, .13), .48, Brushes.White);
         _visible.Clear();
-        foreach (var note in Chart.Notes)
+        var (first, end) = NoteRange();
+        for (var i = first; i < end; i++)
+        {
+            var note = Chart.Notes[i];
             if (Visible(note)) _visible.Add(note);
+        }
         foreach (var note in _visible)
             if (note.Kind == NoteKind.Slide) DrawSlide(context, note);
         DrawEachLines(context);
@@ -301,7 +315,7 @@ public sealed partial class GameView : Control
             }
         }
         DrawTouchBorders(context);
-        DrawJudgements(context);
+        DrawJudgements(context, first, end);
     }
 
     private void DrawArena(DrawingContext context)

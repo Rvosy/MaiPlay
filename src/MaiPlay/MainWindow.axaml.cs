@@ -82,6 +82,11 @@ public sealed partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, e) => _heldFrameKeys.Remove(e.Key), RoutingStrategies.Tunnel);
         Deactivated += (_, _) => _heldFrameKeys.Clear();
+        PropertyChanged += (_, change) =>
+        {
+            if (change.Property == WindowStateProperty && change.OldValue is WindowState.Minimized && !_closed)
+                UpdateFrame(Playfield.Time);
+        };
     }
 
     internal async Task InitializeAsync(string[] arguments)

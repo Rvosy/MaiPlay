@@ -68,7 +68,7 @@ public sealed partial class MainWindow
             catch (Exception ex) { ShowError($"无法播放笑声：{ex.Message}"); }
         }
         Playfield.Ending = elapsed;
-        Playfield.InvalidateVisual();
+        if (WindowState != WindowState.Minimized) Playfield.InvalidateVisual();
         var duration = animate ? laughStart + PlayerModel.LaughDuration : AllPerfect.TitleDuration;
         if (elapsed >= duration)
             StopEnding();
@@ -88,6 +88,8 @@ public sealed partial class MainWindow
     private void UpdateFrame(double time)
     {
         Playfield.Time = time;
+        // 最小化期间照常推进音频与判定。失焦但仍能看到的窗口保持正常刷新。
+        if (WindowState == WindowState.Minimized) return;
         Playfield.InvalidateVisual();
         if (_session != null) Score.Update(_session);
         var duration = _audioReady ? _audio.Duration : _session?.Chart.Duration ?? 0;

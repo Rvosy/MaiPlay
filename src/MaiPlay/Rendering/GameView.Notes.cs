@@ -7,6 +7,43 @@ namespace MaiPlay.Rendering;
 
 public sealed partial class GameView
 {
+    private const double SlideJudgementLifetime = .5;
+
+    // 按起拍排序的谱面中，长按和 Slide 可跨过许多短音。前缀最大截止时间允许
+    // 在拖动进度条后直接二分定位，仍保留未结束的长音和尾判。乱序输入沿用全量绘制。
+    private static double[] BuildDeadlines(Chart? chart)
+    {
+        if (chart == null) return [];
+        var notes = chart.Notes;
+        var deadlines = new double[notes.Count];
+        var latest = double.NegativeInfinity;
+        for (var i = 0; i < notes.Count; i++)
+        {
+            if (i > 0 && notes[i].Time < notes[i - 1].Time) return [];
+            latest = Math.Max(latest, PlaybackSession.MissDeadline(notes[i]));
+            deadlines[i] = latest;
+        }
+        return deadlines;
+    }
+
+    internal (int First, int End) NoteRange()
+    {
+        if (Chart == null) return (0, 0);
+        var notes = Chart.Notes;
+        if (_deadlines.Length == 0) return (0, notes.Count);
+        var cutoff = Math.Min(Time, Session?.Time ?? Time) - SlideJudgementLifetime
+            - NoteMotion.SlideClearTime - 2 * PlaybackSession.LogicStep;
+        var first = Array.BinarySearch(_deadlines, cutoff);
+        if (first < 0) first = ~first;
+        else while (first > 0 && _deadlines[first - 1] == cutoff) first--;
+        var lead = Math.Max(NoteMotion.TapLeadIn(TapSpeed),
+            Math.Max(NoteMotion.TouchLeadIn(TouchSpeed), NoteMotion.SlideLeadIn(TapSpeed)));
+        var until = Time + Math.Max(lead, HeadJudgements.EarlyInputWindow) + PlaybackSession.LogicStep;
+        var end = first;
+        while (end < notes.Count && notes[end].Time <= until) end++;
+        return (first, end);
+    }
+
     private bool Visible(ChartNote n)
     {
         var appeared = n.Kind switch
@@ -174,17 +211,18 @@ public sealed partial class GameView
                 Sprite(context, $"WifiSkins/wifi{SkinSprites.Variant(note)}_{i}.png", WifiPositions[i], mirrorX: true);
     }
 
-    private void DrawJudgements(DrawingContext context)
+    private void DrawJudgements(DrawingContext context, int first, int end)
     {
-        if (Chart is null) return;
-        foreach (var n in Chart.Notes)
+        if (Chart is null || Session is null) return;
+        for (var index = first; index < end; index++)
         {
-            var result = Session?.GetResult(n);
+            var n = Chart.Notes[index];
+            var result = Session.GetResult(n);
             if (result is null) continue;
             var miss = result.Kind == PlaybackEventKind.Miss;
             var elapsed = Time - result.Time;
             if (n.Kind == NoteKind.Slide) elapsed -= NoteMotion.SlideClearTime;
-            var lifetime = n.Kind == NoteKind.Slide ? .5 : .35;
+            var lifetime = n.Kind == NoteKind.Slide ? SlideJudgementLifetime : .35;
             if (elapsed < 0 || elapsed > lifetime) continue;
             var p = n.Kind is NoteKind.Touch or NoteKind.TouchHold ? TouchPosition(n.TouchArea, n.StartPosition)
                 : RingPosition(n.Kind == NoteKind.Slide ? n.EndPosition : n.StartPosition);

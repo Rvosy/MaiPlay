@@ -14,6 +14,27 @@ namespace MaiPlay.Tests;
 public sealed class PlayfieldRenderingTests
 {
     [AvaloniaFact]
+    public void NoteRangePreservesLongNotesJudgementsAndEarlierFramesAfterSeek()
+    {
+        var chart = SimaiParser.ParseChart("(120){4}1h[#4],2,3,4,5,6,7,8,2,3,4,5,6,7,8,1,E", first: 1);
+        var session = new PlaybackSession(chart, PlayMode.AutoPlay);
+        var view = new GameView { Chart = chart, Session = session };
+        foreach (var time in new[] { 4.8, 5.28, 6.5, 1.1, 8.2, .5 })
+        {
+            session.Seek(time);
+            view.Time = time;
+            var (first, end) = view.NoteRange();
+            foreach (var note in chart.Notes)
+                if (NoteMotion.AppearTime(note, view.TapSpeed, view.TouchSpeed) <= time && time <= note.EndTime + .35)
+                    Assert.InRange(note.Id, first, end - 1);
+            if (time == 6.5) Assert.True(first > 0);
+            if (time < 5) Assert.True(end < chart.Notes.Count);
+        }
+        view.Chart = chart with { Notes = chart.Notes.Reverse().ToArray() };
+        Assert.Equal((0, chart.Notes.Count), view.NoteRange());
+    }
+
+    [AvaloniaFact]
     public void CoverIsCenterCroppedAndDimmedOnlyInsideThePlayfield()
     {
         // 宽图的白色正方形恰好位于中心。拉伸整张图或从一侧裁剪都会露出黑边。
