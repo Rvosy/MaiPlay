@@ -103,20 +103,21 @@ internal sealed class ReplayScene : IDisposable
             var state = (session.Chart, session.Achievement.DisplayText, session.Combo);
             if (_songState != state)
             {
+                // 全屏重绘与成绩局部更新共用同一块画布，保证文字栅格化的原点一致。
+                var area = CabinetModel.ScoreArea;
+                _score ??= new(area.Size);
+                using (var score = _score.CreateDrawingContext())
+                using (score.PushTransform(Matrix.CreateTranslation(-area.X, -area.Y)))
+                    CabinetModel.DrawScore(score, session);
                 if (_songState?.Chart != session.Chart)
                 {
                     _song ??= new(new PixelSize(992, 364));
                     using (var song = _song.CreateDrawingContext())
-                        CabinetModel.DrawSong(song, session, Cover);
+                        CabinetModel.DrawSong(song, session.Chart, Cover, _score);
                     songUpdate = _song;
                 }
                 else
                 {
-                    var area = CabinetModel.ScoreArea;
-                    _score ??= new(area.Size);
-                    using (var score = _score.CreateDrawingContext())
-                    using (score.PushTransform(Matrix.CreateTranslation(-area.X, -area.Y)))
-                        CabinetModel.DrawScore(score, session);
                     songUpdate = _score;
                     songArea = area;
                 }

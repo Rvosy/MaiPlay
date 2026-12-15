@@ -27,9 +27,8 @@ internal static class CabinetModel
         dc.DrawImage(cover, new((w - edge) / 2, (h - edge) / 2, edge, edge), target);
     }
 
-    internal static void DrawSong(DrawingContext dc, PlaybackSession session, IImage? cover)
+    internal static void DrawSong(DrawingContext dc, Chart chart, IImage? cover, IImage score)
     {
-        var chart = session.Chart;
         var accent = DifficultyColors[Math.Clamp(chart.Difficulty, 0, DifficultyColors.Length - 1)];
         dc.DrawRectangle(accent, null, new(0, 0, 992, 364), 18, 18);
         dc.DrawRectangle(Shell, null, new(10, 10, 344, 344), 12, 12);
@@ -48,7 +47,7 @@ internal static class CabinetModel
         Label(dc, "Lv " + chart.Level, 870, 53, 68, Display, 207);
         dc.DrawRectangle(Display, null, new(364, 105, 618, 89), 12, 12);
         Label(dc, chart.Title, 673, 149, 61, Brushes.White, 595);
-        DrawScore(dc, session);
+        dc.DrawImage(score, ScoreArea.ToRect(1));
     }
 
     internal static readonly PixelRect ScoreArea = new(364, 203, 618, 151);
