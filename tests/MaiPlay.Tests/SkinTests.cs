@@ -1002,7 +1002,7 @@ public sealed class SkinTests
         // 判定线外的星头仍然可见，越过玻璃圆周的部分由圆屏网格裁掉。
         Assert.False(blank.SequenceEqual(Frame(3.4)));
         Assert.False(blank.SequenceEqual(Frame(3.7)));
-        Assert.True(blank.SequenceEqual(Frame(4.3)));
+        AssertSameScene(blank, Frame(4.3));
     }
 
     [Fact]

@@ -19,8 +19,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: 编译应用与测试
+        run: dotnet build MaiPlay.slnx -c Release
+
       - name: 运行测试
-        run: dotnet test tests/MaiPlay.Tests -c Release
+        run: dotnet test tests/MaiPlay.Tests -c Release --no-build --blame-hang-timeout 90s --blame-hang-dump-type none
 
       - name: 构建 Windows x64 自包含应用
         run: |
