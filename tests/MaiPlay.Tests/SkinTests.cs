@@ -646,9 +646,9 @@ public sealed class SkinTests
             var page = (Control)window.Content!;
             window.Content = null;
             host.Content = page;
-            host.Show();
             var chart = Environment.GetEnvironmentVariable("MAIPLAY_TEST_CHART");
             Initialize(window, chart is null ? [] : [chart]);
+            host.Show();
             var field = window.FindControl<GameView>("Playfield")!;
             Assert.Equal(PlayMode.Algorithm, field.Session?.Mode);
             Assert.False(field.HasHandMotion);
@@ -664,9 +664,11 @@ public sealed class SkinTests
             Assert.False(window.FindControl<Button>("PlayButton")!.IsEnabled);
             var path = Path.Combine(FindWorkspace(), "artifacts", "third-person");
             Directory.CreateDirectory(path);
+            // 待机动画会持续安排重绘。跳过后台定时器，截图时显式布局和绘制。
+            void ProcessCallbacks() => Avalonia.Threading.Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Default);
             void Draw(string name)
             {
-                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                ProcessCallbacks();
                 host.UpdateLayout();
                 using var bitmap = new RenderTargetBitmap(new PixelSize(1220, 820));
                 bitmap.Render(host);
@@ -685,7 +687,7 @@ public sealed class SkinTests
             calculate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             while (Equals(calculate.Content, "取消计算"))
             {
-                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                ProcessCallbacks();
                 Thread.Sleep(5);
             }
             Assert.True(field.HasHandMotion);
