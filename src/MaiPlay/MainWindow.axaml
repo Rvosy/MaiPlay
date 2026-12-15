@@ -49,11 +49,37 @@
           <Grid RowDefinitions="*,Auto" RowSpacing="8">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <Grid RowDefinitions="Auto,Auto,Auto" VerticalAlignment="Top" Margin="0,0,18,0">
-                <StackPanel Spacing="6">
-                  <StackPanel x:Name="SideTitle" Spacing="3" Margin="0,0,0,6">
-                    <TextBlock x:Name="SideSongTitle" Classes="section" Text="{Binding #SongTitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongTitle.Text}" />
-                    <TextBlock Classes="caption" Text="{Binding #SongSubtitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongSubtitle.Text}" />
-                  </StackPanel>
+                <StackPanel Spacing="4">
+                  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10">
+                    <Border Width="52" Height="52" CornerRadius="5" ClipToBounds="True" Background="{StaticResource ControlFill}">
+                      <Grid>
+                        <PathIcon x:Name="CoverPlaceholder" Width="20" Height="23" Foreground="{StaticResource Accent}"
+                                  Data="M 9,3 L 23,0 L 23,17 C 23,22 13,24 13,19 C 13,16 17,14 20,15 L 20,6 L 12,8 L 12,21 C 12,26 2,28 2,23 C 2,20 6,18 9,19 Z" />
+                        <Image x:Name="SongCover" Stretch="UniformToFill" AutomationProperties.Name="曲绘" />
+                      </Grid>
+                    </Border>
+                    <StackPanel x:Name="SideTitle" Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                      <TextBlock x:Name="SideSongTitle" Classes="section" Text="{Binding #SongTitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongTitle.Text}" />
+                      <TextBlock Classes="caption" Text="{Binding #SongSubtitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongSubtitle.Text}" />
+                    </StackPanel>
+                    <StackPanel x:Name="SongMetadata" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,3,0,0" VerticalAlignment="Center">
+                      <Grid ColumnDefinitions="26,*" Height="20" ColumnSpacing="6">
+                        <TextBlock Text="谱师" Classes="caption" />
+                        <TextBlock x:Name="DesignerText" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
+                      </Grid>
+                      <WrapPanel ItemWidth="100" ItemHeight="20">
+                        <Grid ColumnDefinitions="26,*" ColumnSpacing="6">
+                          <TextBlock Text="BPM" Classes="caption" />
+                          <TextBlock x:Name="BpmText" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
+                        </Grid>
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                          <TextBlock Text="歌曲 ID" Classes="caption" />
+                          <TextBlock x:Name="SongIdText" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
+                        </Grid>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Grid>
+                  <Border Height="1" Background="{StaticResource Line}" Margin="0,0,0,3" />
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="达成率" Classes="caption" />
                     <TextBlock x:Name="ModeLabel" Grid.Column="1" Classes="caption" Text="算法游玩" />
@@ -66,7 +92,7 @@
                     <TextBlock Grid.Column="1" Grid.Row="1" x:Name="RatingText" HorizontalAlignment="Right" IsVisible="False" />
                   </Grid>
                 </StackPanel>
-                <Grid Grid.Row="1" Margin="0,8,0,0" RowDefinitions="24,24,24,24,24,24" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <Grid Grid.Row="1" Margin="0,2,0,0" RowDefinitions="22,22,22,22,22,22" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                   <Ellipse Grid.Row="0" Height="8" Width="8" Fill="#F6CD67" />
                   <TextBlock Grid.Row="0" Grid.Column="1" Text="Critical Perfect" />
                   <TextBlock Grid.Row="0" Grid.Column="2" x:Name="CriticalPerfectText" Classes="digits" Text="0" />
@@ -84,7 +110,7 @@
                   <TextBlock Grid.Row="4" Grid.Column="2" x:Name="MissText" Classes="digits" Text="0" />
                   <TextBlock Grid.Row="5" Grid.ColumnSpan="3" x:Name="PlayfieldTiming" Classes="caption" />
                 </Grid>
-                <StackPanel Grid.Row="2" Margin="0,8,0,0" Spacing="8">
+                <StackPanel Grid.Row="2" Margin="0,3,0,0" Spacing="4">
                   <TextBlock x:Name="NoteProgressText" Classes="caption" />
                   <ProgressBar x:Name="NoteProgress" Height="4" Background="{StaticResource Line}" Foreground="{StaticResource Accent}" />
                 </StackPanel>

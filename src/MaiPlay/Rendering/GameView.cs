@@ -34,7 +34,7 @@ public sealed class GameView : Control
             _motion = value is { Hands.Count: > 0 } ? PlayerMotion.ForReplay(value) : null;
         }
     }
-    internal void LoadCover(string directory) => _scene.LoadCover(directory);
+    internal IImage? Cover { get => _scene.Cover; set => _scene.Cover = value; }
     public ViewLayout Layout
     {
         get;

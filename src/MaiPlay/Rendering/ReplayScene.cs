@@ -24,26 +24,14 @@ internal sealed class ReplayScene : IDisposable
     internal double IdleTime { get; set; }
     internal string? Failure => _failure;
 
-    private Avalonia.Media.Imaging.Bitmap? _cover;
-
-    public void LoadCover(string directory)
+    internal IImage? Cover
     {
-        _songState = null;
-        _cover?.Dispose();
-        _cover = null;
-        foreach (var name in new[] { "jacket", "cover", "bg" })
-            foreach (var extension in new[] { ".png", ".jpg", ".jpeg" })
-            {
-                var path = Path.Combine(directory, name + extension);
-                if (!File.Exists(path)) continue;
-                try
-                {
-                    using var file = File.OpenRead(path);
-                    _cover = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(file, 512);
-                    return;
-                }
-                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"无法加载封面 {path}: {ex}"); }
-            }
+        get;
+        set
+        {
+            field = value;
+            _songState = null;
+        }
     }
 
     public void Draw(DrawingContext dc, Size size, ViewLayout layout, CameraSettings camera,
@@ -107,7 +95,7 @@ internal sealed class ReplayScene : IDisposable
                 {
                     _song ??= new(new PixelSize(992, 364));
                     using (var song = _song.CreateDrawingContext())
-                        CabinetModel.DrawSong(song, session, _cover);
+                        CabinetModel.DrawSong(song, session, Cover);
                     songUpdate = _song;
                 }
                 else
@@ -170,8 +158,6 @@ internal sealed class ReplayScene : IDisposable
         _renderer?.Dispose();
         _renderer = null;
         _songState = null;
-        _cover?.Dispose();
-        _cover = null;
         _screen?.Dispose();
         _screen = null;
         _score?.Dispose();

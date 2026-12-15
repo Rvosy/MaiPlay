@@ -44,6 +44,7 @@ public sealed record ChartNote
 public sealed record Chart(string Title, string Artist, string Designer, int Difficulty, string Level,
     IReadOnlyList<ChartNote> Notes, double Duration)
 {
+    public (double Min, double Max)? BpmRange { get; init; }
     public string DifficultyName => Difficulty switch
     {
         1 => "Easy", 2 => "Basic", 3 => "Advanced", 4 => "Expert", 5 => "Master", 6 => "Re:Master", 7 => "Original", _ => $"Level {Difficulty}"
@@ -51,7 +52,10 @@ public sealed record Chart(string Title, string Artist, string Designer, int Dif
 }
 
 public sealed record Song(string Directory, string ChartPath, string? AudioPath, string Title,
-    string Artist, IReadOnlyList<Chart> Charts);
+    string Artist, IReadOnlyList<Chart> Charts)
+{
+    public string? SongId { get; init; }
+}
 
 public sealed record PlaybackEvent(PlaybackEventKind Kind, ChartNote Note, double Time)
 {

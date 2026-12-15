@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using MaiPlay.Audio;
@@ -66,7 +67,7 @@ public sealed partial class MainWindow : Window
         _audio.PlaybackFailed += e => Dispatcher.UIThread.Post(() => AudioFailure(e));
         _sounds.PlaybackFailed += e => Dispatcher.UIThread.Post(() => ShowError($"音效设备错误：{e.Message}"));
         Opened += async (_, _) => await InitializeAsync(Environment.GetCommandLineArgs().Skip(1).ToArray());
-        Closed += (_, _) => { _closed = true; _planning?.Cancel(); SaveSettings(); _sounds.Dispose(); _laugh.Dispose(); _audio.Dispose(); _skin?.Dispose(); };
+        Closed += (_, _) => { _closed = true; _planning?.Cancel(); SaveSettings(); SetCover(null); _sounds.Dispose(); _laugh.Dispose(); _audio.Dispose(); _skin?.Dispose(); };
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, e) => _heldFrameKeys.Remove(e.Key), RoutingStrategies.Tunnel);
         Deactivated += (_, _) => _heldFrameKeys.Clear();
@@ -155,6 +156,38 @@ public sealed partial class MainWindow : Window
         if (startupWarnings.Count > 0) ShowError(string.Join("\n", startupWarnings));
     }
 
+    private static Bitmap? LoadCover(string directory)
+    {
+        foreach (var name in new[] { "jacket", "cover", "bg" })
+            foreach (var extension in new[] { ".png", ".jpg", ".jpeg" })
+            {
+                var path = Path.Combine(directory, name + extension);
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    using var file = File.OpenRead(path);
+                    return Bitmap.DecodeToWidth(file, 512);
+                }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"无法加载封面 {path}: {ex}"); }
+            }
+        return null;
+    }
+
+    // 侧栏和机台副屏共用曲绘，切换到 2D 或释放三维场景不影响侧栏。
+    private void SetCover(Bitmap? cover)
+    {
+        var previous = SongCover.Source as Bitmap;
+        SongCover.Source = Playfield.Cover = cover;
+        CoverPlaceholder.IsVisible = cover is null;
+        previous?.Dispose();
+    }
+
+    private static void ShowMetadata(TextBlock field, string? value)
+    {
+        field.Text = string.IsNullOrWhiteSpace(value) ? "—" : value;
+        ToolTip.SetTip(field, value);
+    }
+
     private async Task LoadSongAsync(string path, int? difficulty = null)
     {
         if (_loading) return;
@@ -178,7 +211,8 @@ public sealed partial class MainWindow : Window
                 : choices.LastOrDefault(x => x.Chart.Difficulty <= 5) ?? choices.LastOrDefault();
             if (_closed) return;
             _musicPath = song.AudioPath;
-            Playfield.LoadCover(song.Directory);
+            SetCover(LoadCover(song.Directory));
+            ShowMetadata(SongIdText, song.SongId);
             SongTitle.Text = song.Title;
             SongSubtitle.Text = song.Artist;
             ToolTip.SetTip(SongTitle, song.ChartPath);
@@ -219,6 +253,13 @@ public sealed partial class MainWindow : Window
         Playfield.WaitingForPlan = NeedsPlan;
         RefreshView();
         Playfield.Time = 0;
+        ShowMetadata(DesignerText, chart.Designer);
+        ShowMetadata(BpmText, chart.BpmRange switch
+        {
+            (var min, var max) when min != max => FormattableString.Invariant($"{min:0.###}–{max:0.###}"),
+            (var bpm, _) => FormattableString.Invariant($"{bpm:0.###}"),
+            null => null
+        });
         ToolTip.SetTip(DifficultyPicker, $"{chart.Notes.Count} 个音符 · {FormatTime(chart.Duration)} · {chart.Designer}");
         _audioReady = false;
         ClearError();
@@ -677,6 +718,8 @@ public sealed partial class MainWindow : Window
     {
         Playfield.Layout = _settings.Layout;
         SideTitle.IsVisible = _settings.Layout is ViewLayout.FirstPerson or ViewLayout.Dual;
+        Grid.SetRow(SongMetadata, SideTitle.IsVisible ? 1 : 0);
+        Grid.SetColumn(SongMetadata, SideTitle.IsVisible ? 0 : 1);
         FlatButton.Classes.Set("selected", _settings.Layout == ViewLayout.Flat);
         FirstPersonButton.Classes.Set("selected", _settings.Layout == ViewLayout.FirstPerson);
         ThirdPersonButton.Classes.Set("selected", _settings.Layout == ViewLayout.ThirdPerson);

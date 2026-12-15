@@ -56,7 +56,7 @@ def convert(path):
         return symbol+str(n['end'])
     groups=defaultdict(list); expected=[]
     for n in notes: groups[n['tick']].append(n)
-    events=[]
+    events={}
     for tick,group in sorted(groups.items()):
         tokens=[]; used=set()
         for n in group:
@@ -86,10 +86,16 @@ def convert(path):
         for n in group:
             if 'chain' in n and n['line'] not in used:
                 tokens.append(str(n['pos'])+'?'+make_slide(n,seconds,shape)); expected.append(slide_expected(n,seconds))
-        events.append((seconds(tick),'/'.join(tokens)))
-    output='('+num(bpms[0][1])+')'
+        events[tick]='/'.join(tokens)
+    # 保留长条或星星中途的变速。曲尾之后的 BPM 不延长谱面。
+    last_end=max((n['end'] for n in expected),default=0)
+    for tick,bpm in dict(bpms).items():
+        if seconds(tick)<=last_end:
+            events[tick]='('+num(bpm)+')'+events.get(tick,'')
+    output=''
     previous=0.0
-    for t,token in events:
+    for tick,token in sorted(events.items()):
+        t=seconds(tick)
         if t>previous: output+='{#'+num(t-previous)+'},\n'
         output+=token;previous=t
     output+='\nE\n'
@@ -98,7 +104,7 @@ def convert(path):
            'segments':sum(n['segments'] for n in expected),
            'sumTime':sum(n['time'] for n in expected),'sumEnd':sum(n['end'] for n in expected),
            'sumSlideStart':sum(n['start'] for n in expected if n['kind']=='Slide'),
-           'lastEnd':max((n['end'] for n in expected),default=0),'controls':dict(controls)}
+           'lastEnd':last_end,'controls':dict(controls)}
     return output,stats
 
 def make_slide(n,seconds,shape):
@@ -139,7 +145,8 @@ def main():
         version_id=root.findtext('AddVersion/id');version_name=versions[version_id]
         directory=song_directory(songid,root.findtext('name/str',''),version_id,version_name)
         dest=args.output/directory;dest.mkdir(parents=True,exist_ok=True)
-        fields=['&title='+root.findtext('name/str',''),'&artist='+root.findtext('artistName/str',''),'&first=0']
+        fields=['&title='+root.findtext('name/str',''),'&artist='+root.findtext('artistName/str',''),
+                '&songid='+str(int(songid)),'&first=0']
         record={'id':songid,'directory':directory,'versionId':version_id,'version':version_name,'title':root.findtext('name/str'),'source':str(xml),'cue':root.findtext('cueName/id'),'charts':[],'errors':[]}
         for i,entry in enumerate(root.findall('notesData/Notes')):
             name=entry.findtext('file/path',''); ma=xml.parent/name

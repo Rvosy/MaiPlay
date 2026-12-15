@@ -17,6 +17,34 @@ public class CoreParsingTests
     }
 
     [Fact]
+    public void SongInfoUsesDifficultyTempoChangesAndIgnoresLocalNoteDurations()
+    {
+        var song = SimaiParser.ParseSong("""
+            &title=Tempo
+            &id=123
+            &des=默认谱师
+            &des_4=
+            &inote_4=(120){4}1h[240#4:1],2,E
+            &des_5=谱师
+            &inote_5=(165){4}1,(88.8)2,|| (500)
+            (180.5)3,(120)4,E
+            """, "011663_曲名");
+        Assert.Equal("123", song.SongId);
+        Assert.Equal("默认谱师", song.Charts[0].Designer);
+        Assert.Equal((120d, 120d), song.Charts[0].BpmRange);
+        Assert.Equal("谱师", song.Charts[1].Designer);
+        Assert.Equal((88.8, 180.5), song.Charts[1].Mirror(ChartMirror.Horizontal).BpmRange);
+    }
+
+    [Theory]
+    [InlineData("011663_系ぎて", "11663")]
+    [InlineData("music000383", "383")]
+    [InlineData("39", null)]
+    [InlineData("HandReplay", null)]
+    public void SongNumberFollowsLibraryDirectoryNames(string folder, string? id) =>
+        Assert.Equal(id, SimaiParser.ParseSong("(120)1,E", folder).SongId);
+
+    [Fact]
     public void BreakAndExBelongToTheirHeadOrTrail()
     {
         var chart = SimaiParser.ParseChart("(120){4}1bx-5[4:1],2-6b[4:1],3hbx[4:1],E");

@@ -49,6 +49,7 @@ public static class SimaiParser
         var title = fields.GetValueOrDefault("title", Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar)));
         if (string.IsNullOrWhiteSpace(title)) title = "Untitled";
         var artist = fields.GetValueOrDefault("artist", "");
+        var designer = fields.GetValueOrDefault("des", "");
         var first = fields.TryGetValue("first", out var offset) ? Number(offset, "first") : 0;
         var charts = new List<Chart>();
         foreach (var field in fields.Where(f => f.Key.StartsWith("inote_", StringComparison.OrdinalIgnoreCase)))
@@ -61,7 +62,7 @@ public static class SimaiParser
             try
             {
                 charts.Add(ParseChart(field.Value, difficultyFirst, title, artist,
-                    fields.GetValueOrDefault($"des_{difficulty}", fields.GetValueOrDefault("des", "")),
+                    fields.TryGetValue($"des_{difficulty}", out var name) && name.Length > 0 ? name : designer,
                     difficulty, fields.GetValueOrDefault($"lv_{difficulty}", "")));
             }
             catch (ChartParseException ex)
@@ -83,7 +84,23 @@ public static class SimaiParser
             audio = audioFiles.FirstOrDefault(p => Path.GetFileNameWithoutExtension(p).Equals("track", StringComparison.OrdinalIgnoreCase));
             if (audio == null && audioFiles.Length == 1) audio = audioFiles[0];
         }
-        return new(directory, chartPath, audio, title, artist, charts.OrderBy(c => c.Difficulty).ToArray());
+        return new(directory, chartPath, audio, title, artist, charts.OrderBy(c => c.Difficulty).ToArray())
+        {
+            SongId = ReadSongId(fields, directory)
+        };
+    }
+
+    private static string? ReadSongId(Dictionary<string, string> fields, string directory)
+    {
+        foreach (var key in new[] { "songid", "song_id", "id" })
+            if (fields.TryGetValue(key, out var id) && id.Length > 0) return id;
+
+        // 转换曲库使用「编号_曲名」，原始曲目目录使用 music 加编号。
+        var folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
+        var match = Regex.Match(folder, @"^(?:music([0-9]+)$|([0-9]+)_)", RegexOptions.IgnoreCase);
+        if (!match.Success) return null;
+        var number = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+        return number.TrimStart('0') is { Length: > 0 } digits ? digits : "0";
     }
 
     public static Chart ParseChart(string text, double first = 0, string title = "Untitled", string artist = "",
@@ -95,7 +112,7 @@ public static class SimaiParser
         if (!double.IsFinite(reader.Time) || notes.Any(n => !double.IsFinite(n.Time) || !double.IsFinite(n.EndTime)))
             throw new ChartParseException("谱面时间溢出，请检查 BPM 和音符时长。");
         return new(title, artist, designer, difficulty, level, notes,
-            Math.Max(reader.Time, notes.Count == 0 ? 0 : notes.Max(n => n.EndTime)));
+            Math.Max(reader.Time, notes.Count == 0 ? 0 : notes.Max(n => n.EndTime))) { BpmRange = reader.BpmRange };
     }
 
     private static double Number(string value, string label)
@@ -115,6 +132,7 @@ public static class SimaiParser
         private double? _fixedStep;
         private readonly List<ChartNote> _notes = [];
         public double Time { get; private set; }
+        public (double Min, double Max)? BpmRange { get; private set; }
 
         public Reader(string text, double first)
         {
@@ -157,6 +175,9 @@ public static class SimaiParser
                 if (Current == '(')
                 {
                     _bpm = Positive(ReadBracket('(', ')'), "BPM");
+                    BpmRange = BpmRange is { } range
+                        ? (Math.Min(range.Min, _bpm), Math.Max(range.Max, _bpm))
+                        : (_bpm, _bpm);
                     continue;
                 }
                 if (Current == '{')

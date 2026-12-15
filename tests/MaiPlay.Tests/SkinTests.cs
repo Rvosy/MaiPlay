@@ -578,6 +578,83 @@ public sealed class SkinTests
     }
 
     [Fact]
+    public void SidebarFollowsDifficultyAndClearsPreviousSongMetadata()
+    {
+        _ = AvaloniaReady.Value;
+        var old = Environment.GetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY");
+        var profile = Directory.CreateTempSubdirectory("maiplay-info-");
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new Avalonia.Threading.AvaloniaSynchronizationContext());
+        Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", profile.FullName);
+        var window = new MainWindow();
+        var host = new Window { Width = 960, Height = 720, Background = window.Background, SystemDecorations = SystemDecorations.None };
+        try
+        {
+            var folder = profile.CreateSubdirectory("011663_Tempo");
+            File.WriteAllText(Path.Combine(folder.FullName, "maidata.txt"), """
+                &title=Tempo
+                &artist=MaiPlay
+                &des=默认谱师
+                &inote_4=(120)1,E
+                &des_5=BEYOND THE MEMORiES
+                &inote_5=(88.8)1,(180)2,E
+                """);
+            File.Copy(Path.Combine(AppSettings.AssetDirectory("Light2-星鹿"), "TapSkins", "tap.png"),
+                Path.Combine(folder.FullName, "jacket.png"));
+            Initialize(window, [folder.FullName]);
+            var page = window.Content;
+            window.Content = null;
+            host.Content = page;
+            host.Show();
+            string? Text(string name) => window.FindControl<TextBlock>(name)!.Text;
+            var image = window.FindControl<Image>("SongCover")!;
+            var field = window.FindControl<GameView>("Playfield")!;
+            var cover = Assert.IsType<Bitmap>(image.Source);
+            Assert.Same(cover, field.Cover);
+            Assert.Equal("11663", Text("SongIdText"));
+            Assert.Equal("BEYOND THE MEMORiES", Text("DesignerText"));
+            Assert.Equal("88.8–180", Text("BpmText"));
+            foreach (var view in new[] { "DualButton", "FlatButton", "ThirdPersonButton", "FirstPersonButton" })
+            {
+                window.FindControl<Button>(view)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                host.UpdateLayout();
+                Assert.True(image.IsEffectivelyVisible);
+                Assert.True(window.FindControl<TextBlock>("BpmText")!.IsEffectivelyVisible);
+                Assert.Same(cover, image.Source);
+                if (view is "DualButton" or "FlatButton")
+                {
+                    var path = Path.Combine(FindWorkspace(), "artifacts", "song-info");
+                    Directory.CreateDirectory(path);
+                    using var bitmap = new RenderTargetBitmap(new PixelSize(960, 720));
+                    bitmap.Render(host);
+                    bitmap.Save(Path.Combine(path, view + ".png"));
+                }
+            }
+            window.FindControl<ComboBox>("DifficultyPicker")!.SelectedIndex = 0;
+            Assert.Equal("默认谱师", Text("DesignerText"));
+            Assert.Equal("120", Text("BpmText"));
+            Assert.Same(cover, image.Source);
+            var other = Path.Combine(profile.FullName, "maidata.txt");
+            File.WriteAllText(other, "(160)2,E");
+            Initialize(window, [other]);
+            Assert.Null(image.Source);
+            Assert.Null(field.Cover);
+            Assert.True(window.FindControl<PathIcon>("CoverPlaceholder")!.IsVisible);
+            Assert.Equal("—", Text("DesignerText"));
+            Assert.Equal("—", Text("SongIdText"));
+            Assert.Equal("160", Text("BpmText"));
+        }
+        finally
+        {
+            host.Close();
+            window.Close();
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+            Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", old);
+            profile.Delete(true);
+        }
+    }
+
+    [Fact]
     public void ChartMirrorPickerReplansFromTheOriginalAndClearsOldHands()
     {
         _ = AvaloniaReady.Value;
@@ -1175,16 +1252,13 @@ public sealed class SkinTests
             Assert.False(flat.SequenceEqual(overShoulder));
             field.Camera.Reset(.97f, .25f, 17);
             var wide = Draw("wide");
-            var cover = Directory.CreateTempSubdirectory("maiplay-cover-");
-            try
+            using (var cover = new Bitmap(Path.Combine(AppSettings.AssetDirectory("Light2-星鹿"), "TapSkins", "tap.png")))
             {
-                File.Copy(Path.Combine(AppSettings.AssetDirectory("Light2-星鹿"), "TapSkins", "tap.png"), Path.Combine(cover.FullName, "bg.png"));
-                field.LoadCover(cover.FullName);
+                field.Cover = cover;
                 Assert.False(wide.SequenceEqual(Draw("cover")));
-                field.LoadCover(directory);
+                field.Cover = null;
                 AssertSameScene(wide, Draw("no-cover"));
             }
-            finally { cover.Delete(true); }
             field.Camera.Reset();
             field.Time = session.FinishTime;
             field.Ending = .5;
