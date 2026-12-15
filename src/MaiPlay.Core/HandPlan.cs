@@ -23,8 +23,8 @@ public sealed record HandPlan(Chart Chart, IReadOnlyList<HandTrack> Tracks, Hand
     IReadOnlyList<PlannedStroke> Strokes, IReadOnlyList<PlaybackEvent> Results, decimal Achievement, int DXScore,
     IReadOnlyList<HandPlanGap> Gaps)
 {
-    public int BigPCount => Results.Count(e => e.Grade == AchievementGrade.Perfect);
-    public int SmallPCount => Results.Count(e => e.Grade != AchievementGrade.Perfect &&
+    public int CriticalPerfectCount => Results.Count(e => e.Grade == AchievementGrade.Perfect);
+    public int PerfectCount => Results.Count(e => e.Grade != AchievementGrade.Perfect &&
         PlaybackEvent.KindFor(e.Grade) == PlaybackEventKind.Perfect);
     public bool IsAp => Results.Count > 0 && Results.Count == Chart.Notes.Count &&
         Results.All(e => PlaybackEvent.KindFor(e.Grade) == PlaybackEventKind.Perfect);

@@ -21,9 +21,9 @@ public sealed class PlannerComparisonTests
     public void ImprovementCannotHideLowerAchievementOrMoreGaps()
     {
         var baseline = new PlannerComparison.Metrics("partial", 99, 100m, 299, 1, 1, new Dictionary<NoteKind, int>(), null);
-        Assert.Equal("improved", PlannerComparison.Change(baseline, baseline with { BigPCount = 100, Gaps = 0 }));
+        Assert.Equal("improved", PlannerComparison.Change(baseline, baseline with { CriticalPerfectCount = 100, Gaps = 0 }));
         Assert.Equal("regressed", PlannerComparison.Change(baseline, baseline with { Achievement = 99.99m }));
-        Assert.Equal("mixed", PlannerComparison.Change(baseline, baseline with { BigPCount = 100, Gaps = 2 }));
+        Assert.Equal("mixed", PlannerComparison.Change(baseline, baseline with { CriticalPerfectCount = 100, Gaps = 2 }));
         Assert.Equal("unchanged", PlannerComparison.Change(baseline, baseline with { Seconds = 20 }));
     }
 

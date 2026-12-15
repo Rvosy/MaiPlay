@@ -129,7 +129,7 @@ internal sealed class SlideJudgements
         const double frame = 1.0 / 60;
         var distance = Math.Abs(difference);
         var perfectWindow = 14 * frame + Math.Min(tailTime / 4, 22 * frame);
-        // 上游默认关闭 SubdivideSlideJudgeGrade；所有 Slide Perfect 子档最终按大P结算。
+        // 上游默认关闭 SubdivideSlideJudgeGrade；所有 Slide Perfect 子档最终按 Critical Perfect 结算。
         if (distance <= perfectWindow + BoundaryTolerance) return AchievementGrade.Perfect;
         var fast = difference < 0;
         if (distance <= 21 * frame + BoundaryTolerance) return fast ? AchievementGrade.FastGreat : AchievementGrade.LateGreat;

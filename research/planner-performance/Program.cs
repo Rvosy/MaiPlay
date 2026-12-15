@@ -51,7 +51,7 @@ foreach (var item in cases)
             plan.Achievement, plan.DXScore
         }, json));
         runs.Add(new { seconds = timer.Elapsed.TotalSeconds, cpuSeconds, allocatedBytes, fingerprint,
-            bigPCount = plan.BigPCount, plan.Achievement, plan.DXScore,
+            criticalPerfectCount = plan.CriticalPerfectCount, plan.Achievement, plan.DXScore,
             gaps = plan.Gaps.Count, speedLimitViolations = plan.Diagnostics?.Movement.SpeedLimitViolations });
         Console.WriteLine($"{chart.Title} [{item.Difficulty}] #{run + 1}: {timer.Elapsed.TotalSeconds:F3}s, CPU {cpuSeconds:F3}s, {allocatedBytes / 1048576d:F1} MiB");
     }

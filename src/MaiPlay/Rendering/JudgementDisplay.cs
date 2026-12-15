@@ -2,39 +2,32 @@ using MaiPlay.Core;
 
 namespace MaiPlay.Rendering;
 
-public enum JudgementFamily { BigP, SmallP, Great, Good, Miss }
+public enum JudgementFamily { CriticalPerfect, Perfect, Great, Good, Miss }
 
 // Grade-to-sprite mappings follow MajdataPlay dc19722, JudgeTextDisplayer and SlideOK (GPL-3.0).
 public static class JudgementDisplay
 {
-    public static JudgementFamily Family(AchievementGrade grade) => grade == AchievementGrade.Perfect ? JudgementFamily.BigP
+    public static JudgementFamily Family(AchievementGrade grade) => grade == AchievementGrade.Perfect ? JudgementFamily.CriticalPerfect
         : PlaybackEvent.KindFor(grade) switch
         {
-            PlaybackEventKind.Perfect => JudgementFamily.SmallP,
+            PlaybackEventKind.Perfect => JudgementFamily.Perfect,
             PlaybackEventKind.Great => JudgementFamily.Great,
             PlaybackEventKind.Good => JudgementFamily.Good,
             _ => JudgementFamily.Miss
         };
 
-    public static string NoteLabel(ChartNote note)
-    {
-        var name = note.Kind == NoteKind.Slide ? "星星" : note.IsStar ? "星头" : note.Kind.ToString();
-        if (!note.IsBreak) return name;
-        return note.Kind == NoteKind.Slide || note.IsStar ? $"绝赞{name}" : $"绝赞 {name}";
-    }
-
     public static string Label(AchievementGrade grade) => grade switch
     {
-        AchievementGrade.Perfect => "大P",
-        AchievementGrade.FastPerfect2nd or AchievementGrade.LatePerfect2nd => "小P 2nd",
-        AchievementGrade.FastPerfect3rd or AchievementGrade.LatePerfect3rd => "小P 3rd",
+        AchievementGrade.Perfect => "CRITICAL PERFECT",
+        AchievementGrade.FastPerfect2nd or AchievementGrade.LatePerfect2nd => "PERFECT 2nd",
+        AchievementGrade.FastPerfect3rd or AchievementGrade.LatePerfect3rd => "PERFECT 3rd",
         AchievementGrade.FastGreat2nd or AchievementGrade.LateGreat2nd => "GREAT 2nd",
         AchievementGrade.FastGreat3rd or AchievementGrade.LateGreat3rd => "GREAT 3rd",
         AchievementGrade.TooFast => "TOO FAST",
         _ => PlaybackEvent.KindFor(grade).ToString().ToUpperInvariant()
     };
 
-    public static string Timing(PlaybackEvent result) => Family(result.Grade) is JudgementFamily.BigP or JudgementFamily.Miss ? ""
+    public static string Timing(PlaybackEvent result) => Family(result.Grade) is JudgementFamily.CriticalPerfect or JudgementFamily.Miss ? ""
         : result.IsFast ? "FAST" : result.IsLate ? "LATE" : "";
 
     public static string JudgeSprite(ChartNote note, AchievementGrade grade)

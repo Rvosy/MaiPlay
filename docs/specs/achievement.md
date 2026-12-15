@@ -16,15 +16,15 @@
 
 没有 Break 时，公式的第二项为 0。所有 Break 合计提供 1 个百分点，不是每颗 Break 各提供 1 个百分点。使用 `decimal` 计算，显示前向下截断至小数点后四位，保留 `%`。
 
-普通音符的大P和小P都不扣基础分，Great 各档扣 20%，Good 扣 50%，Miss 和 TooFast 扣全部。Fast/Late 方向不改变减分；EX、EACH 标记不改变权重。传入的是已经确定的最终判定，本模块不决定 EX 的判定升级或命中窗口。
+普通音符的 Critical Perfect 和 Perfect 都不扣基础分，Great 各档扣 20%，Good 扣 50%，Miss 和 TooFast 扣全部。Fast/Late 方向不改变减分；EX、EACH 标记不改变权重。传入的是已经确定的最终判定，本模块不决定 EX 的判定升级或命中窗口。
 
 Break 的分档如下；表中的 2600 等是传统分值标识，DX 额外分按独立列计算。
 
 | 判定 | 传统分值标识 | 基础分损失 | DX 额外分损失 |
 |---|---:|---:|---:|
-| 大P（`Perfect`） | 2600 | 0 | 0 |
-| 小P（Fast/Late Perfect 2nd） | 2550 | 0 | 25 |
-| 小P（Fast/Late Perfect 3rd） | 2500 | 0 | 50 |
+| Critical Perfect（`Perfect`） | 2600 | 0 | 0 |
+| Fast/Late Perfect 2nd | 2550 | 0 | 25 |
+| Fast/Late Perfect 3rd | 2500 | 0 | 50 |
 | Fast/Late Great | 2000 | 500 | 60 |
 | Fast/Late Great 2nd | 1500 | 1000 | 60 |
 | Fast/Late Great 3rd | 1250 | 1250 | 60 |
@@ -35,15 +35,15 @@ Break 的分档如下；表中的 2600 等是传统分值标识，DX 额外分�
 
 ## DX 分数
 
-大P、小P、Great 分别计 3、2、1 分，Good 和 Miss 计 0 分。`AchievementGrade.Perfect` 对应大P，Fast/Late Perfect 子档对应小P。
+Critical Perfect、Perfect、Great 分别计 3、2、1 分，Good 和 Miss 计 0 分。`AchievementGrade.Perfect` 对应 Critical Perfect，Fast/Late Perfect 子档对应 Perfect。
 
-全曲只有大P和小P即为 AP。在此基础上，绝赞（Break）全大P即为 AP+。AP+ 时达成率达到理论值，有绝赞为 101.0000%，没有绝赞为 100.0000%。普通音符的小P仍会扣 DX 分。只有全大P时 DX 分才达到理论值，即总物量 × 3。
+全曲只有 Critical Perfect 和 Perfect 即为 AP。在此基础上，所有 Break 都判为 Critical Perfect 即为 AP+。AP+ 时达成率达到理论值，有 Break 为 101.0000%，没有 Break 为 100.0000%。只有每颗音符都拿到 Critical Perfect 时，DX 分才达到理论值，即总物量 × 3。
 
 ## 播放状态
 
 [`PlaybackSession`](../../src/MaiPlay.Core/PlaybackSession.cs) 持有 `Achievement`。每个最终事件只计分一次，`Started` 不计分；Hold、TouchHold 和 Slide 在各自最终事件发生时更新达成率。重复推进同一时间或音频位置短暂回退不会重复扣分。
 
-Auto Play 按全大P结算，达成率保持初始值。算法模式接收生成手顺、手部轨迹、区域或接触日志，按真实最终等级扣分；无输入的音符由各自状态机自然 Miss，全谱 Miss 时为 `0.0000%`。重新开始清空损失，恢复满达成率。
+Auto Play 将所有音符判为 Critical Perfect，达成率保持初始值。算法模式接收生成手顺、手部轨迹、区域或接触日志，按真实最终等级扣分；无输入的音符由各自状态机自然 Miss，全谱 Miss 时为 `0.0000%`。重新开始清空损失，恢复满达成率。
 
 `AchievementState.Apply` 的调用约定是每个音符只提交一次最终判定，最终结算由游玩状态机和 `PlaybackSession` 保证。该模块只负责减分，不负责输入匹配和时间判定。
 
@@ -57,6 +57,6 @@ Auto Play 按全大P结算，达成率保持初始值。算法模式接收生成
 
 批量验证按选定难度计算 B50。同一次库扫描中版本编号最大的两个版本归入新曲，其余为旧曲；这两个编号必须从完整曲库确定，不能从失败重试子集推断。旧曲按 Rating 取前 35，新曲取前 15，缺额不跨组补齐。同一谱面身份只计一次，标准与 DX 的不同谱面路径分别保留。跨难度汇总时须保留难度编号作为谱面身份的一部分。
 
-报告同时保存 B50、理论上限、全曲 Rating 合计、平均达成率和未通过音符。B50 封顶不代表所有谱面全大P，错误不能因为没有进入 B50 而省略。缺少版本或定数的谱面单独计入排除数。失败重试子集的 B50 必须标明范围，不作为整库 B50。
+报告同时保存 B50、理论上限、全曲 Rating 合计、平均达成率和未通过音符。B50 封顶不代表所有谱面都拿到 DX 分理论值，错误不能因为没有进入 B50 而省略。缺少版本或定数的谱面单独计入排除数。失败重试子集的 B50 必须标明范围，不作为整库 B50。
 
 `RatingTests` 验证分档边界、100.5% 封顶、四位截断、35/15 名额、谱面去重和新曲缺额。

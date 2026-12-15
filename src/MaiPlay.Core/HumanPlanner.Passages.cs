@@ -81,7 +81,7 @@ public static partial class HumanPlanner
         var up = strike.Frames[^1];
         var position = CabinetGeometry.ButtonFace(up.Position);
         Motion? Fit(Motion path, double end) =>
-            FitSlide(position, end - HeadJudgements.TapBigPWindow, path, deadline, model);
+            FitSlide(position, end - HeadJudgements.TapCriticalWindow, path, deadline, model);
         if (Fit(slide, up.Time) is { } original) return (strike, original);
 
         // 收紧弧线仍须通过原轨道的判定队列。缩短按键停留只在常规接法来不及时尝试。

@@ -33,7 +33,7 @@ python tools/diving_fish.py prepare artifacts/evaluation/master/comparison.json 
 - 仅支持[官方转换曲库](OFFICIAL-CHARTS.md)的编号目录，通过歌曲编号获取水鱼的准确标题和 SD/DX 类型。标题以水鱼为准，例如编号 383 对应 `Link(CoF)`。
 - 仅接收 Simai 难度 5、6，对应水鱼 `level_index` 3、4。其他难度列入 `excluded`；上传入口也会拒绝含其他难度的旧上传包。找不到歌曲、难度或音符总数不同的谱面列入 `excluded`，不猜测映射。音符总数相同仍不能证明两个版本的谱面完全一致。
 - `partial` 的整曲实际成绩照常上传；求解异常和缺少难度不伪造为零分。排除项会缩小评估范围，需要逐轮对照。
-- AP+ 对应 `fc` 的 `app`，AP 对应 `ap`。旧报告只给全大P的谱面标 `app`，其余留空。单人算法没有联机同步成绩，`fs` 留空。这些空值也会覆盖账号的旧标记。
+- AP+ 对应 `fc` 的 `app`，AP 对应 `ap`。旧报告只给 DX 分达到理论值的谱面标 `app`，其余留空。单人算法没有联机同步成绩，`fs` 留空。这些空值也会覆盖账号的旧标记。
 
 上传前查看 `bundle.json` 的曲目、数量和排除项。不要混用不同算法或不同轮次的报告。
 

@@ -1,21 +1,21 @@
 # MaiPlay 开发约定
 
-通用协作规则沿用全局 `AGENTS.md`。
+通用协作规则沿用全局 `AGENTS.md`。本项目统一使用 `main`，除非用户明确要求，不新建分支。
 
-## 项目知识与验证
+## 游戏术语
 
-- [文档总览](docs/README.md)：项目文档入口。
-- `docs/specs/`：当前行为、契约与不变量；`docs/adr/`：重要架构选择及原因。
-- `tests/`：行为验证；基准测试按 `benchmarks/` 目录约定组织。
-- `research/`：实验、历史记录与对应证据。保留测量条件、适用范围，区分已实现、已验证和已发布。
+- 界面、判定明细和报告沿用舞萌 DX 的名称，如 Critical Perfect、Perfect、Break 和 Slide。代码字段写全称，避免自造缩写。
+- 玩家说的「大P」「小P」分别指 Critical Perfect 和 Perfect。口头叫法只作理解参考，不用来改名，也不把 Critical Perfect 缩写成 CP。
+- README 和使用指南面向熟悉游戏的玩家。讲打法时用星星、一笔画、预处理、对拍、籼米等社区常用词。引用界面时按控件原文写。
+- AP+ 和 DX 分理论值分开判断。判定枚举、计分规则和两者的区别见[达成率与 DX 分数](docs/specs/achievement.md)。
 
-普通 Bug 通常只需修复和回归验证。长期行为契约变化时更新 Spec，重要且长期的架构取舍变化时更新 ADR。简化现有设计前，先核对 Spec、ADR、兼容性要求和历史原因。
+## 开发与验证
 
-优先运行相关局部测试或产品 Harness；涉及共享基础设施、跨模块行为或较大风险时扩大验证范围。
+- 从[文档总览](docs/README.md)查找行为契约和架构决策。修改判定或手顺前核对 `docs/specs/` 和 `docs/adr/`。长期契约变化更新对应 Spec，重要架构取舍变化更新 ADR。
+- [开发指南](docs/guide/development.md)列出构建、回放和批量评估命令。改手顺时用 GameplayHarness 回放，分别核对逐音判定、运动约束和已解状态。
+- `research/` 和 `reports/` 保留原始实验条件与结果。区分已实现、已验证和已发布的行为。
 
-## Git 与发布
-
-- 统一使用 `main` 主分支；除非用户明确要求，不新建其他分支。
-- 提交使用 Conventional Commits，描述用中文写明具体变化。一个提交表达一个完整意图，不机械拆分紧密相关的修改。
-- 完成前检查最终差异，移除本次引入的意外或无关内容。
-- 不泄漏凭据。未经明确要求，不执行 force push、历史重写、生产部署、生产数据修改等高风险操作。
+```sh
+dotnet test tests/MaiPlay.Tests -c Release
+dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --plan samples/HandReplay artifacts/hand-demo 4
+```

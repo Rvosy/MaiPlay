@@ -61,7 +61,7 @@ internal sealed record EndingCelebration(HandReplay Replay, double Start)
             t.Frames.Count + 1) > HandReplay.MaximumSamples) return null;
         if (!model.Analyze(tracks).SatisfiesMotionConstraints) return null;
         var replay = new HandReplay(tracks, plan.Replay);
-        // 即使两次都拿到大P，也不能让庆祝抢走原谱的按下沿。
+        // 即使两次都拿到 Critical Perfect，也不能让庆祝抢走原谱的按下沿。
         var verified = PlanVerification.Replay(plan.Chart, replay, token);
         return verified.Results.SequenceEqual(plan.Results) ? new(replay, start) : null;
     }

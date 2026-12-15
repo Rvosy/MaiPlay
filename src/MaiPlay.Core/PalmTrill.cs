@@ -29,7 +29,7 @@ internal static class PalmTrill
             token.ThrowIfCancellationRequested();
             end -= (end - i) % 4;
             var first = i;
-            if (delay > 0 && Math.Abs(step - delay) <= 2 * (HeadJudgements.TapBigPWindow - PlaybackSession.LogicStep))
+            if (delay > 0 && Math.Abs(step - delay) <= 2 * (HeadJudgements.TapCriticalWindow - PlaybackSession.LogicStep))
                 while (first >= 4 && Single(first - 4) && OnBeat(first - 3) && OnBeat(first - 2) &&
                     OnBeat(first - 1) && OnBeat(first) && Key(first - 4) == Key(first - 3) && Adjacent(first - 2))
                     first -= 4;

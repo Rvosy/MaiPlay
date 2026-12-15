@@ -264,7 +264,7 @@ internal static class WifiExit
                 tracks.Add(track);
             }
             if (tracks.Count != 2) continue;
-            // 确认整谱中同拍 Touch 也全部拿到大P，才把原先逐个点按改记为覆盖。
+            // 确认整谱中同拍 Touch 也全部拿到 Critical Perfect，才把原先逐个点按改记为覆盖。
             if (TechniqueVerification.Replace(plan, tracks.ToArray(), added, model, token,
                 replaced: touchIds, covered: covered) is { } result) return result;
         }

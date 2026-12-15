@@ -23,9 +23,9 @@ public sealed class ExpertBatchTests
             Assert.Equal(1, summary.GetProperty("dxScoreMaxCount").GetInt32());
             Assert.Equal("dx-score-max", chart.GetProperty("status").GetString());
             Assert.Equal(2, chart.GetProperty("notes").GetInt32());
-            Assert.Equal(2, chart.GetProperty("bigPCount").GetInt32());
-            Assert.Equal(0, chart.GetProperty("smallPCount").GetInt32());
-            Assert.Equal(0, summary.GetProperty("nonBigPCount").GetInt32());
+            Assert.Equal(2, chart.GetProperty("criticalPerfectCount").GetInt32());
+            Assert.Equal(0, chart.GetProperty("perfectCount").GetInt32());
+            Assert.Equal(0, summary.GetProperty("nonCriticalPerfectCount").GetInt32());
             Assert.Equal(100, chart.GetProperty("achievement").GetDecimal());
             Assert.Equal(6, chart.GetProperty("dxScore").GetInt32());
             Assert.True(summary.GetProperty("totalRating").GetInt32() > 0);

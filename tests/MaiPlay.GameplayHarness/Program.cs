@@ -30,7 +30,7 @@ if (args.Length >= 3 && args[0] is "--plan" or "--plan-human")
         File.WriteAllText(Path.Combine(output, "results.json"), JsonSerializer.Serialize(new
         {
             chart.Title, chart.Difficulty, chart.Level, notes = chart.Notes.Count,
-            plan.BigPCount, plan.SmallPCount, plan.IsAp, plan.IsApPlus, plan.IsDxScoreMax,
+            plan.CriticalPerfectCount, plan.PerfectCount, plan.IsAp, plan.IsApPlus, plan.IsDxScoreMax,
             inspected.IsExecutable, inspected.IsSolved, plan.Achievement, plan.DXScore,
             seconds = watch.Elapsed.TotalSeconds, plan.Strokes, plan.Gaps,
             diagnostics = new
@@ -42,7 +42,7 @@ if (args.Length >= 3 && args[0] is "--plan" or "--plan-human")
             },
             results = plan.Results.Select(e => new { e.Note.Id, e.Note.Kind, e.Note.Time, e.Note.Source, e.Grade, e.DifferenceSeconds, e.Reason })
         }, options));
-        Console.WriteLine($"{chart.Title}: {plan.Achievement:F4}%，大P {plan.BigPCount}/{chart.Notes.Count}，模型内可执行 {inspected.IsExecutable}，已解 {inspected.IsSolved}，{watch.Elapsed.TotalSeconds:F2}s");
+        Console.WriteLine($"{chart.Title}: {plan.Achievement:F4}%，Critical Perfect {plan.CriticalPerfectCount}/{chart.Notes.Count}，模型内可执行 {inspected.IsExecutable}，已解 {inspected.IsSolved}，{watch.Elapsed.TotalSeconds:F2}s");
         var movement = inspected.Diagnostics!.Movement;
         Console.WriteLine($"手部圆碰撞 {movement.Collisions.Count} 次 / {movement.Collisions.Seconds:F4}s，超速 {movement.SpeedLimitViolations} 段。");
         foreach (var error in plan.Errors.Take(30)) Console.WriteLine($"#{error.Note.Id} {error.Note.Time:F3}s {error.Note.Source}: {error.Grade} {error.Reason}");

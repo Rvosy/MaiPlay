@@ -312,9 +312,9 @@ public sealed class SkinTests
             var update = typeof(MainWindow).GetMethod("UpdateFrame", flags)!;
             session.Seek(session.FinishTime + .1);
             update.Invoke(window, [session.FinishTime + .1]);
-            Assert.Equal("2", window.FindControl<TextBlock>("BigPText")!.Text);
+            Assert.Equal("2", window.FindControl<TextBlock>("CriticalPerfectText")!.Text);
             Assert.Equal("2 / 2 NOTES", window.FindControl<TextBlock>("NoteProgressText")!.Text);
-            foreach (var name in new[] { "SmallPText", "GreatText", "GoodText", "MissText" })
+            foreach (var name in new[] { "PerfectText", "GreatText", "GoodText", "MissText" })
                 Assert.Equal("0", window.FindControl<TextBlock>(name)!.Text);
             var missed = new PlaybackSession(chart, PlayMode.Algorithm);
             missed.Seek(missed.FinishTime + .1);
@@ -325,7 +325,7 @@ public sealed class SkinTests
             typeof(MainWindow).GetField("_session", flags)!.SetValue(window, session);
             session.Seek(0);
             update.Invoke(window, [0d]);
-            Assert.Equal("0", window.FindControl<TextBlock>("BigPText")!.Text);
+            Assert.Equal("0", window.FindControl<TextBlock>("CriticalPerfectText")!.Text);
             Assert.Equal("0 / 2 NOTES", window.FindControl<TextBlock>("NoteProgressText")!.Text);
 
             void Press(Key key, object? source = null) => typeof(MainWindow).GetMethod("OnKeyDown", flags | System.Reflection.BindingFlags.DeclaredOnly)!.Invoke(window,
@@ -394,7 +394,7 @@ public sealed class SkinTests
                     window.FindControl<NumericUpDown>("VisualOffsetInput")!],
                 [window.FindControl<ComboBox>("ModePicker")!, window.FindControl<TextBlock>("InputLogHint")!,
                     window.FindControl<TextBlock>("InputHistoryText")!, window.FindControl<TextBlock>("ResultDetails")!,
-                    window.FindControl<TextBlock>("StarProgressText")!]
+                    window.FindControl<TextBlock>("SlideProgressText")!]
             };
             // Show a plain headless host so templates and visual descendants attach.
             // MainWindow itself stays unopened: its startup loader and audio never run.
@@ -430,7 +430,7 @@ public sealed class SkinTests
             AssertVisible(window.FindControl<ComboBox>("PlaybackRatePicker")!);
             AssertVisible(window.FindControl<Button>("PreviousFrameButton")!);
             AssertVisible(window.FindControl<Button>("NextFrameButton")!);
-            foreach (var name in new[] { "BigPText", "SmallPText", "GreatText", "GoodText", "MissText", "NoteProgressText", "SideSongTitle" })
+            foreach (var name in new[] { "CriticalPerfectText", "PerfectText", "GreatText", "GoodText", "MissText", "NoteProgressText", "SideSongTitle" })
                 AssertVisible(window.FindControl<TextBlock>(name)!);
             AssertVisible(window.FindControl<Button>("FullscreenButton")!);
             field.Chart = SimaiParser.ParseChart("(120){4}1,2,E", first: 1);
@@ -608,7 +608,8 @@ public sealed class SkinTests
             }
             Assert.True(field.HasHandMotion);
             Assert.Same(vertical, field.Session!.Chart);
-            Assert.Equal("AP+  2 / 2", window.FindControl<TextBlock>("PlanBigPText")!.Text);
+            Assert.Equal("AP+", window.FindControl<TextBlock>("PlanApText")!.Text);
+            Assert.Equal("2 / 2", window.FindControl<TextBlock>("PlanCriticalPerfectText")!.Text);
             Assert.Contains(field.HandReplay!.Events, e => e.IsDown && e.Area == "4" && e.Channel == InputChannel.Button);
             picker.SelectedIndex = 2;
             Assert.False(field.HasHandMotion);

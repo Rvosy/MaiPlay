@@ -33,7 +33,7 @@ internal static class Handoff
             var path = Directory.CreateDirectory(Path.Combine(output, gapMs.ToString())).FullName;
             File.WriteAllText(Path.Combine(path, "hands.json"), JsonSerializer.Serialize(new InputLog { Hands = tracks }, options));
             data.Add(new { gapMs, from, to, notes = chart.Notes.Count, finals = results.Length,
-                bigPCount = results.Count(e => e.Grade == AchievementGrade.Perfect), session.DXScore,
+                criticalPerfectCount = results.Count(e => e.Grade == AchievementGrade.Perfect), session.DXScore,
                 failed = results.Where(e => e.Grade != AchievementGrade.Perfect).Select(e => new { e.Note.Id, e.Grade }),
                 motion.SpeedLimitViolations, collisions = motion.Collisions.Count, motion.TotalDistanceMillimeters,
                 motion.ProjectedCrossingSeconds, peakDuringExchange = tracks.Max(track => track.Frames.Zip(track.Frames.Skip(1))

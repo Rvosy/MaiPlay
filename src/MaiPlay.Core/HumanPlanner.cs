@@ -618,7 +618,7 @@ public static partial class HumanPlanner
             return offsets;
         }
         if (prepared.TimedStrikes?.Contains(demand.Id) == true)
-            offsets.Add(-HeadJudgements.TapBigPWindow);
+            offsets.Add(-HeadJudgements.TapCriticalWindow);
         foreach (var shift in shifts)
         {
             // 同位外键还没到时，提前摸 A 会把这一次触摸边沿交给外键，Touch 自身反而没输入。

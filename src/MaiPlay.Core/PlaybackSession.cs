@@ -159,7 +159,7 @@ public sealed class PlaybackSession
             };
             Completed++;
             Combo++;
-            // 上游 BelowCP 模式保留实测偏差，大P不计入 FAST/LATE。
+            // 上游 BelowCP 模式保留实测偏差，Critical Perfect 不计入 FAST/LATE。
             if (item.Grade != AchievementGrade.Perfect)
             {
                 if (item.IsFast) FastCount++;

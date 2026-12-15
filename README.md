@@ -81,7 +81,7 @@ flowchart TD
 | 移动速度 | 当 `路程 > 可用时间 × 速度上限` 时淘汰该动作。超过偏好速度但仍能赶到时，增加移动代价。 |
 | 连打与转向 | 同手复击间隔低于偏好值（默认 125 ms）时增加代价。`ExitTurnCost` 用上一动作的末速度与下一次位移的夹角估算惯性影响。夹角超过 90° 后，折返越急、空档越短，代价越高。 |
 | 交叉与避让 | 双手同时接触时，[碰撞检测](src/MaiPlay.Core/HandCollisionAnalyzer.cs)计算相邻关键帧之间两手的最近距离。手部圆重叠会阻止分配，左右手投影交叉只影响排序。 |
-| 接触覆盖 | 已有动作可能顺带完成其他音符。[覆盖检查](src/MaiPlay.Core/DemandCoverageProbe.cs)用已有输入单独回放目标音符，如果能打出大P，就不再为这个音符增加缺口代价，最终成绩仍由整谱判定。 |
+| 接触覆盖 | 已有动作可能顺带完成其他音符。[覆盖检查](src/MaiPlay.Core/DemandCoverageProbe.cs)用已有输入单独回放目标音符，如果能打出 Critical Perfect，就不再为这个音符增加缺口代价，最终成绩仍由整谱判定。 |
 
 ### 束搜索与剪枝
 
@@ -101,7 +101,7 @@ flowchart TD
 
 ### 判定反馈与局部重排
 
-候选完成回放后，`Better` 依次比较碰撞数、超速段数、没拿到大P的音符数、达成率、缺口数和搜索代价。前一项相同才比较下一项，因此即使全大P，动作超速或双手碰撞也会影响取舍。
+候选完成回放后，`Better` 依次比较碰撞数、超速段数、没拿到 Critical Perfect 的音符数、达成率、缺口数和搜索代价。前一项相同才比较下一项，因此即使 DX 分达到理论值，动作超速或双手碰撞也会影响取舍。
 
 [判定反馈](src/MaiPlay.Core/PlannerTimingFeedback.cs)沿输入来源追溯误触或漏判。提前触发时可以缩小接触面、提前离区或推迟落手。持续占键挡住下一次头判时，可以将导致占键的连扫改为抬手点按。
 
@@ -121,10 +121,10 @@ flowchart TD
 `PlanRoute` 在每次搜索后检查星星能否换手、做[预处理](src/MaiPlay.Core/SlowSlide.cs)，或用[一只手同时划两颗星星](src/MaiPlay.Core/SharedSlides.cs)。`PlanAdaptive` 选定全曲手顺后，`Plan` 再根据键型和两手的回位时间尝试邪道。
 
 - [对拍](src/MaiPlay.Core/PalmAlternation.cs)适用于每两键相邻、前后两组方向相反的快串。逐颗交替打来不及回手时，求解器会尝试在内屏交替落掌，逐颗核对触区的触发时间。
-- [掐键](src/MaiPlay.Core/PinchStrike.cs)利用外键和内屏的响应时间差。默认按两帧（约 33 ms）估算，两次输入都要落在各自的大P判定窗内。
+- [掐键](src/MaiPlay.Core/PinchStrike.cs)利用外键和内屏的响应时间差。默认按两帧（约 33 ms）估算，两次输入都要落在各自的 Critical Perfect 判定窗内。
 - [内外籼米](src/MaiPlay.Core/PalmTrill.cs)用于超高速相邻交互。每四颗一轮，外手扫两键，内手一掌接两颗，给外手留出回位时间。求解器会核对整段的拍距和回手时间，短交互仍按逐颗交替处理。
 
-[动作替换](src/MaiPlay.Core/TechniqueVerification.cs)要求目标音符全大P，其他音符保持原判或变成大P，并通过速度与碰撞检查。最后，[离屏回手](src/MaiPlay.Core/HandPreparation.cs)根据前后动作安排加减速、绕行和预备手位。只有按键和触屏事件逐条一致，才能沿用已有判定。
+[动作替换](src/MaiPlay.Core/TechniqueVerification.cs)要求目标音符全部判为 Critical Perfect，其他音符保持原判或提升到 Critical Perfect，并通过速度与碰撞检查。最后，[离屏回手](src/MaiPlay.Core/HandPreparation.cs)根据前后动作安排加减速、绕行和预备手位。只有按键和触屏事件逐条一致，才能沿用已有判定。
 
 ### 回放与导出
 
@@ -134,9 +134,9 @@ flowchart TD
 - [PlayerMotion](src/MaiPlay.Core/PlayerMotion.cs) 将面板坐标转换到三维空间，根据手掌位置和朝向推算手腕，再通过两段式逆运动学求出肘部位置。部分动作会参考三维姿势检查双臂干涉，音符判定始终使用接触事件。
 - [离线工具](tests/MaiPlay.GameplayHarness/Program.cs)将双手轨迹写入 `hands.json`，将逐音符判定、成绩和诊断写入 `results.json`。
 
-全曲只有大P和小P就是 **AP**。在此基础上，绝赞全大P就是 **AP+**。有绝赞的谱面打到 AP+，达成率就是理论值 101.0000%。普通音符每出一个小P，DX 分仍会少 1 分。
+全曲只有 Critical Perfect 和 Perfect 就是 **AP**。在 AP 的基础上，所有 Break 都拿到 Critical Perfect 才是 **AP+**。有 Break 的谱面此时达成率为 101.0000%，但普通音符每出一个 Perfect，DX 分仍会少 1 分。
 
-求解器的目标是**全大P**，也就是 **DX 分理论值（MAX-0）**。`isSolved` 还要求双手没有动作缺口，并且通过移速和碰撞检查。束搜索会舍弃部分候选，未解的谱面仍可能有可行手顺。速度上限和手掌尺寸均为估算值，运动模型没有覆盖全部关节活动范围和体力限制。
+求解器以 **DX 分理论值（MAX-0）** 为目标，每颗音符都要拿到 Critical Perfect。`isSolved` 还要求双手没有动作缺口，并且通过移速和碰撞检查。束搜索会舍弃部分候选，未解的谱面仍可能有可行手顺。速度上限和手掌尺寸均为估算值，运动模型没有覆盖全部关节活动范围和体力限制。
 
 [算法细节与参数](docs/HUMAN-PLANNER.md) · [各类打法的适用条件](docs/TECHNIQUES.md) · [输入日志格式](docs/INPUT-REPLAY.md) · [手顺导出与复查](docs/guide/development.md#手顺导出与复查)
 

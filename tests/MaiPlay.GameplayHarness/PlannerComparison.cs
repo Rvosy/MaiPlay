@@ -109,13 +109,13 @@ internal static class PlannerComparison
             var plan = planner(chart);
             var inspected = WithMotionDiagnostics(plan);
             return new(plan.IsDxScoreMax ? "dx-score-max" : "partial",
-                plan.BigPCount, plan.Achievement, plan.DXScore,
+                plan.CriticalPerfectCount, plan.Achievement, plan.DXScore,
                 plan.Gaps.Count, watch.Elapsed.TotalSeconds,
                 plan.Errors.GroupBy(e => e.Note.Kind).ToDictionary(g => g.Key, g => g.Count()), null,
                 inspected.Diagnostics!.Movement, plan.Diagnostics?.MovementCost,
                 plan.Diagnostics?.Patterns, plan.Diagnostics?.TechniqueUsage,
                 inspected.IsExecutable, inspected.IsSolved, inspected.Diagnostics.SlideConnections)
-            { IsAp = plan.IsAp, IsApPlus = plan.IsApPlus, SmallPCount = plan.SmallPCount };
+            { IsAp = plan.IsAp, IsApPlus = plan.IsApPlus, PerfectCount = plan.PerfectCount };
         }
         catch (Exception error)
         {
@@ -135,8 +135,8 @@ internal static class PlannerComparison
     internal static string Change(Metrics baseline, Metrics candidate)
     {
         if (baseline.Status == "error" || candidate.Status == "error") return "error";
-        var improved = candidate.BigPCount > baseline.BigPCount || candidate.Achievement > baseline.Achievement || candidate.DXScore > baseline.DXScore || candidate.Gaps < baseline.Gaps;
-        var regressed = candidate.BigPCount < baseline.BigPCount || candidate.Achievement < baseline.Achievement || candidate.DXScore < baseline.DXScore || candidate.Gaps > baseline.Gaps;
+        var improved = candidate.CriticalPerfectCount > baseline.CriticalPerfectCount || candidate.Achievement > baseline.Achievement || candidate.DXScore > baseline.DXScore || candidate.Gaps < baseline.Gaps;
+        var regressed = candidate.CriticalPerfectCount < baseline.CriticalPerfectCount || candidate.Achievement < baseline.Achievement || candidate.DXScore < baseline.DXScore || candidate.Gaps > baseline.Gaps;
         return improved && regressed ? "mixed" : regressed ? "regressed" : improved ? "improved" : "unchanged";
     }
 
@@ -188,7 +188,7 @@ internal static class PlannerComparison
         var metrics = source.ToArray();
         var completed = metrics.Where(m => m.Status != "error").ToArray();
         return new(metrics.Count(m => m.IsDxScoreMax), metrics.Count(m => m.Status == "partial"), metrics.Count(m => m.Status == "error"),
-            completed.Sum(m => m.BigPCount), completed.Sum(m => m.Gaps), completed.Length == 0 ? 0 : completed.Average(m => m.Achievement), metrics.Sum(m => m.Seconds),
+            completed.Sum(m => m.CriticalPerfectCount), completed.Sum(m => m.Gaps), completed.Length == 0 ? 0 : completed.Average(m => m.Achievement), metrics.Sum(m => m.Seconds),
             completed.Sum(m => m.Movement?.TotalDistanceMillimeters ?? 0),
             completed.Select(m => m.Movement?.PeakSpeedMillimetersPerSecond ?? 0).DefaultIfEmpty().Max(),
             completed.Sum(m => m.Movement?.SpeedLimitViolations ?? 0), completed.Sum(m => m.Movement?.ProjectedCrossingCount ?? 0),
@@ -207,24 +207,24 @@ internal static class PlannerComparison
         text.AppendLine("# 求解器对比").AppendLine();
         text.AppendLine($"基线：`{report.Baseline}`；候选：`{report.Candidate}`。难度编号 {report.Difficulty}，显示等级 `{report.DisplayLevel}`。定数小数部分从 `.6` 起归入 `+`。").AppendLine();
         text.AppendLine($"判定规则：`{report.RuleVersion}`。输入为同一份谱面，两个求解器分别生成轨迹并通过 PlaybackSession 核验。耗时包含规划与复验；并行扫描的单谱耗时仅供参考。").AppendLine();
-        text.AppendLine("| 等级 | 谱面 | 基线全大P | 候选全大P | 基线非大P | 候选非大P | 基线 Gap | 候选 Gap | 改善 | 退步 | 有得有失 | 异常 |");
+        text.AppendLine("| 等级 | 谱面 | 基线 DX 分理论值 | 候选 DX 分理论值 | 基线非 Critical Perfect | 候选非 Critical Perfect | 基线 Gap | 候选 Gap | 改善 | 退步 | 有得有失 | 异常 |");
         text.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
         foreach (var level in report.Levels)
         {
             var t = level.Totals;
-            text.AppendLine($"| {level.Level} | {t.Charts} | {t.Baseline.DxScoreMaxCount} | {t.Candidate.DxScoreMaxCount} | {t.Notes - t.Baseline.BigPCount} | {t.Notes - t.Candidate.BigPCount} | {t.Baseline.Gaps} | {t.Candidate.Gaps} | {t.Improved} | {t.Regressed} | {t.Mixed} | {t.Errors} |");
+            text.AppendLine($"| {level.Level} | {t.Charts} | {t.Baseline.DxScoreMaxCount} | {t.Candidate.DxScoreMaxCount} | {t.Notes - t.Baseline.CriticalPerfectCount} | {t.Notes - t.Candidate.CriticalPerfectCount} | {t.Baseline.Gaps} | {t.Candidate.Gaps} | {t.Improved} | {t.Regressed} | {t.Mixed} | {t.Errors} |");
         }
         text.AppendLine().AppendLine($"扫描 {report.Files} 个文件；缺少所选难度 {report.MissingDifficulty}，等级不符 {report.ExcludedLevel}，解析异常 {report.ParseErrors.Count}。");
-        text.AppendLine().AppendLine("上表和 JSON 的 change 保留成绩比较：大P 数、达成率、DX 分数、Gap 数均无下降且至少一项改善时记为改善；同时有改善和下降时记为有得有失。动作比较单列为 actionChange。退出码 0 表示未检出成绩或动作退步，不表示全部谱面已解；1 表示无匹配谱面或出现异常，2 表示成绩或动作存在退步或有得有失。");
+        text.AppendLine().AppendLine("上表和 JSON 的 change 保留成绩比较：Critical Perfect 数、达成率、DX 分数、Gap 数均无下降且至少一项改善时记为改善；同时有改善和下降时记为有得有失。动作比较单列为 actionChange。退出码 0 表示未检出成绩或动作退步，不表示全部谱面已解；1 表示无匹配谱面或出现异常，2 表示成绩或动作存在退步或有得有失。");
         text.AppendLine().AppendLine(FormattableString.Invariant($"动作比较：改善 {report.Totals.ActionImproved} 张，退步 {report.Totals.ActionRegressed} 张，有得有失 {report.Totals.ActionMixed} 张，其他变化 {report.Totals.ActionChanged} 张。"));
         text.AppendLine().AppendLine("## 动作指标").AppendLine();
-        text.AppendLine("两个求解器的输出都按同一 HumanMotionModel 重新测量。可执行表示无缺口、判定完整且通过速度及手部圆碰撞约束；已解还要求全大P。物理检查只覆盖双手均接触机台平面时的固定手部圆，未验证空中避让、腕姿、前臂或加速度。投影交叉另行统计。").AppendLine();
+        text.AppendLine("两个求解器的输出都按同一 HumanMotionModel 重新测量。可执行表示无缺口、判定完整且通过速度及手部圆碰撞约束；已解还要求 DX 分达到理论值。物理检查只覆盖双手均接触机台平面时的固定手部圆，未验证空中避让、腕姿、前臂或加速度。投影交叉另行统计。").AppendLine();
         text.AppendLine(FormattableString.Invariant($"本次参数：判定环半径 {report.MotionParameters.JudgementRadiusMillimeters:F3} mm，速度上限 {report.MotionParameters.MaxSpeedMillimetersPerSecond:F0} mm/s，偏好速度 {report.MotionParameters.PreferredSpeedMillimetersPerSecond:F0} mm/s，单手偏好击打间隔 {report.MotionParameters.PreferredStrikeIntervalSeconds:F3} s，物理手部圆半径 {report.MotionParameters.HandBodyRadiusMillimeters:F3} mm。尺寸和速度均待标定。")).AppendLine();
         text.AppendLine("| 求解器 | 总路程 mm | 峰速 mm/s | 超速段 | 碰撞次数 | 碰撞秒数 | 投影交叉次数 | 反转次数 |");
         text.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|");
         AppendMovement(report.Baseline, report.Totals.Baseline);
         AppendMovement(report.Candidate, report.Totals.Candidate);
-        text.AppendLine().AppendLine("| 求解器 | 全大P | 可执行 | 已解 | 同手连续接缝 | 接力接缝 | 同手断触接缝 | 未分配接缝 |");
+        text.AppendLine().AppendLine("| 求解器 | DX 分理论值 | 可执行 | 已解 | 同手连续接缝 | 接力接缝 | 同手断触接缝 | 未分配接缝 |");
         text.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|");
         AppendExecution(report.Baseline, report.Totals.Baseline);
         AppendExecution(report.Candidate, report.Totals.Candidate);
@@ -233,8 +233,8 @@ internal static class PlannerComparison
         if (patterns.Length > 0)
         {
             text.AppendLine().AppendLine("## 候选方案配置覆盖").AppendLine();
-            text.AppendLine("配置按 PatternAnalyzer 的段落切分；成功表示该配置涉及的音符全部为大P。").AppendLine();
-            text.AppendLine("| 等级 | 配置 | 检出 | 全大P | 成功率 |");
+            text.AppendLine("配置按 PatternAnalyzer 的段落切分；成功表示该配置涉及的音符全部为 Critical Perfect。").AppendLine();
+            text.AppendLine("| 等级 | 配置 | 检出 | 全部 Critical Perfect | 成功率 |");
             text.AppendLine("|---|---|---:|---:|---:|");
             foreach (var (level, pattern) in patterns)
                 text.AppendLine(FormattableString.Invariant($"| {level} | {pattern.Kind} | {pattern.Detected} | {pattern.Solved} | {(pattern.Detected == 0 ? 0 : 100.0 * pattern.Solved / pattern.Detected):F2}% |"));
@@ -243,10 +243,10 @@ internal static class PlannerComparison
         if (changed.Length > 0)
         {
             text.AppendLine().AppendLine("## 发生变化的谱面").AppendLine();
-            text.AppendLine("| 谱面 | 定数 | 成绩变化 | 动作变化 | 大P | Gap | 达成率 |");
+            text.AppendLine("| 谱面 | 定数 | 成绩变化 | 动作变化 | Critical Perfect | Gap | 达成率 |");
             text.AppendLine("|---|---:|---|---|---:|---:|---:|");
             foreach (var chart in changed)
-                text.AppendLine(FormattableString.Invariant($"| {chart.Title.Replace("|", "\\|")} (`{chart.Path.Replace("|", "\\|")}#{chart.Difficulty}`) | {chart.Level} | {chart.Change} | {chart.ActionChange} | {chart.Baseline.BigPCount} → {chart.Candidate.BigPCount} | {chart.Baseline.Gaps} → {chart.Candidate.Gaps} | {chart.Baseline.Achievement:F4} → {chart.Candidate.Achievement:F4} |"));
+                text.AppendLine(FormattableString.Invariant($"| {chart.Title.Replace("|", "\\|")} (`{chart.Path.Replace("|", "\\|")}#{chart.Difficulty}`) | {chart.Level} | {chart.Change} | {chart.ActionChange} | {chart.Baseline.CriticalPerfectCount} → {chart.Candidate.CriticalPerfectCount} | {chart.Baseline.Gaps} → {chart.Candidate.Gaps} | {chart.Baseline.Achievement:F4} → {chart.Candidate.Achievement:F4} |"));
         }
         text.AppendLine().AppendLine("逐谱指标、谱面 SHA-256 和求解器程序集 SHA-256 保存在同目录的 [comparison.json](comparison.json)。报告不包含谱面正文或手部轨迹。");
         return text.ToString();
@@ -257,13 +257,13 @@ internal static class PlannerComparison
             text.AppendLine($"| {name} | {metrics.DxScoreMaxCount} | {metrics.Executable} | {metrics.Solved} | {metrics.ContinuousConnections} | {metrics.RelayConnections} | {metrics.SameHandBreaks} | {metrics.UnassignedConnections} |");
     }
 
-    internal sealed record Metrics(string Status, int BigPCount, decimal Achievement, int DXScore, int Gaps,
+    internal sealed record Metrics(string Status, int CriticalPerfectCount, decimal Achievement, int DXScore, int Gaps,
         double Seconds, IReadOnlyDictionary<NoteKind, int> FailuresByKind, string? Error,
         HumanMotionMetrics? Movement = null, double? MovementCost = null, IReadOnlyList<PatternOutcome>? Patterns = null,
         IReadOnlyDictionary<string, int>? TechniqueUsage = null, bool IsExecutable = false, bool IsSolved = false,
         IReadOnlyList<SlideConnectionOutcome>? SlideConnections = null)
     {
-        public int SmallPCount { get; init; }
+        public int PerfectCount { get; init; }
         public bool IsAp { get; init; }
         public bool IsApPlus { get; init; }
         public bool IsDxScoreMax => Status == "dx-score-max";
@@ -277,7 +277,7 @@ internal static class PlannerComparison
     private sealed record ChartComparison(string Path, string Title, int Difficulty, string Level, string DisplayLevel,
         int Notes, string ChartSha256, Metrics Baseline, Metrics Candidate, string Change, string ActionChange);
     private sealed record ParseFailure(string Path, string Type, string Message);
-    private sealed record PlannerTotals(int DxScoreMaxCount, int Partial, int Errors, int BigPCount, int Gaps, decimal AverageAchievement, double Seconds,
+    private sealed record PlannerTotals(int DxScoreMaxCount, int Partial, int Errors, int CriticalPerfectCount, int Gaps, decimal AverageAchievement, double Seconds,
         double TotalDistanceMillimeters, double PeakSpeedMillimetersPerSecond, int SpeedLimitViolations,
         int ProjectedCrossingCount, double ProjectedCrossingSeconds, int DirectionReversalCount, IReadOnlyList<PatternOutcome> Patterns,
         int Executable, int Solved, int Collisions, double CollisionSeconds, int ContinuousConnections, int RelayConnections,

@@ -208,7 +208,7 @@ public static partial class HumanPlanner
         }
         if (pattern.Kind is not (PatternKind.Rotation or PatternKind.Stair) || notes.Count < 3) yield break;
         // 每步都略快于外键上限时，固定的几档时移无法给连续四键分摊余量。
-        // 让整串的中点落在正拍上，沿键弧按最短可达时间逐步展开。首尾仍须在原有的大P判定窗内。
+        // 让整串的中点落在正拍上，沿键弧按最短可达时间逐步展开。首尾仍须在原有的 Critical Perfect 判定窗内。
         var minimum = MinimumOuterStep(model);
         if (notes.Zip(notes.Skip(1)).All(p => p.Second.Start - p.First.Start < minimum &&
             PatternAnalyzer.ButtonStep(p.First.Note.StartPosition, p.Second.Note.StartPosition) == pattern.Direction))
@@ -216,7 +216,7 @@ public static partial class HumanPlanner
             var span = (notes.Count - 1) * minimum;
             var begin = (notes[0].Start + notes[^1].Start - span) / 2;
             var offsets = notes.Select((n, i) => (double?)(begin + minimum * i - n.Start)).ToArray();
-            if (offsets.All(o => Math.Abs(o!.Value) <= HeadJudgements.TapBigPWindow - PlaybackSession.LogicStep))
+            if (offsets.All(o => Math.Abs(o!.Value) <= HeadJudgements.TapCriticalWindow - PlaybackSession.LogicStep))
                 foreach (var choice in choices.Where(c => c.SweepDirection != 0 && c.Hands.All(h => h == c.Hands[0])))
                     yield return (choice, null, offsets);
         }
@@ -255,7 +255,7 @@ public static partial class HumanPlanner
             var outside = (end - first - 1) * CabinetGeometry.ButtonRadius * Math.PI / 4 *
                 model.Geometry.JudgementRadiusMillimeters;
             if (end - first >= 8 || end - first >= 3 &&
-                (freeArc || outside > (notes[end - 1].Start - notes[first].Start + 2 * HeadJudgements.TapBigPWindow) *
+                (freeArc || outside > (notes[end - 1].Start - notes[first].Start + 2 * HeadJudgements.TapCriticalWindow) *
                 model.MaxSpeedMillimetersPerSecond))
                 for (var i = first; i < end; i++)
                     screen[i] = ScreenStep(notes[i], pattern.Direction, model);

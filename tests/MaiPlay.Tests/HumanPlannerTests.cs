@@ -5,13 +5,13 @@ namespace MaiPlay.Tests;
 public sealed class HumanPlannerTests
 {
     [Fact]
-    public void ApPlusRequiresBigPOnBreaksAndSolvedRequiresMaxDxScore()
+    public void ApPlusRequiresCriticalPerfectOnBreaksAndSolvedRequiresMaxDxScore()
     {
         var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(120){4}1b,2,E", first: 1));
         Assert.True(plan.IsSolved);
         Assert.True(plan.IsDxScoreMax);
         Assert.True(plan.IsApPlus);
-        Assert.Equal(2, plan.BigPCount);
+        Assert.Equal(2, plan.CriticalPerfectCount);
 
         HandPlan ChangeGrade(bool onBreak, AchievementGrade grade) => plan with
         {
@@ -21,8 +21,8 @@ public sealed class HumanPlannerTests
 
         var normal = ChangeGrade(false, AchievementGrade.LatePerfect2nd);
         Assert.True(normal.IsApPlus);
-        Assert.Equal(1, normal.BigPCount);
-        Assert.Equal(1, normal.SmallPCount);
+        Assert.Equal(1, normal.CriticalPerfectCount);
+        Assert.Equal(1, normal.PerfectCount);
         Assert.False(normal.IsDxScoreMax);
         Assert.False(normal.IsSolved);
 

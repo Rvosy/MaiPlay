@@ -34,11 +34,11 @@ dotnet run --project tests/MaiPlay.AudioSmoke -c Release --artifacts-path artifa
 
 ## 原生窗口
 
-真实窗口中的手写输入样例得到 DX `44/63`，大P 13、小P 2、Great 1、Good 2、Miss 3，Fast 1、Late 4，剩余 0，与离线结果一致。默认窗口和最大化窗口中，播放区、成绩及播放按钮均可见。
+真实窗口中的手写输入样例得到 DX `44/63`，Critical Perfect 13、Perfect 2、Great 1、Good 2、Miss 3，Fast 1、Late 4，剩余 0，与离线结果一致。默认窗口和最大化窗口中，播放区、成绩及播放按钮均可见。
 
 发布程序 `artifacts/MaiPlay-0.2.0/MaiPlay.exe` 使用独立的 `MAIPLAY_DATA_DIRECTORY=artifacts/gameplay-validation/profile` 验收。默认实例使用 `%LOCALAPPDATA%\MaiPlay`，两者的设置和导入目录分开。独立实例使用 `Xaleid◆scopiX`、Re:Master 15.0 和 Light2 皮肤，已观察到区域边界、皮肤素材、Auto Play 成绩及播放画面。
 
-- 播放中打开设置，时间停在 `01:39.4`、DX `1926/6666`、大P 642。将音乐音量改为 23%、Tap 流速改为 8.50 后，时间和成绩保持不变；关闭设置仍暂停，点击播放后继续前进到 `01:48.3`。
+- 播放中打开设置，时间停在 `01:39.4`、DX `1926/6666`、Critical Perfect 642。将音乐音量改为 23%、Tap 流速改为 8.50 后，时间和成绩保持不变；关闭设置仍暂停，点击播放后继续前进到 `01:48.3`。
 - 原生窗口缩至最小客户区 `960×720`，含标题栏与边框的截图为 `962×752`。播放区与底部控制完整，左栏内容通过滚动访问。显示、皮肤、声音、判定与诊断四个设置页均可见，关闭按钮可用。
 - 在诊断页点击清空输入，时间、成绩和历史归零，保持暂停；再通过文件对话框加载 `samples/Gameplay/inputs.json`，显示 62 条输入，仍从零开始并保持暂停。
 - 正常关闭独立实例后，用同一数据目录无参数启动，恢复了已保存的歌曲，停在 `00:00.0`。关闭前已核对 `settings.json` 保存了 Tap 8.5、Touch 7.5、音乐 23%、音效开启及 100% 音量、Light2 皮肤、区域显示和输入日志路径；重启后未逐页复核这些设置控件。
@@ -57,4 +57,4 @@ dotnet publish src/MaiPlay/MaiPlay.csproj -c Release -r win-x64 --self-contained
 
 分发文件为 `artifacts/MaiPlay-0.2.0-win-x64.zip` 与 `artifacts/MaiPlay-0.2.0-source.zip`。源码包含项目、测试、原创样例、提取工具、文档和许可证；发布包包含 GPL 及依赖通知。旧版 `artifacts/MaiPlay-0.1.1` 保留原样。
 
-确定性采样、Slide 即时报分、显式连接段时长和归一化接触模型的差异见研究记录。未实现规划器、真人设备、Classic、Mine 或自定义轨迹；不把 Auto 全大P当作实际输入或双手可执行的证据。未宣称运行了完整 Unity/Majdata 机台或 AstroDX 的当前完整游戏。
+确定性采样、Slide 即时报分、显式连接段时长和归一化接触模型的差异见研究记录。未实现规划器、真人设备、Classic、Mine 或自定义轨迹；不把 Auto 的满分结果当作实际输入或双手可执行的证据。未宣称运行了完整 Unity/Majdata 机台或 AstroDX 的当前完整游戏。

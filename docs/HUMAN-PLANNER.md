@@ -16,17 +16,17 @@ MaiPlay 根据音符的位置和时间安排双手动作，再把动作转换成
 
 ## 求解报告
 
-`bigPCount` 和 `smallPCount` 分别统计全曲的大P和小P。成绩和动作可行性分开记录。
+`criticalPerfectCount` 和 `perfectCount` 分别统计全曲的 Critical Perfect 和 Perfect。成绩和动作可行性分开记录。
 
 | `results.json` 字段 | 取值为 `true` 的条件 |
 | --- | --- |
-| `isAp` | 全曲只有大P和小P |
-| `isApPlus` | AP 且绝赞全大P |
-| `isDxScoreMax` | 全大P，DX 分达到理论值 |
-| `isExecutable` | 没有动作缺口，判定数完整，运动诊断通过速度和手部圆碰撞检查。允许出现小P、Great、Good 或 Miss |
+| `isAp` | 全曲只有 Critical Perfect 和 Perfect |
+| `isApPlus` | AP 且所有 Break 都判为 Critical Perfect |
+| `isDxScoreMax` | 所有音符都判为 Critical Perfect，DX 分达到理论值 |
+| `isExecutable` | 没有动作缺口，判定数完整，运动诊断通过速度和手部圆碰撞检查。允许出现 Perfect、Great、Good 或 Miss |
 | `isSolved` | `isDxScoreMax` 和 `isExecutable` 均为 `true` |
 
-`gaps` 只记录未分配独立动作且未获得大P的音符。已有动作顺带击中或通过 Touch 组判继承获得大P的音符不计入缺口。已分配动作也可能打早或打晚，因此没拿到大P的音符数可能多于缺口数。
+`gaps` 只记录未分配独立动作且未获得 Critical Perfect 的音符。已有动作顺带击中或通过 Touch 组判继承获得 Critical Perfect 的音符不计入缺口。已分配动作也可能打早或打晚，因此没拿到 Critical Perfect 的音符数可能多于缺口数。
 
 搜索会舍弃部分候选，未找到解的谱面仍可能有可行打法。即使 `isSolved` 为真，也只能说明这套手顺通过了当前模型的检查，无法保证真人能完成。
 
@@ -57,7 +57,7 @@ Wifi 初始搜索使用双手并拢的横掌动作。每手由三个重叠接触
 
 搜索每步先按未分配接触动作数，再按成本和适用的后继输入预估排序；双手 Wifi 对应两个基础接触动作。剪枝在最低未分配动作数的状态中，先保留不同左右手布局的代表方案，再保留各布局下左右手分别最早释放的方案，最后补满搜索宽度。布局还区分完整 Slide 尾部，给持续划动和较早腾手的方案保留空间；各类候选共享同一个宽度限制。状态包含双手当前动作、Wifi 分支和接近动作的起始时位；另一只手的位置按当前候选时刻插值。对同方向连续扫键，接近轨迹沿外圈持续接触，替换逐键抬手，并按弧长检查移动速度和计算成本。
 
-`HumanPlannerOptions` 默认搜索宽度为 64，整曲核验候选数为 4。候选经过真实回放后，依次比较手部圆碰撞数、超速分段数、没拿到大P的音符数、达成率、缺口数和搜索成本。满足运动约束的手顺优先，即使另一套手顺能拿到全大P。搜索会剪枝，状态也没有保存完整判定器历史，结果不保证全局最优或找到所有可行手顺。
+`HumanPlannerOptions` 默认搜索宽度为 64，整曲核验候选数为 4。候选经过真实回放后，依次比较手部圆碰撞数、超速分段数、没拿到 Critical Perfect 的音符数、达成率、缺口数和搜索成本。满足运动约束的手顺优先，即使另一套手顺能拿到 DX 分理论值。搜索会剪枝，状态也没有保存完整判定器历史，结果不保证全局最优或找到所有可行手顺。
 
 ## 搜索范围与局部重排
 
@@ -83,11 +83,11 @@ Wifi 初始搜索使用双手并拢的横掌动作。每手由三个重叠接触
 
 ## 速度与反馈
 
-速度检查覆盖空中移动、滑动内部各段和连续扫键。搜索与最终轨迹使用同一段移动时间。扫键与普通按钮共用 `HumanPlanner.Shifts` 的微小时移候选，让密集双押扫在原有的大P判定窗口内衔接，仍检查实际弧长和速度。同手、同向的相邻扫键可以跨配置段继续，单扫转双扫不再强制抬手；跨段连接仍须符合邻键、时间和速度约束。连续扫键以四指刚进入目标键的边缘作为到达点，只有新落手才检查邻键误触并选择更靠内的安全落点。短非 Wifi Slide 若原轨迹超速，可以在 `HumanPlanner.PrepareMotion` 规定的时机搜索范围内延长划动，再接受整曲核验；仍须实际经过判定区。
+速度检查覆盖空中移动、滑动内部各段和连续扫键。搜索与最终轨迹使用同一段移动时间。扫键与普通按钮共用 `HumanPlanner.Shifts` 的微小时移候选，让密集双押扫在原有的 Critical Perfect 判定窗口内衔接，仍检查实际弧长和速度。同手、同向的相邻扫键可以跨配置段继续，单扫转双扫不再强制抬手；跨段连接仍须符合邻键、时间和速度约束。连续扫键以四指刚进入目标键的边缘作为到达点，只有新落手才检查邻键误触并选择更靠内的安全落点。短非 Wifi Slide 若原轨迹超速，可以在 `HumanPlanner.PrepareMotion` 规定的时机搜索范围内延长划动，再接受整曲核验；仍须实际经过判定区。
 
 普通纵连优先让一只手守住同一键。前后两个单手偏好间隔内还有别的键，且拍距大于偏好间隔的三分之二（默认约 83.33 ms）时，`HandContinuity` 标记同列相邻击打。此时将 `HumanMotionModel.RepetitionCost` 的成本移到换手一侧，优先把另一手留给邻近动作。孤立纵连或更快的段落仍按同手连续击打的负荷比较交替方案。至少四连且前后双押都恰好在该键左右两侧时，两手只需各移一键，也可以交替。搜索取谱面与实际间隔中较短的一项，避免判定窗口内的微小时机调整把快连打算成慢连打。交互和轴段内，换键后的独立落手同样计入负荷。跨段只对连续单键 A–B–A 中相隔不超过单手偏好间隔一半的换键使用同样的负荷曲线。另一手被长按或滑动占用时仍可选单手打法。
 
-Hold 和 TouchHold 通过 `HumanPlanner.MotionVariants` 同时保留原尾部与提前释放候选。提前释放可以为紧接的大位移或密集 Touch 腾出移动时间；能否保持大P由整曲回放中的实际持续按压比例决定。同一搜索状态能为长按找到可行分配时，不再主动跳过它来为后续短音符腾手；无法分配时仍保留明确缺口。
+Hold 和 TouchHold 通过 `HumanPlanner.MotionVariants` 同时保留原尾部与提前释放候选。提前释放可以为紧接的大位移或密集 Touch 腾出移动时间；能否保持 Critical Perfect 由整曲回放中的实际持续按压比例决定。同一搜索状态能为长按找到可行分配时，不再主动跳过它来为后续短音符腾手；无法分配时仍保留明确缺口。
 
 扫键可以接入单个 Hold，也可以从含 Hold 的双押起扫或在双押上收尾。首拍有一手长按时，另一手仍可从同拍短键连续扫三键。时长不超过一次点按接触的短条可沿弧接续，仍由 Hold 判定器按实际输入结算。较长的条从沿弧到达时开始按压，随后落到键心，释放入口相邻键。高速双扫有缺口时，除两列独立调整时机，还可从末拍按弧长和速度上限倒推各双押最晚可用的时移，优先沿用已有的判定反馈。
 
@@ -103,15 +103,15 @@ Hold 和 TouchHold 通过 `HumanPlanner.MotionVariants` 同时保留原尾部与
 
 整曲核验发现 Slide 提前结束，或触摸轨迹提前触发 Tap、Hold 时，[`PlannerTimingFeedback`](../src/MaiPlay.Core/PlannerTimingFeedback.cs) 从实际提前量计算接触延后提示。Hold 的反馈回到头判时刻归因，不使用尾部结算时刻。每条恢复路线最多进行两轮接触反馈，每轮分别核验恢复原始时机、提前离开干扰区和按提前量延后的候选，只有比较结果改善才保留调整。提前方案复用已有 Slide 时机范围，不扩大判定窗口。被反馈调整的接触动作只要存在可行分配就优先保留；全部候选都无法衔接时才允许留下该动作的缺口。反馈复用同一搜索、占手约束和判定流程，不修改判定窗口，也不直接改写成绩。
 
-Slide 提前结束时，反馈按尾区完成前一采样的实际输入源寻找干扰动作，不假定一定是该 Slide 自己的轨迹。延后量由原判定器的大P判定窗口计算，避免把前一条轨道整体拖到下一条的目标时刻。若 Touch 或 TouchHold 因另一掌面从早窗之前持续压住同一区、遮住计划输入的上升沿而头判超时，也会对这个实际阻挡动作尝试小手。TouchHold 可能在尾部结算为 Good，因此按头判超时原因归因，不只检查最终 Miss。
+Slide 提前结束时，反馈按尾区完成前一采样的实际输入源寻找干扰动作，不假定一定是该 Slide 自己的轨迹。延后量由原判定器的 Critical Perfect 判定窗口计算，避免把前一条轨道整体拖到下一条的目标时刻。若 Touch 或 TouchHold 因另一掌面从早窗之前持续压住同一区、遮住计划输入的上升沿而头判超时，也会对这个实际阻挡动作尝试小手。TouchHold 可能在尾部结算为 Good，因此按头判超时原因归因，不只检查最终 Miss。
 
 普通 Slide 的尾部提前触发后续 Tap/Hold 时，反馈还会从该 A 区实际释放时刻推导提前离区的候选，使接触在后续头判早窗前结束。候选仍限制在已有 Slide 时移范围内，并与延后方案共同核验，减少将错误转移到 Slide 自身的情况。
 
-若 A 区 Touch 已分配动作却头判超时，反馈会核对同一采样的输入与外键头判：只有 Touch 上升沿确实被同区 Tap/Hold 消费、该采样没有 Button 上升沿时，才尝试将 Touch 提前到该外键早窗之前。外键即使因 EX 规则判为大P，也不能掩盖这类输入争用。调整保留原掌面与 Touch 时移范围，并经过整曲回放比较。
+若 A 区 Touch 已分配动作却头判超时，反馈会核对同一采样的输入与外键头判：只有 Touch 上升沿确实被同区 Tap/Hold 消费、该采样没有 Button 上升沿时，才尝试将 Touch 提前到该外键早窗之前。外键即使因 EX 规则判为 Critical Perfect，也不能掩盖这类输入争用。调整保留原掌面与 Touch 时移范围，并经过整曲回放比较。
 
-快搜只尝试一次缩掌反馈。完整搜索中，新增诊断可能改变下一轮看到的误触来源，局部成绩较好的中间方案也可能丢掉后续缩手的机会。`HumanPlanner` 因此从同一个初始方案保留两条完整恢复路线：诊断路线包含上述外键头判反馈和扫键按段接力；基础路线使用原有反馈与扫键候选。诊断路线达到 `IsSolved` 时直接返回，否则独立完成基础路线，再比较最终结果。运动约束先参与比较；同等运动可行性下，诊断结果还须整体更优、保留基础结果的全部大P，且没有新增 Miss/TooFast。两条路线复用接触模板，不共享已接受的缩手集合或时机调整，不递归增加分支。一笔画与换手始终参与初次搜索，不依赖这项失败恢复。该规则不保证搜索中间状态逐音符不退步，也不保证找到全局最优解。
+快搜只尝试一次缩掌反馈。完整搜索中，新增诊断可能改变下一轮看到的误触来源，局部成绩较好的中间方案也可能丢掉后续缩手的机会。`HumanPlanner` 因此从同一个初始方案保留两条完整恢复路线：诊断路线包含上述外键头判反馈和扫键按段接力；基础路线使用原有反馈与扫键候选。诊断路线达到 `IsSolved` 时直接返回，否则独立完成基础路线，再比较最终结果。运动约束先参与比较；同等运动可行性下，诊断结果还须整体更优、保留基础结果的全部 Critical Perfect，且没有新增 Miss/TooFast。两条路线复用接触模板，不共享已接受的缩手集合或时机调整，不递归增加分支。一笔画与换手始终参与初次搜索，不依赖这项失败恢复。该规则不保证搜索中间状态逐音符不退步，也不保证找到全局最优解。
 
-当前状态无法为 Tap、Touch 或 Slide 分配独立动作时，搜索会检查双手已有的触摸轨迹。若 `DemandCoverageProbe` 的单音符回放确认可以打出大P，该需求不增加搜索缺口代价；例如 Wifi 经过外圈与中心时可以同时覆盖后继按钮、Touch 和同刻普通轨道。同刻 Wifi 先分配双掌，再核验普通分支的覆盖。`HumanPlanDiagnostics.CoveredDemands` 记录被覆盖需求及相关动作的需求 ID。同一个双手轨迹组合的输入在当前配置段内复用，局部检查保留原采样相位，不计 TouchGroup 继承，也不把结果写入最终成绩。
+当前状态无法为 Tap、Touch 或 Slide 分配独立动作时，搜索会检查双手已有的触摸轨迹。若 `DemandCoverageProbe` 的单音符回放确认可以打出 Critical Perfect，该需求不增加搜索缺口代价；例如 Wifi 经过外圈与中心时可以同时覆盖后继按钮、Touch 和同刻普通轨道。同刻 Wifi 先分配双掌，再核验普通分支的覆盖。`HumanPlanDiagnostics.CoveredDemands` 记录被覆盖需求及相关动作的需求 ID。同一个双手轨迹组合的输入在当前配置段内复用，局部检查保留原采样相位，不计 TouchGroup 继承，也不把结果写入最终成绩。
 
 两条反馈路线仍未解决时，普通 Slide 可补充靠内或弯曲绕行候选，为外键长按或另一手滑动留出空间。`ContactTrajectoryCompiler` 先用单轨真实判定校准候选，再交回同一搜索和整曲回放；接触面积不随路径变大。这里只枚举有限路线，不能保证所有双滑和分岔都能找到无碰撞解。
 
@@ -135,7 +135,7 @@ Slide 提前结束时，反馈按尾区完成前一采样的实际输入源寻�
 
 配置识别、实际输入回放和运动约束的回归用例分别位于 [`GameplayDemandTests`](../tests/MaiPlay.Tests/GameplayDemandTests.cs)、[`HumanPlannerTests`](../tests/MaiPlay.Tests/HumanPlannerTests.cs) 和 [`HumanMotionModelTests`](../tests/MaiPlay.Tests/HumanMotionModelTests.cs)。Touch 长按衔接与密集同刻输入另有 [`HumanTouchSchedulingTests`](../tests/MaiPlay.Tests/HumanTouchSchedulingTests.cs) 和 [`HumanTouchCoverageTests`](../tests/MaiPlay.Tests/HumanTouchCoverageTests.cs)。[`HumanSweepPlanningTests`](../tests/MaiPlay.Tests/HumanSweepPlanningTests.cs) 覆盖不同速度、方向和起键的转圈及单扫接双扫；[`HumanRepetitionPlanningTests`](../tests/MaiPlay.Tests/HumanRepetitionPlanningTests.cs) 覆盖快慢纵连和另一手被长按占用的情况。这些用例均通过独立回放核对实际输入。
 
-[`HandCollisionTests`](../tests/MaiPlay.Tests/HandCollisionTests.cs) 覆盖关键帧之间的碰撞、不同步关键帧、离屏与贴边、被后续轨迹替换的尾部、Wifi，以及两颗都要拿到大P且双手不能相撞的对向双星。[双轨测试](../tests/MaiPlay.Tests/PairedSlideTests.cs)、[替代接触测试](../tests/MaiPlay.Tests/AlternativeContactTests.cs)、[横扫测试](../tests/MaiPlay.Tests/FanSweepTests.cs)和[扫键干扰测试](../tests/MaiPlay.Tests/SweepInterferenceTests.cs)分别核对前后衔接、手部输入和真实回放。[`PlannerComparisonTests`](../tests/MaiPlay.Tests/PlannerComparisonTests.cs) 核验成绩不变时仍报告动作退步，并区分连续划动与接力的中性变化。旧报告未包含这些检查，其中全大P的谱面在新模型下仍需检查动作是否可行。
+[`HandCollisionTests`](../tests/MaiPlay.Tests/HandCollisionTests.cs) 覆盖关键帧之间的碰撞、不同步关键帧、离屏与贴边、被后续轨迹替换的尾部、Wifi，以及两颗都要拿到 Critical Perfect 且双手不能相撞的对向双星。[双轨测试](../tests/MaiPlay.Tests/PairedSlideTests.cs)、[替代接触测试](../tests/MaiPlay.Tests/AlternativeContactTests.cs)、[横扫测试](../tests/MaiPlay.Tests/FanSweepTests.cs)和[扫键干扰测试](../tests/MaiPlay.Tests/SweepInterferenceTests.cs)分别核对前后衔接、手部输入和真实回放。[`PlannerComparisonTests`](../tests/MaiPlay.Tests/PlannerComparisonTests.cs) 核验成绩不变时仍报告动作退步，并区分连续划动与接力的中性变化。旧报告未包含这些检查，其中 DX 分达到理论值的谱面在新模型下仍需检查动作是否可行。
 
 扫尾交接、Slide 提前离区、Touch 与 EX 外键争用输入，分别由 [`SweepRelayTailTests`](../tests/MaiPlay.Tests/SweepRelayTailTests.cs)、[`SlideTailContactFeedbackTests`](../tests/MaiPlay.Tests/SlideTailContactFeedbackTests.cs) 和 [`TouchClickFeedbackTests`](../tests/MaiPlay.Tests/TouchClickFeedbackTests.cs) 覆盖不同方向、起键或采样相位。完整反馈路线的保留由 [`CompleteFeedbackRouteTests`](../tests/MaiPlay.Tests/CompleteFeedbackRouteTests.cs) 核验，不依赖本地曲库。
 

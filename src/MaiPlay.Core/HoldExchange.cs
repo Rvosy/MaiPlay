@@ -84,7 +84,7 @@ internal static class HoldExchange
             {
                 var from = HumanMotionModel.PositionAt(plan.Replay.TrackFor(hand)!.Frames, previous.End);
                 var travel = model.Geometry.DistanceMillimeters(from, part[0].Position) / model.MaxSpeedMillimetersPerSecond;
-                var latest = plan.Chart.Notes[swap[0].NoteId].Time + HeadJudgements.TapBigPWindow - PlaybackSession.LogicStep;
+                var latest = plan.Chart.Notes[swap[0].NoteId].Time + HeadJudgements.TapCriticalWindow - PlaybackSession.LogicStep;
                 var flight = Math.Max(PlaybackSession.LogicStep,
                     Math.Clamp(latest - previous.End, travel * (1 + 1e-8), 1.5 * travel));
                 var depart = previous.End;

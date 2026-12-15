@@ -11,9 +11,9 @@ internal static class PinchStrike
     {
         if (delay == 0) return plan;
         var notes = plan.Chart.Notes.Where(n => n.Kind != NoteKind.Slide).OrderBy(n => n.Time).ToArray();
-        // 响应差与拍距的残差须能落在两颗音符的大P判定窗内。普通纵连仍限每秒超过 20 音。
+        // 响应差与拍距的残差须能落在两颗音符的 Critical Perfect 判定窗内。普通纵连仍限每秒超过 20 音。
         bool Fits(double step) => step > 0 && step * 2 < model.PreferredStrikeIntervalSeconds &&
-            Math.Abs(step - delay) <= 2 * (HeadJudgements.TapBigPWindow - PlaybackSession.LogicStep);
+            Math.Abs(step - delay) <= 2 * (HeadJudgements.TapCriticalWindow - PlaybackSession.LogicStep);
         bool Fast(double step) => step < .05 - 1e-8 && Fits(step);
         bool Single(int i) => notes[i] is { Kind: NoteKind.Tap, IsStar: false } &&
             (i == 0 || notes[i - 1].Time < notes[i].Time) && (i + 1 == notes.Length || notes[i + 1].Time > notes[i].Time);
@@ -207,7 +207,7 @@ internal static class PinchStrike
             var frames = hand == HandSide.Left ? left : right;
             var move = Math.Max(travel, b.Time - a.Time - delay);
             var late = a.Time + move + delay - b.Time;
-            if (late > HeadJudgements.TapBigPWindow - PlaybackSession.LogicStep) return null;
+            if (late > HeadJudgements.TapCriticalWindow - PlaybackSession.LogicStep) return null;
             var start = a.Time - late / 2;
             var enter = start + move;
             if (frames.Count > 0 && start <= frames[^1].Time + PlaybackSession.LogicStep) return null;

@@ -146,7 +146,7 @@ internal static class FanSweep
         if (old.Any(s => s.Hand != hand)) return plan;
 
         // 只有这两轨自身未解，或实际的 A 区触摸抢走了另一手的复打，才值得改变正攻手顺。
-        // A 区也可能在大P判定窗内抢先消耗一拍，让原外键提前触发再下一拍。
+        // A 区也可能在 Critical Perfect 判定窗内抢先消耗一拍，让原外键提前触发再下一拍。
         var repeated = plan.Results.Where(e => buttons.Any(s => s.NoteId == e.Note.Id)).ToArray();
         if (!plan.Errors.Any(e => Slide(e.Note.Id)) && repeated.All(e => e.Grade == AchievementGrade.Perfect))
             return plan;
