@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window
     private SkinPack? _skin;
     private string? _musicPath;
     private InputLog? _inputLog;
+    private string? _sessionLogPath;
     private sealed record GeneratedPlayback(HandPlan Plan, EndingCelebration? Celebration);
     private GeneratedPlayback? _generated;
     private HandPlan? GeneratedPlan => _generated?.Plan;
@@ -181,6 +182,7 @@ public sealed partial class MainWindow : Window
             SongTitle.Text = song.Title;
             SongSubtitle.Text = song.Artist;
             ToolTip.SetTip(SongTitle, song.ChartPath);
+            MirrorPicker.SelectedIndex = 0;
             DifficultyPicker.ItemsSource = choices;
             DifficultyPicker.SelectedItem = selected;
             _settings.LastSong = source;
@@ -194,10 +196,11 @@ public sealed partial class MainWindow : Window
     private void ConfigureChart()
     {
         if (DifficultyPicker.SelectedItem is not DifficultyChoice choice) return;
+        var chart = choice.ForMirror((ChartMirror)MirrorPicker.SelectedIndex);
         if (_previewSource is { } preview)
         {
             // 预览手顺只匹配启动时的谱面。换谱后清除预览，切换播放模式则保留对照。
-            if (choice.Chart != _session?.Chart && ReferenceEquals(_inputLog, preview.Input))
+            if (chart != _session?.Chart && ReferenceEquals(_inputLog, preview.Input))
             {
                 _inputLog = null;
                 _settings.InputLogPath = null;
@@ -209,14 +212,14 @@ public sealed partial class MainWindow : Window
             }
         }
         CancelPlanning();
-        if (GeneratedPlan?.Chart != choice.Chart) _generated = null;
+        if (GeneratedPlan?.Chart != chart) _generated = null;
         Pause();
-        Playfield.Chart = choice.Chart;
-        _session = CreateSession(choice.Chart);
+        Playfield.Chart = chart;
+        _session = CreateSession(chart);
         Playfield.WaitingForPlan = NeedsPlan;
         RefreshView();
         Playfield.Time = 0;
-        ToolTip.SetTip(DifficultyPicker, $"{choice.Chart.Notes.Count} 个音符 · {FormatTime(choice.Chart.Duration)} · {choice.Chart.Designer}");
+        ToolTip.SetTip(DifficultyPicker, $"{chart.Notes.Count} 个音符 · {FormatTime(chart.Duration)} · {chart.Designer}");
         _audioReady = false;
         ClearError();
         if (_musicPath != null)
@@ -234,7 +237,7 @@ public sealed partial class MainWindow : Window
             catch (Exception e) { ShowError(e.Message); }
         }
         UpdateFrame(_audioReady ? _audio.StartPosition : 0);
-        Progress.SetRange(_audioReady ? _audio.StartPosition : 0, _audioReady ? _audio.Duration : choice.Chart.Duration);
+        Progress.SetRange(_audioReady ? _audio.StartPosition : 0, _audioReady ? _audio.Duration : chart.Duration);
         var issues = _session.Mode == PlayMode.Algorithm && GeneratedPlan is { } plan
             ? plan.Gaps.Select(g => new PlanIssue(g.NoteId, g.Time, $"未解 · {g.Reason}"))
                 .Concat(plan.Errors.Where(e => !plan.Gaps.Any(g => g.NoteId == e.Note.Id))
@@ -463,6 +466,7 @@ public sealed partial class MainWindow : Window
         PlayButton.IsEnabled = RestartButton.IsEnabled = _audioReady && !_loading && _planning is null;
         PreviousFrameButton.IsEnabled = NextFrameButton.IsEnabled = PlayButton.IsEnabled;
         ModePicker.IsEnabled = DifficultyPicker.IsEnabled = LoadInputButton.IsEnabled = ClearInputButton.IsEnabled = !_loading;
+        MirrorPicker.IsEnabled = !_loading && _session != null;
         PlaybackRatePicker.IsEnabled = !_loading && _planning is null;
         Progress.IsEnabled = _audioReady && !_loading && _planning is null;
         OpenMusicButton.IsVisible = _session != null && !_audioReady && !_loading;
@@ -543,6 +547,17 @@ public sealed partial class MainWindow : Window
     {
         if (!_ready || _loading) return;
         ConfigureChart();
+    }
+
+    private void Mirror_Changed(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || MirrorPicker.SelectedIndex < 0) return;
+        // 输入日志记录的是实际触区，换方向后不能沿用。换歌时由加载流程统一配置。
+        _inputLog = null;
+        _settings.InputLogPath = null;
+        if (_loading) return;
+        ConfigureChart();
+        SaveSettings();
     }
 
     private void Mode_Changed(object? sender, SelectionChangedEventArgs e)
@@ -757,7 +772,9 @@ public sealed partial class MainWindow : Window
             if (_closed) return;
             _generated = null;
             _inputLog = input;
-            _settings.InputLogPath = path;
+            // 换歌或重启默认回到原谱，镜像下手动加载的日志只在当前会话生效。
+            _sessionLogPath = path;
+            _settings.InputLogPath = MirrorPicker.SelectedIndex == 0 ? path : null;
             if (ModePicker.SelectedIndex != 1) ModePicker.SelectedIndex = 1;
             else ConfigureChart();
             RefreshDiagnostics();
@@ -786,10 +803,11 @@ public sealed partial class MainWindow : Window
             PlanScore.Text = $"{plan.Results.Count - plan.Errors.Count} / {plan.Chart.Notes.Count}";
             PlanGaps.Text = plan.Gaps.Count.ToString();
         }
+        var logPath = _inputLog == null ? null : _sessionLogPath ?? _settings.InputLogPath;
         InputLogHint.Text = GeneratedPlan is { } generated
             ? $"{generated.Strokes.Count} 个动作  ·  {generated.Achievement:F4}%"
-            : _inputLog is null ? "—" : $"{Path.GetFileName(_settings.InputLogPath)}  ·  {_inputLog.Events.Count} 条输入";
-        ToolTip.SetTip(InputLogHint, _settings.InputLogPath);
+            : _inputLog is null ? "—" : $"{Path.GetFileName(logPath)}  ·  {_inputLog.Events.Count} 条输入";
+        ToolTip.SetTip(InputLogHint, logPath);
     }
 
     private void RefreshDiagnostics()
@@ -947,5 +965,23 @@ public sealed partial class MainWindow : Window
     private static string FormatTime(double time, bool precise = false)
         => $"{(time < 0 ? "−" : "")}{(int)Math.Abs(time) / 60:00}:" +
            (Math.Abs(time) % 60).ToString(precise ? "00.000" : "00.0", System.Globalization.CultureInfo.InvariantCulture);
-    private sealed record DifficultyChoice(Chart Chart) { public override string ToString() => $"{Chart.DifficultyName}  ·  {Chart.Level}"; }
+    private sealed class DifficultyChoice(Chart chart)
+    {
+        public Chart Chart { get; } = chart;
+        private ChartMirror _mirror;
+        private Chart _active = chart;
+
+        // 切换模式或应用计算结果会重新配置会话，须复用计算手顺时的谱面实例。
+        public Chart ForMirror(ChartMirror mirror)
+        {
+            if (mirror != _mirror)
+            {
+                _active = Chart.Mirror(mirror);
+                _mirror = mirror;
+            }
+            return _active;
+        }
+
+        public override string ToString() => $"{Chart.DifficultyName}  ·  {Chart.Level}";
+    }
 }

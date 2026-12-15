@@ -45,48 +45,62 @@
 
       <Grid Grid.Row="1" ColumnDefinitions="*,240">
         <render:GameView x:Name="Playfield" />
-        <Border x:Name="SongPanel" Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="18,12">
-          <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-            <StackPanel Spacing="8">
-              <StackPanel x:Name="SideTitle" Spacing="3" Margin="0,0,0,6">
-                <TextBlock x:Name="SideSongTitle" Classes="section" Text="{Binding #SongTitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongTitle.Text}" />
-                <TextBlock Classes="caption" Text="{Binding #SongSubtitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongSubtitle.Text}" />
-              </StackPanel>
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="达成率" Classes="caption" />
-                <TextBlock x:Name="ModeLabel" Grid.Column="1" Classes="caption" Text="算法游玩" />
+        <Border x:Name="SongPanel" Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="18,12,0,12">
+          <Grid RowDefinitions="*,Auto" RowSpacing="8">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <Grid RowDefinitions="Auto,Auto,Auto" VerticalAlignment="Top" Margin="0,0,18,0">
+                <StackPanel Spacing="6">
+                  <StackPanel x:Name="SideTitle" Spacing="3" Margin="0,0,0,6">
+                    <TextBlock x:Name="SideSongTitle" Classes="section" Text="{Binding #SongTitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongTitle.Text}" />
+                    <TextBlock Classes="caption" Text="{Binding #SongSubtitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongSubtitle.Text}" />
+                  </StackPanel>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="达成率" Classes="caption" />
+                    <TextBlock x:Name="ModeLabel" Grid.Column="1" Classes="caption" Text="算法游玩" />
+                  </Grid>
+                  <TextBlock x:Name="AchievementText" Text="—" FontWeight="SemiBold" FontSize="32" />
+                  <Grid ColumnDefinitions="*,Auto" RowDefinitions="24,Auto">
+                    <TextBlock Text="DX" Classes="caption" />
+                    <TextBlock Grid.Column="1" x:Name="DxScoreText" HorizontalAlignment="Right" />
+                    <TextBlock Text="Rating" Classes="caption" Grid.Row="1" IsVisible="{Binding #RatingText.IsVisible}" />
+                    <TextBlock Grid.Column="1" Grid.Row="1" x:Name="RatingText" HorizontalAlignment="Right" IsVisible="False" />
+                  </Grid>
+                </StackPanel>
+                <Grid Grid.Row="1" Margin="0,8,0,0" RowDefinitions="24,24,24,24,24,24" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                  <Ellipse Grid.Row="0" Height="8" Width="8" Fill="#F6CD67" />
+                  <TextBlock Grid.Row="0" Grid.Column="1" Text="Critical Perfect" />
+                  <TextBlock Grid.Row="0" Grid.Column="2" x:Name="CriticalPerfectText" Classes="digits" Text="0" />
+                  <Ellipse Grid.Row="1" Height="8" Width="8" Fill="#FFA375" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="Perfect" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" x:Name="PerfectText" Classes="digits" Text="0" />
+                  <Ellipse Grid.Row="2" Height="8" Width="8" Fill="#EB88C3" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="Great" />
+                  <TextBlock Grid.Row="2" Grid.Column="2" x:Name="GreatText" Classes="digits" Text="0" />
+                  <Ellipse Grid.Row="3" Height="8" Width="8" Fill="#76D4AC" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Text="Good" />
+                  <TextBlock Grid.Row="3" Grid.Column="2" x:Name="GoodText" Classes="digits" Text="0" />
+                  <Ellipse Grid.Row="4" Height="8" Width="8" Fill="#979FAD" />
+                  <TextBlock Grid.Row="4" Grid.Column="1" Text="Miss" />
+                  <TextBlock Grid.Row="4" Grid.Column="2" x:Name="MissText" Classes="digits" Text="0" />
+                  <TextBlock Grid.Row="5" Grid.ColumnSpan="3" x:Name="PlayfieldTiming" Classes="caption" />
+                </Grid>
+                <StackPanel Grid.Row="2" Margin="0,8,0,0" Spacing="8">
+                  <TextBlock x:Name="NoteProgressText" Classes="caption" />
+                  <ProgressBar x:Name="NoteProgress" Height="4" Background="{StaticResource Line}" Foreground="{StaticResource Accent}" />
+                </StackPanel>
               </Grid>
-              <TextBlock x:Name="AchievementText" Text="—" FontWeight="SemiBold" FontSize="32" />
-              <Grid ColumnDefinitions="*,Auto" RowDefinitions="24,Auto">
-                <TextBlock Text="DX" Classes="caption" />
-                <TextBlock Grid.Column="1" x:Name="DxScoreText" HorizontalAlignment="Right" />
-                <TextBlock Text="Rating" Classes="caption" Grid.Row="1" IsVisible="{Binding #RatingText.IsVisible}" />
-                <TextBlock Grid.Column="1" Grid.Row="1" x:Name="RatingText" HorizontalAlignment="Right" IsVisible="False" />
+            </ScrollViewer>
+            <StackPanel Grid.Row="1" Spacing="8" Margin="0,0,18,0">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <TextBlock Text="谱面镜像" Classes="caption" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" x:Name="MirrorPicker" SelectedIndex="0"
+                          AutomationProperties.Name="谱面镜像" SelectionChanged="Mirror_Changed">
+                  <ComboBoxItem Content="关闭" />
+                  <ComboBoxItem Content="上下镜像" />
+                  <ComboBoxItem Content="左右镜像" />
+                  <ComboBoxItem Content="全反镜像" />
+                </ComboBox>
               </Grid>
-            </StackPanel>
-            <Grid Grid.Row="1" Margin="0,12,0,0" RowDefinitions="24,24,24,24,24,24" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-              <Ellipse Grid.Row="0" Height="8" Width="8" Fill="#F6CD67" />
-              <TextBlock Grid.Row="0" Grid.Column="1" Text="Critical Perfect" />
-              <TextBlock Grid.Row="0" Grid.Column="2" x:Name="CriticalPerfectText" Classes="digits" Text="0" />
-              <Ellipse Grid.Row="1" Height="8" Width="8" Fill="#FFA375" />
-              <TextBlock Grid.Row="1" Grid.Column="1" Text="Perfect" />
-              <TextBlock Grid.Row="1" Grid.Column="2" x:Name="PerfectText" Classes="digits" Text="0" />
-              <Ellipse Grid.Row="2" Height="8" Width="8" Fill="#EB88C3" />
-              <TextBlock Grid.Row="2" Grid.Column="1" Text="Great" />
-              <TextBlock Grid.Row="2" Grid.Column="2" x:Name="GreatText" Classes="digits" Text="0" />
-              <Ellipse Grid.Row="3" Height="8" Width="8" Fill="#76D4AC" />
-              <TextBlock Grid.Row="3" Grid.Column="1" Text="Good" />
-              <TextBlock Grid.Row="3" Grid.Column="2" x:Name="GoodText" Classes="digits" Text="0" />
-              <Ellipse Grid.Row="4" Height="8" Width="8" Fill="#979FAD" />
-              <TextBlock Grid.Row="4" Grid.Column="1" Text="Miss" />
-              <TextBlock Grid.Row="4" Grid.Column="2" x:Name="MissText" Classes="digits" Text="0" />
-              <TextBlock Grid.Row="5" Grid.ColumnSpan="3" x:Name="PlayfieldTiming" Classes="caption" />
-            </Grid>
-            <StackPanel Grid.Row="2" Margin="0,12,0,0" Spacing="8">
-              <TextBlock x:Name="NoteProgressText" Classes="caption" />
-              <ProgressBar x:Name="NoteProgress" Height="4" Background="{StaticResource Line}" Foreground="{StaticResource Accent}" />
-            </StackPanel>
-            <StackPanel Grid.Row="4" Spacing="8">
               <Grid x:Name="PlanSummary" IsVisible="False" RowDefinitions="24,24" ColumnDefinitions="*,Auto">
                 <TextBlock Text="整曲 CP" Classes="caption" />
                 <TextBlock x:Name="PlanScore" Grid.Column="1" HorizontalAlignment="Right" />

@@ -578,6 +578,59 @@ public sealed class SkinTests
     }
 
     [Fact]
+    public void ChartMirrorPickerReplansFromTheOriginalAndClearsOldHands()
+    {
+        _ = AvaloniaReady.Value;
+        var old = Environment.GetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY");
+        var profile = Directory.CreateTempSubdirectory("maiplay-mirror-");
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new Avalonia.Threading.AvaloniaSynchronizationContext());
+        Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", profile.FullName);
+        var window = new MainWindow();
+        try
+        {
+            var path = Path.Combine(profile.FullName, "maidata.txt");
+            File.WriteAllText(path, "&title=Mirror\n&inote_5=(120)1,2,E\n&inote_6=(120)8,7,E");
+            Initialize(window, [path]);
+            var field = window.FindControl<GameView>("Playfield")!;
+            var picker = window.FindControl<ComboBox>("MirrorPicker")!;
+            var calculate = window.FindControl<Button>("GeneratePlanButton")!;
+            var original = field.Chart;
+            Assert.Equal(0, picker.SelectedIndex);
+            picker.SelectedIndex = 1;
+            var vertical = field.Chart!;
+            Assert.Equal(4, vertical.Notes[0].StartPosition);
+            calculate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            while (Equals(calculate.Content, "取消计算"))
+            {
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(5);
+            }
+            Assert.True(field.HasHandMotion);
+            Assert.Same(vertical, field.Session!.Chart);
+            Assert.Contains(field.HandReplay!.Events, e => e.IsDown && e.Area == "4" && e.Channel == InputChannel.Button);
+            picker.SelectedIndex = 2;
+            Assert.False(field.HasHandMotion);
+            Assert.Equal("计算手顺", calculate.Content);
+            Assert.Equal(8, field.Session!.Chart.Notes[0].StartPosition);
+            picker.SelectedIndex = 3;
+            Assert.Equal(5, field.Chart!.Notes[0].StartPosition);
+            window.FindControl<ComboBox>("DifficultyPicker")!.SelectedIndex = 1;
+            Assert.Equal(4, field.Chart!.Notes[0].StartPosition);
+            window.FindControl<ComboBox>("DifficultyPicker")!.SelectedIndex = 0;
+            picker.SelectedIndex = 0;
+            Assert.Same(original, field.Chart);
+        }
+        finally
+        {
+            window.Close();
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+            Environment.SetEnvironmentVariable("MAIPLAY_DATA_DIRECTORY", old);
+            profile.Delete(true);
+        }
+    }
+
+    [Fact]
     public void AlgorithmWorkspaceWaitsForExplicitCalculationAndKeepsItsView()
     {
         _ = AvaloniaReady.Value;
