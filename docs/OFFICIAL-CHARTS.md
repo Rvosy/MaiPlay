@@ -61,4 +61,6 @@ $env:MAIPLAY_OFFICIAL_CHARTS = "$PWD\.reference\charts\game-extracted"
 dotnet test tests/MaiPlay.Tests --filter Category=OfficialLibrary
 ```
 
+整库验收会检查 MA2 连接 Slide 是否每条轨道只写一次总时长。同一星头用 `*` 分开的多条轨道分别检查。旧转换文件即使音符总数、自动播放和无输入结算都正确，也可能在接点变速。此项检查只用于官方转换目录，手写 Simai 仍可指定各段时长。
+
 结果写入曲库的 `playback-validation.json`。未设置环境变量时，日常测试不加载整套游戏素材。这里的兼容结论限于上述本地数据，不将未取得的新版本谱面视为已经验证。

@@ -30,6 +30,11 @@ public sealed class OfficialChartTests
                     var expected = entry.GetProperty("charts").EnumerateArray()
                         .Single(c => c.GetProperty("difficulty").GetInt32() == chart.Difficulty).GetProperty("stats");
                     Assert.Equal(expected.GetProperty("count").GetInt32(), chart.Notes.Count);
+                    // 旧版 MA2 转换会给连接段逐段写时长，音符数和最终结算仍可能完全一致。
+                    // 同一星头的多条轨道共用 Source，每条轨道各有一个总时长。
+                    foreach (var note in chart.Notes.Where(n => n.SlidePath?.Segments.Count > 1))
+                        Assert.True(note.Source.Split('*').All(path => path.Count(c => c == '[') == 1),
+                            $"难度 {chart.Difficulty}，{note.Time:F3} 秒的连接 Slide 使用了分段时长，请重新转换 MA2。{note.Source}");
                     foreach (var mode in Enum.GetValues<PlayMode>())
                     {
                         var session = new PlaybackSession(chart, mode);
