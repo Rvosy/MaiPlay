@@ -63,6 +63,7 @@ internal sealed class SlideJudgements
         foreach (var track in active)
         {
             if (track.Finished) continue;
+            var changed = false;
             for (var i = 0; i < track.Segments.Length; i++)
             {
                 var segment = track.Segments[i];
@@ -76,8 +77,11 @@ internal sealed class SlideJudgements
                     var beforeOn = queue.HasTriggered;
                     triggered |= queue.Check(inputs);
                     if (beforeRemaining != queue.Remaining || beforeProgress != queue.Progress || beforeOn != queue.HasTriggered)
+                    {
+                        changed = true;
                         _trace.Add(new(time, track.Note.Id, i, branch, queue.Remaining,
                             queue.Remaining == 0 ? "区队列完成" : queue.Remaining < beforeRemaining ? "推进判定区" : "判定区按下"));
+                    }
                 }
                 if (!triggered) continue;
                 if (!track.Started)
@@ -91,14 +95,29 @@ internal sealed class SlideJudgements
                     _trace.Add(new(time, track.Note.Id, i - 1, 0, 0, "后续连接段已触发"));
                 }
             }
+            // 同一采样可能跨过 C、推进多段或同时完成多路。合并后只发起一次退场。
+            if (changed)
+            {
+                var progress = GetProgress(track, 0);
+                if (track.Note.SlidePath!.IsWifi)
+                    progress = Math.Min(progress, Math.Min(GetProgress(track, 1), GetProgress(track, 2)));
+                track.AdvanceArrows(time, progress);
+            }
         }
     }
+
+    public double DisplayProgress(ChartNote note, double time) =>
+        _tracks.FirstOrDefault(t => t.Note.Id == note.Id)?.ArrowsAt(time) ?? 0;
 
     public double GetProgress(ChartNote note, int branch = 0)
     {
         var track = _tracks.FirstOrDefault(track => track.Note.Id == note.Id);
-        if (track is null) return 0;
-        var path = note.SlidePath!;
+        return track == null ? 0 : GetProgress(track, branch);
+    }
+
+    private static double GetProgress(Track track, int branch)
+    {
+        var path = track.Note.SlidePath!;
         if (path.IsWifi)
         {
             var queue = track.Segments[0].Queues[branch];
@@ -146,6 +165,25 @@ internal sealed class SlideJudgements
         public double TailTime { get; }
         public bool Started;
         public bool Finished;
+        private double _from, _target, _changedAt;
+
+        // 只插值已经消耗的箭头。记录逻辑采样时刻，跳转、变速和丢帧不依赖上次绘制。
+        public void AdvanceArrows(double time, double progress)
+        {
+            if (progress <= _target) return;
+            _from = ArrowsAt(time);
+            _target = progress;
+            _changedAt = time;
+        }
+
+        public double ArrowsAt(double time)
+        {
+            if (_target == _from) return _target;
+            // 只消一小段时按比例缩短，连续滑动时尽量贴手。大跳区最多占两帧。
+            var duration = Math.Min(NoteMotion.SlideClearTime, (_target - _from) * 3 / 60);
+            var t = Math.Clamp((time - _changedAt) / duration, 0, 1);
+            return _from + (_target - _from) * t;
+        }
 
         public Track(ChartNote note)
         {

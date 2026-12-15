@@ -16,6 +16,7 @@ public static class NoteMotion
     public const double RingRadius = 4.8;
     public const double InnerRadius = 1.225;
     public const double AppearanceRate = .265;
+    public const double SlideClearTime = 2d / 60;
 
     public static double TapVelocity(double speedSetting) =>
         107.25 / (71.4184491 * Math.Pow(speedSetting + .9975, -.985558604));
@@ -78,6 +79,22 @@ public static class NoteMotion
         var alpha = startTime <= headTime ? 1 : Math.Clamp((chartTime - headTime) / (startTime - headTime), 0, 1);
         return new(true, alpha, .5 + alpha);
     }
+
+    // 判定后给导星保留两帧的收尾。早判时沿原轨走完剩余行程，未出发的预划不强行起飞。
+    public static double SlideStarProgress(ChartNote note, double time, PlaybackEvent? result)
+    {
+        var progress = (time - note.SlideStartTime) / note.Duration;
+        if (result is { DifferenceSeconds: not null } && result.Time >= note.SlideStartTime && result.Time < note.EndTime)
+        {
+            var atHit = (result.Time - note.SlideStartTime) / note.Duration;
+            var finish = Math.Clamp((time - result.Time) / SlideClearTime, 0, 1);
+            progress = Math.Max(progress, atHit + (1 - atHit) * finish);
+        }
+        return Math.Clamp(progress, 0, 1);
+    }
+
+    public static double SlideExitAlpha(double time, PlaybackEvent? result) => result == null ? 1 :
+        Math.Clamp(2 * (1 - (time - result.Time) / SlideClearTime), 0, 1);
 
     /// <summary>Unity degrees/second (convert sign for screen coordinates).</summary>
     public static double StarRotateSpeed(double duration, int timingUnits) =>

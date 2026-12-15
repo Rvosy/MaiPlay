@@ -88,6 +88,9 @@ public sealed class PlaybackSession
         ? note.SlidePath!.DistanceProgress((Time - note.SlideStartTime) / note.Duration)
         : _slides.GetProgress(note, branch);
 
+    public double GetSlideDisplayProgress(ChartNote note) => Mode == PlayMode.AutoPlay
+        ? GetSlideProgress(note) : _slides.DisplayProgress(note, Time);
+
     public IReadOnlyList<PlaybackEvent> Advance(double time)
     {
         // Device position may briefly retreat. Only Reset starts another playthrough.

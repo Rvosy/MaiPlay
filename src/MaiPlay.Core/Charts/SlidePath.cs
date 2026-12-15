@@ -36,6 +36,25 @@ public sealed class SlidePath
     public ChartPoint PointAtDistance(double progress, int branch = 0) =>
         Interpolate((ChartPoint[])Branches[branch], _branchLengths[branch], progress);
 
+    // 判定表以每段预制箭头的编号消耗轨道。段首、段尾是导星的插值点，不额外画箭头。
+    internal IEnumerable<(ChartPoint Position, double Angle, double Alpha)> VisibleArrows(double consumed)
+    {
+        var distance = consumed * Length;
+        for (var j = 0; j < _segmentBranches.Length; j++)
+        {
+            var points = _segmentBranches[j][0];
+            var lengths = _lengths[j][0];
+            for (var i = 1; i < points.Length - 1; i++)
+            {
+                if (distance >= lengths[i] - 1e-10) continue;
+                var alpha = distance <= lengths[i - 1] ? 1 : (lengths[i] - distance) / (lengths[i] - lengths[i - 1]);
+                var angle = Math.Atan2(points[i + 1].Y - points[i - 1].Y, points[i + 1].X - points[i - 1].X);
+                yield return (points[i], angle + Math.PI, alpha);
+            }
+            distance -= lengths[^1];
+        }
+    }
+
     public ChartPoint PointAt(double progress, int branch = 0)
     {
         progress = Math.Clamp(progress, 0, 1);

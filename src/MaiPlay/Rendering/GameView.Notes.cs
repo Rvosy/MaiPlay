@@ -16,7 +16,8 @@ public sealed partial class GameView
             _ => NoteMotion.Tap(Time, n.Time, TapSpeed).Visible
         };
         if (!appeared) return false;
-        if (Session?.GetResult(n) is not null) return false;
+        if (Session?.GetResult(n) is { } result)
+            return n.Kind == NoteKind.Slide && NoteMotion.SlideExitAlpha(Time, result) > 0;
         return Session is not null || Time <= n.EndTime;
     }
 
@@ -127,38 +128,28 @@ public sealed partial class GameView
     {
         var path = note.SlidePath;
         if (path is null) return;
-        var progress = Math.Clamp((Time - note.SlideStartTime) / note.Duration, 0, 1);
-        double Consumed(int branch) => Session?.GetSlideProgress(note, branch) ?? 0;
-        using (context.PushOpacity(NoteMotion.SlideAlpha(Time, note.Time, TapSpeed, path.IsWifi)))
+        var result = Session?.GetResult(note);
+        var exit = NoteMotion.SlideExitAlpha(Time, result);
+        var progress = NoteMotion.SlideStarProgress(note, Time, result);
+        var consumed = Session?.GetSlideDisplayProgress(note) ?? 0;
+        // 超时仍有未触发的区，原地淡出。成功时让箭头顺序退到末端。
+        var alpha = NoteMotion.SlideAlpha(Time, note.Time, TapSpeed, path.IsWifi);
+        using (context.PushOpacity(result is { DifferenceSeconds: null } ? alpha * exit : alpha))
         {
-        if (path.IsWifi)
-        {
-            DrawWifi(context, note, Enumerable.Range(0, path.Branches.Count).Min(Consumed));
-        }
-        else
-        {
-            foreach (var branch in Enumerable.Range(0, path.Branches.Count))
+            if (path.IsWifi) DrawWifi(context, note, consumed);
+            else
             {
-                var points = path.Branches[branch];
-                var distance = 0d;
-                for (var i = 1; i < points.Count; i++) distance += points[i].DistanceTo(points[i - 1]);
-                var count = Math.Max(2, (int)(distance * NoteMotion.RingRadius / .48));
-                for (var i = 0; i <= count; i++)
+                var sprite = $"SlideSkins/slide{SkinSprites.Variant(note)}.png";
+                foreach (var arrow in path.VisibleArrows(consumed))
                 {
-                    var t = (i + .5) / (count + 1);
-                    if (t < Consumed(branch)) continue;
-                    var p = World(path.PointAtDistance(t, branch));
-                    var before = path.PointAtDistance(Math.Max(0, t - .0001), branch);
-                    var after = path.PointAtDistance(Math.Min(1, t + .0001), branch);
-                    var a = Math.Atan2(after.Y - before.Y, after.X - before.X) + Math.PI;
-                    Sprite(context, $"SlideSkins/slide{SkinSprites.Variant(note)}.png", p, a);
+                    using var opacity = arrow.Alpha < 1 ? context.PushOpacity(arrow.Alpha) : default;
+                    Sprite(context, sprite, World(arrow.Position), arrow.Angle);
                 }
             }
         }
-        }
         var starPose = NoteMotion.SlideStar(Time, note.Time, note.SlideStartTime);
         if (!starPose.Visible) return;
-        using var starOpacity = context.PushOpacity(starPose.Alpha);
+        using var starOpacity = context.PushOpacity(starPose.Alpha * exit);
         for (var branch = 0; branch < path.Branches.Count; branch++)
         {
             var p = World(path.PointAt(progress, branch));
@@ -192,6 +183,7 @@ public sealed partial class GameView
             if (result is null) continue;
             var miss = result.Kind == PlaybackEventKind.Miss;
             var elapsed = Time - result.Time;
+            if (n.Kind == NoteKind.Slide) elapsed -= NoteMotion.SlideClearTime;
             var lifetime = n.Kind == NoteKind.Slide ? .5 : .35;
             if (elapsed < 0 || elapsed > lifetime) continue;
             var p = n.Kind is NoteKind.Touch or NoteKind.TouchHold ? TouchPosition(n.TouchArea, n.StartPosition)
