@@ -7,6 +7,7 @@ using Avalonia.Media.Imaging;
 using MaiPlay.Core;
 using MaiPlay.Rendering;
 using MaiPlay.Skins;
+using static MaiPlay.Tests.Frames;
 
 namespace MaiPlay.Tests;
 
@@ -45,14 +46,6 @@ public sealed class CameraTests
         Assert.False(blank.SequenceEqual(Frame(3.4)));
         Assert.False(blank.SequenceEqual(Frame(3.7)));
         AssertSameScene(blank, Frame(4.3));
-    }
-
-    // ANGLE 在相同场景的重复绘制中偶尔会出现一个色阶的舍入差异。
-    private static void AssertSameScene(byte[] expected, byte[] actual)
-    {
-        Assert.Equal(expected.Length, actual.Length);
-        for (var i = 0; i < expected.Length; i++)
-            if (expected[i] != actual[i]) Assert.InRange(Math.Abs(expected[i] - actual[i]), 0, 1);
     }
 
     [AvaloniaFact]
@@ -209,18 +202,18 @@ public sealed class CameraTests
             }
             field.Camera.Reset();
             field.Time = session.FinishTime;
-            field.Ending = .5;
+            field.Ending = .02;
             Assert.False(overShoulder.SequenceEqual(Draw("all-perfect")));
-            field.Ending = AllPerfect.TitleDuration + .4;
+            field.Ending = AllPerfect.TurnStart(field.ShowEndingTaps) + .4;
             var turning = Draw("turning");
-            field.Ending = AllPerfect.LaughStart - .9;
+            field.Ending = AllPerfect.LaughStart(field.ShowEndingTaps) - .9;
             var facing = Draw("facing");
             Assert.False(turning.SequenceEqual(facing));
-            field.Ending = AllPerfect.LaughStart - .01;
+            field.Ending = AllPerfect.LaughStart(field.ShowEndingTaps) - .01;
             AssertSameScene(facing, Draw("waiting"));
-            field.Ending = AllPerfect.LaughStart + .18;
+            field.Ending = AllPerfect.LaughStart(field.ShowEndingTaps) + .18;
             Assert.False(facing.SequenceEqual(Draw("laugh-start")));
-            field.Ending = AllPerfect.LaughStart + 6.5;
+            field.Ending = AllPerfect.LaughStart(field.ShowEndingTaps) + 6.5;
             Assert.False(facing.SequenceEqual(Draw("laughing")));
             field.Ending = -1;
             field.Time = session.Time;

@@ -17,8 +17,10 @@ public sealed class AudioPlayer(SoundEffects? effects = null) : IDisposable
     private double _outputOrigin;
     private volatile bool _ended;
     private volatile bool _playing;
-    private (float Music, float? Effects, float? Button, bool? Enabled) _pausedMix;
-    private (float, float?, float?, bool?) CurrentMix => (_volume, effects?.Volume, effects?.ButtonVolume, effects?.Enabled);
+    private (float Music, float? Note, float? Break, float? Slide, float? BreakSlide, float? Button, bool? Enabled) _pausedMix;
+    private (float, float?, float?, float?, float?, float?, bool?) CurrentMix =>
+        (_volume, effects?.NoteVolume, effects?.BreakVolume, effects?.SlideVolume, effects?.BreakSlideVolume,
+            effects?.ButtonVolume, effects?.Enabled);
     private double _playbackRate = 1;
     private double _outputRate = 1;
 

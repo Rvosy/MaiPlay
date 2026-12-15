@@ -53,6 +53,7 @@ internal sealed unsafe class StageRenderer : IDisposable
             gl.BindAttribLocationString(_program, 1, "normal");
             gl.BindAttribLocationString(_program, 2, "tint");
             gl.BindAttribLocationString(_program, 3, "uv");
+            gl.BindAttribLocationString(_program, 4, "knit");
             var error = gl.LinkProgramAndGetError(_program);
             if (error != null) throw new OpenGlException(error);
             gl.UseProgram(_program);
@@ -142,6 +143,7 @@ internal sealed unsafe class StageRenderer : IDisposable
         Attribute(1, 3, 12);
         Attribute(2, 3, 24);
         Attribute(3, 2, 36);
+        Attribute(4, 2, 44);
         void Attribute(int index, int size, int start)
         {
             Gl.EnableVertexAttribArray(index);
@@ -311,12 +313,12 @@ internal sealed unsafe class StageRenderer : IDisposable
 
     private const string Vertex = """
         in vec3 position, normal, tint;
-        in vec2 uv;
+        in vec2 uv, knit;
         uniform mat4 camera, model;
         uniform float material, arm, sourceTilt, targetTilt, leftLift, rightLift, leftGrip, rightGrip;
         out float opacity;
         out vec3 rgb, n;
-        out vec2 tex;
+        out vec2 tex, stitch;
         void main() {
             if (material < 0.0) {
                 gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, .9999, 1.0);
@@ -351,13 +353,14 @@ internal sealed unsafe class StageRenderer : IDisposable
             rgb = tint;
             n = mat3(model) * normal;
             tex = uv;
+            stitch = knit;
             if (material == 2.0 || material == 3.0) tex.y = 1.0 - uv.y;
         }
         """;
 
     private const string Fragment = """
         in vec3 rgb, n;
-        in vec2 tex;
+        in vec2 tex, stitch;
         in float opacity;
         uniform sampler2D imageMap;
         uniform float material, press;
@@ -370,8 +373,21 @@ internal sealed unsafe class StageRenderer : IDisposable
             if (material > .5 && material < 3.5) {
                 vec4 surface = texture(imageMap, tex);
                 if (surface.a < .4) discard;
+                if (material == 2.0) {
+                    // 复用圆屏的缩小贴图，让亮部向附近暗像素轻微散光。
+                    vec3 glow = textureLod(imageMap, tex, 3.0).rgb;
+                    surface.rgb += .12 * glow * glow * (1.0 - surface.rgb);
+                }
                 if (material > 1.5) { pixel = vec4(surface.rgb, 1); return; }
                 base *= surface.rgb;
+            }
+            // V 形线圈跟随布片，在远景缩到像素以下时淡出。
+            vec2 footprint = fwidth(stitch);
+            if (stitch.y > 0.0) {
+                float u = abs(fract(stitch.x) - .5);
+                float v = fract(stitch.y + 1.15 * u);
+                float yarn = sin(6.2831853 * (v + .2)) * .065 - .09 * pow(2.0 * u, 5.0);
+                base *= 1.0 + yarn * (1.0 - smoothstep(.28, .85, max(footprint.x, footprint.y)));
             }
             float diffuse = dot(normalize(n), normalize(vec3(-.45,.86,.62)));
             float light = .79 + .27 * diffuse;

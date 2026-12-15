@@ -49,10 +49,16 @@ public sealed class SettingsTests
         Assert.Equal(8.5, settings.TapSpeed);
         Assert.Equal(0m, settings.VisualOffsetMs);
         Assert.True(settings.CelebrateEnding);
+        Assert.True(settings.OpeningPracticeEnabled);
+        Assert.Equal(4m, settings.OpeningPracticeSeconds);
+        settings.OpeningPracticeEnabled = false;
+        settings.OpeningPracticeSeconds = 3.5m;
         settings.CelebrateEnding = false;
         settings.VisualOffsetMs = -22.5m;
         settings.Save();
         Assert.False(AppSettings.Load().CelebrateEnding);
+        Assert.False(AppSettings.Load().OpeningPracticeEnabled);
+        Assert.Equal(3.5m, AppSettings.Load().OpeningPracticeSeconds);
         Assert.Equal(-22.5m, AppSettings.Load().VisualOffsetMs);
         var json = File.ReadAllText(profile.SettingsPath);
         Assert.DoesNotContain("SelectedSkin", json);

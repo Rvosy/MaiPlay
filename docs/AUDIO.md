@@ -24,11 +24,24 @@ MP3 的界面时长采用 Windows 解码器报告的 PCM 长度，可能包含�
 
 「启用音效」同时控制判定音效和外键打击声，两者的音量可分别调节。算法游玩与输入回放按实际外键按下时间发声，空按也响。同一键有多个输入来源时，只在从松开变为按下时响一次。触屏、松键和 Hold 尾判不触发外键声。Auto Play 按 Tap（含星头）和 Hold 头模拟按键。
 
+开场空打沿用所选片段的外键按下和释放时刻，按键声与键帽动作一起提前。音乐零点前也能听到拍键和扫键声。空打没有判定音，关闭「启用音效」或将「外键打击声」调到零即可静音。
+
+ALL PERFECT 出现后的三次双押使用外键打击声音量，按结算演出的时间一起编排。即使音乐已经结束，仍能听到三拍。中断结算演出时，未播放的拍键声也随之取消。
+
 外键声由程序合成，独立于判定音效包。普通拍键和扫键各有 12 种轻重与共振略有差异的音色，每次回放按相同顺序轮换。扫键起手保留拍击声，同一只手贴着键缝滑入下一键时，改用较轻的触底声和短摩擦声。Auto Play 和缺少滑行标记的日志沿用普通拍键声。同刻按下多个键时，每键音量除以同时按下的键数的平方根。
 
 ## 事件语义
 
-星头、Slide 和 Wifi 的起滑声、Break 滑轨的完成音都按音效音量的 50% 混入。普通击打保持原音量。同一时刻多个音符共用同一个音效文件时，只按其中最高的音量播放一次。
+普通星头命中时按 Tap 的判定档位和音量播放，走内屏也一样。多条滑轨共用一个星头时只响一次，无头滑轨不补打击声。同一时刻多个音符共用同一个采样时只播放一次。
+
+| 声音设置 | 控制范围 |
+| --- | --- |
+| Note | 普通 Tap 和星头、Hold、EX、Touch、TouchHold。失误与结算笑声也沿用这一档音量。 |
+| 绝赞 | Break 击打，包括绝赞星头和绝赞 Hold 头。 |
+| 星星 | 全部 Slide 和 Wifi 起滑时的普通滑轨声。 |
+| 绝赞滑轨 | Break Slide 和 Break Wifi 起滑时的附加音，以及 Critical Perfect 完成音。 |
+
+星头与滑轨分别读取各自的 Break 标记。起滑时的两层声音按 SDEZ166 的 `GameSingleCueCtrl` 分开混入，[SEGA 的音量选项说明](https://info-maimai.sega.jp/3737/)也列出了独立的绝赞滑轨音量。内置音效在导出时合并过起滑声，并从完成音中扣除了欢呼声。加载时按导出增益还原这两项，让普通滑轨声只混入一次，让完成音完全由「绝赞滑轨」控制。
 
 参考 MajdataPlay `dev` 提交 `dc19722d602f099131d93b37091624ad30150ad1` 的 `NoteAudioManager.cs` 及 `TapDrop.cs`、`HoldDrop.cs`、`TouchDrop.cs`、`TouchHoldDrop.cs`、`SlideBase.cs`、`WifiDrop.cs` 调用链。分档与触发分支已按 GPL-3.0 适配，源文件保留固定版本归属。
 
@@ -36,17 +49,17 @@ MP3 的界面时长采用 Windows 解码器报告的 PCM 长度，可能包含�
 | --- | --- |
 | 普通 Tap / 星头 | Perfect 各档 `tap_perfect.wav`，Great 各档 `tap_great.wav`，Good `tap_good.wav` |
 | EX Tap / Hold 头 | `tap_ex.wav` |
-| Break Tap / Hold 头 | `break_tap.wav`，仅 Critical Perfect 叠加 `break.wav`（Break 优先于 EX） |
+| Break Tap / 星头 / Hold 头 | `break_tap.wav`，仅 Critical Perfect 叠加 `break.wav`（Break 优先于 EX） |
 | Hold 头 / 尾 | 头按上述标记；尾按最终等级的普通 Tap 声音，不重放 Break/EX 头音 |
 | 普通 Touch | `touch.wav`；Break Touch 按 Break Tap |
 | TouchHold 头 / 持续 / 尾 | 真实头判只启动 riser；尾按最终等级的普通 Tap 声音。理想 Auto Play 保留上游头部 Tap 声音 |
 | Firework Touch / TouchHold 的成功判定 | 额外 `touch_hanabi.wav`；真实 TouchHold 在尾判触发；理想 Auto Play 按上游调用在头尾触发 |
-| Slide / Wifi 实际首次推进（Auto 为开始移动） | `slide.wav`；Break 轨迹使用 `slide_break_start.wav` |
-| Break Slide / Wifi 完成 | 仅 Critical Perfect 播放 `slide_break_slide.wav` + `break.wav` |
+| Slide / Wifi 实际首次推进（Auto 为开始移动） | `slide.wav`，Break 轨迹叠加 `slide_break_start.wav` 的独立附加音 |
+| Break Slide / Wifi 完成 | 仅 Critical Perfect 播放还原后的 `slide_break_slide.wav` |
 | 普通 Slide / Wifi 完成 | 没有额外音效 |
 | Great / Good / Miss | 判定时播放 1.5 秒短笑声。Great 和 Good 保留原击打声，Miss 不播放击打声 |
 
-短笑声从结算音频 `Assets/Laugh.ogg` 的开头截取，按音效音量的 50% 播放，带短淡入和淡出。所有 Perfect 档均不触发。连续失误时等上一段播放结束后才接受新的触发，跳转不补播。曲尾有失误时，播放时长会预留足够的静音尾段，保证 2× 播放也能听完。关闭音效会一并静音，整曲 ALL PERFECT 的结算演出仍使用原始完整音频。
+短笑声从结算音频 `Assets/Laugh.ogg` 的开头截取，按 Note 音量的 50% 播放，带短淡入和淡出。所有 Perfect 档均不触发。连续失误时等上一段播放结束后才接受新的触发，跳转不补播。曲尾有失误时，播放时长会预留足够的静音尾段，保证 2× 播放也能听完。关闭音效会一并静音，整曲 ALL PERFECT 的结算演出仍使用原始完整音频。
 
 `tap_miss.wav` 在当前上游用于 Mine 失败，并非普通 Miss 提示音；本版不支持 Mine，因此不会播放它。`answer.wav`、`answer_clock.wav`、`answer_mine.wav` 是独立的谱面引导/计时声，不代表命中；本版没有开启此类额外声音。`break_slide.wav` 不是当前 `NoteAudioManager` 的 Break Slide 完成声音，不能按名字猜映射。
 

@@ -4,6 +4,8 @@ using NAudio.Wave.SampleProviders;
 
 namespace MaiPlay.Audio;
 
+internal enum SoundGroup { Note, Break, Slide, BreakSlide, Button }
+
 /// <summary>Decoded stereo clips and sample-timed replay events.</summary>
 public sealed class SoundEffects : IDisposable
 {
@@ -14,43 +16,62 @@ public sealed class SoundEffects : IDisposable
         "touch_hanabi.wav", "answer.wav", "answer_clock.wav", "answer_mine.wav", "tap_miss.wav"
     ];
     internal static readonly WaveFormat Format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
-    private const float StarGain = .5f;
     private Dictionary<string, SoundClip> _clips = [];
     private float[]? _mistakeLaugh;
     private WaveOutput? _preview;
-    private volatile float _volume = .65f;
+    private WaveOutput? _celebration;
+    private volatile float _noteVolume = .55f;
+    private volatile float _breakVolume = .55f;
+    private volatile float _slideVolume = .275f;
+    private volatile float _breakSlideVolume = .275f;
     private volatile float _buttonVolume;
     private int _previewIndex;
     private Cue[] _cues = [];
 
     public event Action<Exception>? PlaybackFailed;
-    public float Volume { get => _volume; set => _volume = Math.Clamp(value, 0, 1); }
+    public float NoteVolume { get => _noteVolume; set => _noteVolume = Math.Clamp(value, 0, 1); }
+    public float BreakVolume { get => _breakVolume; set => _breakVolume = Math.Clamp(value, 0, 1); }
+    public float SlideVolume { get => _slideVolume; set => _slideVolume = Math.Clamp(value, 0, 1); }
+    public float BreakSlideVolume { get => _breakSlideVolume; set => _breakSlideVolume = Math.Clamp(value, 0, 1); }
     public float ButtonVolume { get => _buttonVolume; set => _buttonVolume = Math.Clamp(value, 0, 1); }
     public bool Enabled { get; set; } = true;
 
-    internal bool CanPreview => _clips.ContainsKey("tap_perfect.wav");
+    private float VolumeFor(SoundGroup group) => !Enabled ? 0 : group switch
+    {
+        SoundGroup.Break => BreakVolume,
+        SoundGroup.Slide => SlideVolume,
+        SoundGroup.BreakSlide => BreakSlideVolume,
+        SoundGroup.Button => ButtonVolume,
+        _ => NoteVolume
+    };
+
+    private static string[] PreviewClips(SoundGroup group) => group switch
+    {
+        SoundGroup.Note => ["tap_perfect.wav"],
+        SoundGroup.Break => ["break_tap.wav", "break.wav"],
+        SoundGroup.Slide => ["slide.wav"],
+        SoundGroup.BreakSlide => ["slide_break_start.wav"],
+        _ => []
+    };
+
+    internal bool CanPreview(SoundGroup group) => VolumeFor(group) > 0 &&
+        (group == SoundGroup.Button || PreviewClips(group).Any(_clips.ContainsKey));
 
     // 试听单独使用一个短音源，不能唤醒已暂停的混音器或持续声。
-    internal void PreviewTap()
+    internal void Preview(SoundGroup group)
     {
         StopPreview();
-        if (!CanPreview || !Enabled || _volume == 0) return;
-        Preview(_clips["tap_perfect.wav"], _volume);
-    }
-
-    internal void PreviewButton()
-    {
-        StopPreview();
-        if (!Enabled || ButtonVolume == 0) return;
-        var clips = ButtonStrike.Clips;
-        Preview(new SoundClip(clips[_previewIndex]), ButtonVolume);
-        _previewIndex = (_previewIndex + 1) % clips.Length;
-    }
-
-    private void Preview(SoundClip clip, float volume)
-    {
-        var tap = new VolumeSampleProvider(new ClipVoice(clip)) { Volume = volume };
-        _preview = new WaveOutput(tap);
+        if (!CanPreview(group)) return;
+        ISampleProvider source;
+        if (group == SoundGroup.Button)
+        {
+            var clips = ButtonStrike.Clips;
+            source = new ClipVoice(new(clips[_previewIndex]));
+            _previewIndex = (_previewIndex + 1) % clips.Length;
+        }
+        else
+            source = new MixingSampleProvider(PreviewClips(group).Where(_clips.ContainsKey).Select(name => new ClipVoice(_clips[name])));
+        _preview = new WaveOutput(new StereoPeakLimiter(new VolumeSampleProvider(source) { Volume = VolumeFor(group) }));
         _preview.PlaybackStopped += e => { if (e.Exception != null) PlaybackFailed?.Invoke(e.Exception); };
         _preview.Play();
     }
@@ -76,8 +97,26 @@ public sealed class SoundEffects : IDisposable
             catch (Exception e) { throw new InvalidDataException($"无法解码音效“{name}”：{e.Message}", e); }
         }
         if (imported == 0) throw new InvalidDataException("此目录未包含 Majdata 音效文件（例如 tap_perfect.wav）。");
+        if (string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),
+                AppSettings.AssetDirectory("SFX"), StringComparison.OrdinalIgnoreCase))
+            SeparateBundledSlideClips(next);
         _clips = next;
         return missing;
+    }
+
+    // 内置 SDEZ166 音效导出时对起滑混音和收尾差分分别做过峰值归一化。
+    // 还原导出清单中的增益，起滑扣掉普通滑轨，收尾补回当时扣掉的欢呼声。
+    private static void SeparateBundledSlideClips(Dictionary<string, SoundClip> clips)
+    {
+        Restore("slide_break_start.wav", "slide.wav", .9121536962272031f, -1);
+        Restore("slide_break_slide.wav", "break.wav", .6028708133971292f, 1);
+
+        void Restore(string target, string layer, float gain, int sign)
+        {
+            if (!clips.TryGetValue(target, out var mix) || !clips.TryGetValue(layer, out var source)) return;
+            for (int i = 0; i < mix.Samples.Length; i++)
+                mix.Samples[i] = mix.Samples[i] / gain + (i < source.Samples.Length ? sign * source.Samples[i] : 0);
+        }
     }
 
     internal void LoadMistakeLaugh(string path)
@@ -105,6 +144,12 @@ public sealed class SoundEffects : IDisposable
             presses = session.Chart.Notes.Where(n => n.Kind is NoteKind.Tap or NoteKind.Hold)
                 .Select(n => (n.Time, n.StartPosition, false));
 
+        AddButtonCues(cues, presses);
+        _cues = cues.OrderBy(c => c.Time).ToArray();
+    }
+
+    private static void AddButtonCues(List<Cue> cues, IEnumerable<(double Time, int Button, bool Sweep)> presses)
+    {
         var clips = ButtonStrike.Clips;
         int index = 0;
         foreach (var group in presses.DistinctBy(p => (p.Time, p.Button)).GroupBy(p => p.Time).OrderBy(g => g.Key))
@@ -113,11 +158,35 @@ public sealed class SoundEffects : IDisposable
             foreach (var press in group)
             {
                 var clip = press.Sweep ? ButtonStrike.Sweeps[index] : clips[index];
-                cues.Add(new(press.Time, clip, Gain: gain, IsButton: true));
+                cues.Add(new(press.Time, clip, Gain: gain, Group: SoundGroup.Button));
                 index = (index + 1) % clips.Length;
             }
         }
-        _cues = cues.OrderBy(c => c.Time).ToArray();
+    }
+
+    // 和结算笑声一样独立于歌曲时钟，一次编排三拍，避免按界面刷新逐次发声。
+    internal ISampleProvider CelebrationMix(IEnumerable<(double Time, int Button, bool Sweep)> presses)
+    {
+        var cues = new List<Cue>();
+        AddButtonCues(cues, presses);
+        var duration = cues.Max(c => c.Time + c.Samples.Length / (2d * Format.SampleRate));
+        var silence = new SilenceProvider(Format).ToSampleProvider().Take(TimeSpan.FromSeconds(duration));
+        return new StereoPeakLimiter(new ReplayMix(silence, this, cues.ToArray(), 0, 1, false));
+    }
+
+    internal void PlayCelebration(IEnumerable<(double Time, int Button, bool Sweep)> presses)
+    {
+        StopCelebration();
+        if (VolumeFor(SoundGroup.Button) == 0) return;
+        _celebration = new WaveOutput(CelebrationMix(presses));
+        _celebration.PlaybackStopped += e => { if (e.Exception != null) PlaybackFailed?.Invoke(e.Exception); };
+        _celebration.Play();
+    }
+
+    internal void StopCelebration()
+    {
+        _celebration?.Dispose();
+        _celebration = null;
     }
 
     // Every replay is deterministic. Compile the same judgement events before starting the device.
@@ -130,7 +199,7 @@ public sealed class SoundEffects : IDisposable
         int riser = -1;
         foreach (var group in events.GroupBy(e => e.Time).OrderBy(g => g.Key))
         {
-            var requests = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            var requests = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in group)
             {
                 if (e.Note.Kind == NoteKind.TouchHold)
@@ -138,13 +207,20 @@ public sealed class SoundEffects : IDisposable
                     if (e.Kind is PlaybackEventKind.Started or PlaybackEventKind.Held) held.Add(e.Note.Id);
                     else if (e.Kind == PlaybackEventKind.Released || e.IsFinal) held.Remove(e.Note.Id);
                 }
-                // 星头和 Break 尾音与普通击打共用采样。同拍只播放一次，保留较响的请求。
-                float gain = e.Note.Kind == NoteKind.Slide || e.Note.IsStar ? StarGain : 1f;
-                foreach (var name in GetOneShotClips(e))
-                    requests[name] = Math.Max(requests.GetValueOrDefault(name), gain);
+                requests.UnionWith(GetOneShotClips(e));
             }
-            foreach (var (name, gain) in requests)
-                if (_clips.TryGetValue(name, out var clip)) cues.Add(new(group.Key, clip.Samples, Gain: gain));
+            foreach (var name in requests)
+            {
+                if (!_clips.TryGetValue(name, out var clip)) continue;
+                var channel = name switch
+                {
+                    "break_tap.wav" or "break.wav" => SoundGroup.Break,
+                    "slide.wav" => SoundGroup.Slide,
+                    "slide_break_start.wav" or "slide_break_slide.wav" => SoundGroup.BreakSlide,
+                    _ => SoundGroup.Note
+                };
+                cues.Add(new(group.Key, clip.Samples, Group: channel));
+            }
             if (_mistakeLaugh != null &&
                 group.Any(e => e.Kind is PlaybackEventKind.Great or PlaybackEventKind.Good or PlaybackEventKind.Miss))
                 cues.Add(new(group.Key, _mistakeLaugh, Gain: .5f, IsLaugh: true));
@@ -162,7 +238,8 @@ public sealed class SoundEffects : IDisposable
         return cues;
     }
 
-    private readonly record struct Cue(double Time, float[] Samples, double? End = null, float Gain = 1f, bool IsLaugh = false, bool IsButton = false);
+    private readonly record struct Cue(double Time, float[] Samples, double? End = null, float Gain = 1f,
+        bool IsLaugh = false, SoundGroup Group = SoundGroup.Note);
 
     internal double LastLaughEnd(double rate)
     {
@@ -176,7 +253,7 @@ public sealed class SoundEffects : IDisposable
     private sealed class ReplayMix(ISampleProvider music, SoundEffects bank, Cue[] cues,
         double origin, double rate, bool seeking) : ISampleProvider
     {
-        private readonly List<(float[] Samples, long Start, long End, float Gain, bool IsButton)> _voices = new(16);
+        private readonly List<(float[] Samples, long Start, long End, float Gain, SoundGroup Group)> _voices = new(16);
         private long _frame;
         private long _laughEnd;
         private int _next;
@@ -201,14 +278,12 @@ public sealed class SoundEffects : IDisposable
                     _laughEnd = end;
                 }
                 if (cue.End is double stop && double.IsFinite(stop)) end = Math.Min(end, Frame(stop));
-                if (end > start) _voices.Add((cue.Samples, start, end, cue.Gain, cue.IsButton));
+                if (end > start) _voices.Add((cue.Samples, start, end, cue.Gain, cue.Group));
             }
-            float volume = bank.Enabled ? bank.Volume : 0;
-            float buttonVolume = bank.Enabled ? bank.ButtonVolume : 0;
             for (int i = _voices.Count - 1; i >= 0; i--)
             {
                 var voice = _voices[i];
-                float gain = (voice.IsButton ? buttonVolume : volume) * voice.Gain;
+                float gain = bank.VolumeFor(voice.Group) * voice.Gain;
                 long first = Math.Max(_frame, voice.Start);
                 int src = (int)(first - voice.Start) * 2;
                 int dest = offset + (int)(first - _frame) * 2;
@@ -233,7 +308,11 @@ public sealed class SoundEffects : IDisposable
         if (e.Kind == PlaybackEventKind.Started)
         {
             if (note.Kind == NoteKind.Hold) AddTap(clips, e.Grade, note.IsBreak, note.IsEx);
-            else if (note.Kind == NoteKind.Slide) clips.Add(note.IsBreak ? "slide_break_start.wav" : "slide.wav");
+            else if (note.Kind == NoteKind.Slide)
+            {
+                clips.Add("slide.wav");
+                if (note.IsBreak) clips.Add("slide_break_start.wav");
+            }
             else if (note.Kind == NoteKind.TouchHold && e.TimingKind == "ideal")
             {
                 AddTap(clips, e.Grade, note.IsBreak, note.IsEx);
@@ -256,7 +335,6 @@ public sealed class SoundEffects : IDisposable
                 break;
             case NoteKind.Slide when note.IsBreak && e.Grade == AchievementGrade.Perfect:
                 clips.Add("slide_break_slide.wav");
-                clips.Add("break.wav");
                 break;
         }
         if (note.IsFirework && note.Kind is NoteKind.Touch or NoteKind.TouchHold) clips.Add("touch_hanabi.wav");
@@ -300,7 +378,11 @@ public sealed class SoundEffects : IDisposable
         return new SoundClip(data.ToArray());
     }
 
-    public void Dispose() => StopPreview();
+    public void Dispose()
+    {
+        StopPreview();
+        StopCelebration();
+    }
 
     private sealed record SoundClip(float[] Samples);
 

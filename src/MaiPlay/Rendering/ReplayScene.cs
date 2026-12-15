@@ -19,6 +19,7 @@ internal sealed class ReplayScene : IDisposable
     private bool _useBitmap;
     private string? _failure;
     internal double IdleTime { get; set; }
+    internal GloveAdjustments? Adjustments { get; set; }
     internal string? Failure => _failure;
 
     internal IImage? Cover
@@ -32,14 +33,14 @@ internal sealed class ReplayScene : IDisposable
     }
 
     public void Draw(DrawingContext dc, Size size, ViewLayout layout, CameraSettings camera,
-        PlayerMotion? motion, PlaybackSession? session, bool waiting, ButtonMotion? buttons, double time,
-        Action<DrawingContext> drawChart, double ending)
+        Func<double, PlayerPose>? motion, PlaybackSession? session, bool waiting, ButtonMotion? buttons, double time,
+        Action<DrawingContext> drawChart, double ending, bool showEndingTaps = false)
     {
         if (_failure != null) return;
         try
         {
             _renderer ??= new StageRenderer();
-            DrawFrame(dc, size, layout, camera, motion, session, waiting, buttons, time, drawChart, ending);
+            DrawFrame(dc, size, layout, camera, motion, session, waiting, buttons, time, drawChart, ending, showEndingTaps);
         }
         catch (Exception ex)
         {
@@ -50,10 +51,10 @@ internal sealed class ReplayScene : IDisposable
     }
 
     private void DrawFrame(DrawingContext dc, Size size, ViewLayout layout, CameraSettings camera,
-        PlayerMotion? motion, PlaybackSession? session, bool waiting, ButtonMotion? buttons, double time,
-        Action<DrawingContext> drawChart, double ending)
+        Func<double, PlayerPose>? motion, PlaybackSession? session, bool waiting, ButtonMotion? buttons, double time,
+        Action<DrawingContext> drawChart, double ending, bool showEndingTaps)
     {
-        var pose = motion?.At(time) ?? Ready;
+        var pose = motion?.Invoke(time) ?? Ready;
         var blink = 0f;
         if (motion == null && (session == null || waiting))
         {
@@ -68,13 +69,26 @@ internal sealed class ReplayScene : IDisposable
             blink = Math.Clamp(1 - Math.Abs((float)(IdleTime % 4.2) - 3.6f) * 10, 0, 1);
         }
         float turn = 0;
+        if (showEndingTaps && ending >= -PlayerMotion.ApproachTime)
+            pose = AllPerfect.Taps.Pose(pose, ending, layout != ViewLayout.FirstPerson);
+        var taps = ending >= 0 && showEndingTaps;
+        if (taps)
+        {
+            buttons = AllPerfect.Taps.Buttons;
+            time = ending;
+        }
         if (ending >= 0 && layout != ViewLayout.FirstPerson)
         {
-            var t = (float)Math.Clamp((ending - AllPerfect.TitleDuration) / AllPerfect.TurnDuration, 0, 1);
+            var t = (float)Math.Clamp((ending - AllPerfect.TurnStart(taps)) / AllPerfect.TurnDuration, 0, 1);
             turn = (camera.Yaw - MathF.CopySign(MathF.PI, camera.Yaw)) * t * t * (3 - 2 * t);
-            pose = PlayerModel.Rest(pose, (float)(ending / .32));
+            if (!taps) pose = PlayerModel.Rest(pose, (float)(ending / AllPerfect.Recovery));
         }
-        _mesh.Build(pose, blink, ending - AllPerfect.LaughStart);
+        _mesh.Gloves = camera.Gloves;
+        var adjustments = camera.Gloves && camera.AdjustGloves && motion != null && ending < 0
+            ? Adjustments : null;
+        _mesh.Tongue.SetFrame(!camera.Gloves ? null : ending < 0 ? motion :
+            taps && ending < AllPerfect.TapEnd + AllPerfect.Recovery ? AllPerfect.Taps.Motion.At : null, time, adjustments);
+        _mesh.Build(pose, blink, ending - AllPerfect.LaughStart(taps), adjustments?.At(time) ?? default);
 
         for (int i = 0; i < _press.Length; i++)
             _press[i] = session?.Mode == PlayMode.Algorithm
@@ -82,6 +96,7 @@ internal sealed class ReplayScene : IDisposable
 
         Bitmap? songUpdate = null;
         var screenTexture = 0;
+        var showChart = session != null && (!waiting || Cover != null);
         PixelRect? songArea = null;
         if (session != null)
         {
@@ -107,7 +122,7 @@ internal sealed class ReplayScene : IDisposable
                 }
                 _songState = state;
             }
-            if (!waiting)
+            if (showChart)
             {
                 const int resolution = 768;
                 void Paint(DrawingContext screen)
@@ -143,7 +158,7 @@ internal sealed class ReplayScene : IDisposable
             }
         }
         var image = _renderer!.Render(size, layout, camera, pose, _mesh, turn, _press,
-            session == null || waiting ? null : _screen, session != null, songUpdate, songArea, screenTexture);
+            showChart ? _screen : null, session != null, songUpdate, songArea, screenTexture);
         dc.DrawImage(image, new Rect(size));
     }
 

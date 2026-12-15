@@ -43,7 +43,7 @@ public sealed class GameplayFeedbackTests
         Assert.Equal($"JudgeTextSkins/judge_text_break_{score}.png", JudgementDisplay.JudgeSprite(note, grade));
         Assert.Equal(extra ? new[] { "break_tap.wav", "break.wav" } : ["break_tap.wav"], SoundEffects.GetOneShotClips(result));
         var slideResult = result with { Note = note with { Kind = NoteKind.Slide } };
-        Assert.Equal(extra ? new[] { "slide_break_slide.wav", "break.wav" } : [], SoundEffects.GetOneShotClips(slideResult));
+        Assert.Equal(extra ? new[] { "slide_break_slide.wav" } : [], SoundEffects.GetOneShotClips(slideResult));
     }
 
     [Fact]

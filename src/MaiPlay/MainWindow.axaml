@@ -45,39 +45,40 @@
 
       <Grid Grid.Row="1" ColumnDefinitions="*,240">
         <render:GameView x:Name="Playfield" />
-        <Border x:Name="SongPanel" Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="18,12,0,12">
+        <Border x:Name="SongPanel" Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="0,0,0,12">
           <Grid RowDefinitions="*,Auto" RowSpacing="8">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <StackPanel VerticalAlignment="Top" Margin="0,0,18,0" Spacing="4">
-                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10">
-                  <Border Width="52" Height="52" CornerRadius="5" ClipToBounds="True" Background="{StaticResource ControlFill}">
-                    <Grid>
-                      <PathIcon x:Name="CoverPlaceholder" Width="20" Height="23" Foreground="{StaticResource Accent}"
-                                Data="M 9,3 L 23,0 L 23,17 C 23,22 13,24 13,19 C 13,16 17,14 20,15 L 20,6 L 12,8 L 12,21 C 12,26 2,28 2,23 C 2,20 6,18 9,19 Z" />
-                      <Image x:Name="SongCover" Stretch="UniformToFill" AutomationProperties.Name="曲绘" />
-                    </Grid>
-                  </Border>
-                  <StackPanel x:Name="SideTitle" Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                    <TextBlock x:Name="SideSongTitle" Classes="section" Text="{Binding #SongTitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongTitle.Text}" />
-                    <TextBlock Classes="caption" Text="{Binding #SongSubtitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongSubtitle.Text}" />
-                  </StackPanel>
-                  <Grid x:Name="SongMetadata" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,3,0,0" VerticalAlignment="Center"
-                        ColumnDefinitions="26,*" RowDefinitions="20,20" ColumnSpacing="6">
-                    <TextBlock Text="谱师" Classes="caption" />
-                    <TextBlock x:Name="DesignerText" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
-                    <TextBlock Grid.Row="1" Text="BPM" Classes="caption" />
-                    <TextBlock x:Name="BpmText" Grid.Row="1" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
+            <ScrollViewer x:Name="SongScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="SongInfo">
+                <Image x:Name="SongCover" Height="{Binding #SongInfo.Bounds.Width}" Stretch="UniformToFill"
+                       IsVisible="{Binding !#CoverPlaceholder.IsVisible}" AutomationProperties.Name="曲绘" />
+                <StackPanel Margin="18,12,18,0" Spacing="4">
+                  <DockPanel>
+                    <PathIcon x:Name="CoverPlaceholder" Width="20" Height="23" Margin="0,0,10,0" Foreground="{StaticResource Accent}"
+                              Data="M 9,3 L 23,0 L 23,17 C 23,22 13,24 13,19 C 13,16 17,14 20,15 L 20,6 L 12,8 L 12,21 C 12,26 2,28 2,23 C 2,20 6,18 9,19 Z" />
+                    <StackPanel Spacing="4">
+                      <StackPanel x:Name="SideTitle" Spacing="3">
+                        <TextBlock x:Name="SideSongTitle" Classes="section" Text="{Binding #SongTitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongTitle.Text}" />
+                        <TextBlock Classes="caption" Text="{Binding #SongSubtitle.Text}" TextTrimming="CharacterEllipsis"
+                                   IsVisible="{Binding #SongSubtitle.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ToolTip.Tip="{Binding #SongSubtitle.Text}" />
+                      </StackPanel>
+                      <Grid ColumnDefinitions="26,*" RowDefinitions="20,20" ColumnSpacing="6">
+                        <TextBlock Text="谱师" Classes="caption" />
+                        <TextBlock x:Name="DesignerText" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
+                        <TextBlock Grid.Row="1" Text="BPM" Classes="caption" />
+                        <TextBlock x:Name="BpmText" Grid.Row="1" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
+                      </Grid>
+                    </StackPanel>
+                  </DockPanel>
+                  <Border Height="1" Background="{StaticResource Line}" Margin="0,0,0,3" />
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="达成率" Classes="caption" />
+                    <TextBlock x:Name="ModeLabel" Grid.Column="1" Classes="caption" Text="算法游玩" />
                   </Grid>
-                </Grid>
-                <Border Height="1" Background="{StaticResource Line}" Margin="0,0,0,3" />
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="达成率" Classes="caption" />
-                  <TextBlock x:Name="ModeLabel" Grid.Column="1" Classes="caption" Text="算法游玩" />
-                </Grid>
-                <render:ScorePanel x:Name="Score" />
+                  <render:ScorePanel x:Name="Score" />
+                </StackPanel>
               </StackPanel>
             </ScrollViewer>
-            <StackPanel Grid.Row="1" Spacing="8" Margin="0,0,18,0">
+            <StackPanel Grid.Row="1" Spacing="8" Margin="18,0,18,0">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                 <TextBlock Text="谱面镜像" Classes="caption" VerticalAlignment="Center" />
                 <ComboBox Grid.Column="1" x:Name="MirrorPicker" SelectedIndex="0"
@@ -162,8 +163,16 @@
                   <CheckBox x:Name="ContactHighlightToggle" Content="触区高亮" IsChecked="True" IsCheckedChanged="HandDisplay_Changed" />
                   <CheckBox x:Name="HandMarkerToggle" Content="左右手位" IsChecked="True" IsCheckedChanged="HandDisplay_Changed" />
                   <CheckBox x:Name="HandTrailToggle" Content="运动拖尾" IsCheckedChanged="HandDisplay_Changed" />
+                  <Grid ColumnDefinitions="*,Auto,112" ColumnSpacing="8">
+                    <CheckBox x:Name="OpeningPracticeToggle" Content="开场空打" IsCheckedChanged="OpeningPractice_Changed" />
+                    <TextBlock Grid.Column="1" Text="时长（秒）" IsEnabled="{Binding IsChecked, ElementName=OpeningPracticeToggle}" />
+                    <NumericUpDown x:Name="OpeningPracticeInput" Grid.Column="2" Minimum="1" Increment="0.5" FormatString="0.0"
+                                   IsEnabled="{Binding IsChecked, ElementName=OpeningPracticeToggle}"
+                                   AutomationProperties.Name="空打时长（秒）" ValueChanged="OpeningPractice_Changed"
+                                   ToolTip.Tip="包含起手和收手，按完整动作选段。重开时生效。" />
+                  </Grid>
                   <CheckBox x:Name="CelebrationToggle" Content="尾杀庆祝" IsCheckedChanged="Celebration_Changed"
-                            ToolTip.Tip="算法游玩时，双扫接长按后用空闲的右手连拍三下" />
+                            ToolTip.Tip="双扫接长按后右手连拍，ALL PERFECT 时双手同步连拍" />
                   <Border Height="1" Background="{StaticResource Line}" />
                   <Grid ColumnDefinitions="*,152">
                     <TextBlock Text="第一人称镜头" />
@@ -173,6 +182,11 @@
                       <ComboBoxItem Content="跟随头部" />
                     </ComboBox>
                   </Grid>
+                  <StackPanel Orientation="Horizontal" Spacing="16">
+                    <CheckBox x:Name="GlovesToggle" Content="奶蛙手套" IsCheckedChanged="Camera_Changed" />
+                    <CheckBox x:Name="AdjustGlovesToggle" Content="提手套" IsCheckedChanged="Camera_Changed"
+                              IsEnabled="{Binding #GlovesToggle.IsChecked}" ToolTip.Tip="双手空闲满 1 秒时提一只手套，满 1.5 秒可换手。空档越长，动作越慢。左右手分别冷却，同一只手至少隔 96 个音符才会再提。" />
+                  </StackPanel>
                   <CheckBox x:Name="PortraitToggle" Content="单独显示第一人称时使用竖屏（9∶16）" IsCheckedChanged="Camera_Changed" />
                   <CheckBox x:Name="InsetPortraitToggle" Content="双视角的第三人称小窗使用竖屏（9∶16）" IsCheckedChanged="Camera_Changed" />
                   <CheckBox x:Name="HideCabinetToggle" Content="第三人称隐藏机台" IsCheckedChanged="Camera_Changed" />
@@ -188,26 +202,39 @@
             <TabItem Header="声音">
               <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="0,12,0,0">
                   <StackPanel Spacing="4" Margin="0,0,12,0">
-                    <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel.Styles>
+                      <Style Selector="Slider">
+                        <Setter Property="Margin" Value="0,-6" />
+                      </Style>
+                    </StackPanel.Styles>
+                    <Grid ColumnDefinitions="70,*,48" ColumnSpacing="10">
                       <TextBlock Text="音乐" />
-                      <TextBlock x:Name="MusicLevel" Grid.Column="1" Classes="caption" />
+                      <Slider x:Name="MusicSlider" Grid.Column="1" AutomationProperties.Name="音乐音量" Maximum="100" Value="70" ValueChanged="Volume_Changed" />
+                      <TextBlock x:Name="MusicLevel" Grid.Column="2" Classes="caption" HorizontalAlignment="Right" />
                     </Grid>
-                    <Slider x:Name="MusicSlider" Minimum="0" Maximum="100" Value="70" ValueChanged="Volume_Changed" />
                     <CheckBox x:Name="SoundToggle" Content="启用音效" IsChecked="True" IsCheckedChanged="SoundEnabled_Changed" MinHeight="26" />
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Text="判定音效" />
-                      <TextBlock x:Name="SoundLevel" Grid.Column="1" Classes="caption" />
+                    <Grid ColumnDefinitions="70,*,48,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                      <TextBlock Text="Note" VerticalAlignment="Center" ToolTip.Tip="含星头、Hold 和 Touch" />
+                      <Slider x:Name="SoundSlider" Grid.Column="1" AutomationProperties.Name="Note 音量" Maximum="100" ValueChanged="Volume_Changed" />
+                      <TextBlock x:Name="SoundLevel" Grid.Column="2" Classes="caption" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      <Button x:Name="PreviewSoundButton" Grid.Column="3" Click="PreviewSound_Click" Content="试听" AutomationProperties.Name="试听 Note" />
+                      <TextBlock Grid.Row="1" Text="绝赞" VerticalAlignment="Center" />
+                      <Slider x:Name="BreakSlider" Grid.Row="1" Grid.Column="1" AutomationProperties.Name="绝赞音量" Maximum="100" ValueChanged="Volume_Changed" />
+                      <TextBlock x:Name="BreakLevel" Grid.Row="1" Grid.Column="2" Classes="caption" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      <Button x:Name="PreviewBreakButton" Grid.Row="1" Grid.Column="3" Click="PreviewSound_Click" Content="试听" AutomationProperties.Name="试听绝赞" />
+                      <TextBlock Grid.Row="2" Text="星星" VerticalAlignment="Center" ToolTip.Tip="Slide 和 Wifi 滑轨" />
+                      <Slider x:Name="SlideSlider" Grid.Row="2" Grid.Column="1" AutomationProperties.Name="星星音量" Maximum="100" ValueChanged="Volume_Changed" />
+                      <TextBlock x:Name="SlideLevel" Grid.Row="2" Grid.Column="2" Classes="caption" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      <Button x:Name="PreviewSlideButton" Grid.Row="2" Grid.Column="3" Click="PreviewSound_Click" Content="试听" AutomationProperties.Name="试听星星" />
+                      <TextBlock Grid.Row="3" Text="绝赞滑轨" VerticalAlignment="Center" ToolTip.Tip="绝赞滑轨的附加音和完成音" />
+                      <Slider x:Name="BreakSlideSlider" Grid.Row="3" Grid.Column="1" AutomationProperties.Name="绝赞滑轨音量" Maximum="100" ValueChanged="Volume_Changed" />
+                      <TextBlock x:Name="BreakSlideLevel" Grid.Row="3" Grid.Column="2" Classes="caption" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      <Button x:Name="PreviewBreakSlideButton" Grid.Row="3" Grid.Column="3" Click="PreviewSound_Click" Content="试听" AutomationProperties.Name="试听绝赞滑轨" />
+                      <TextBlock Grid.Row="4" Text="外键打击声" VerticalAlignment="Center" />
+                      <Slider x:Name="ButtonSlider" Grid.Row="4" Grid.Column="1" AutomationProperties.Name="外键打击声音量" Maximum="100" ValueChanged="Volume_Changed" />
+                      <TextBlock x:Name="ButtonLevel" Grid.Row="4" Grid.Column="2" Classes="caption" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      <Button x:Name="PreviewButtonStrike" Grid.Row="4" Grid.Column="3" Click="PreviewSound_Click" Content="试听" AutomationProperties.Name="试听外键声" />
                     </Grid>
-                    <Slider x:Name="SoundSlider" Minimum="0" Maximum="100" Value="55" ValueChanged="Volume_Changed" />
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Text="外键打击声" />
-                      <TextBlock x:Name="ButtonLevel" Grid.Column="1" Classes="caption" />
-                    </Grid>
-                    <Slider x:Name="ButtonSlider" Minimum="0" Maximum="100" Value="40" ValueChanged="Volume_Changed" />
-                    <WrapPanel>
-                      <Button x:Name="PreviewSoundButton" Click="PreviewSound_Click" Content="试听判定音" Margin="0,0,8,0" />
-                      <Button x:Name="PreviewButtonStrike" Click="PreviewSound_Click" Content="试听外键声" />
-                    </WrapPanel>
                     <Grid ColumnDefinitions="*,150">
                       <TextBlock Text="画面偏移（毫秒）" VerticalAlignment="Center" />
                       <NumericUpDown x:Name="VisualOffsetInput" Grid.Column="1" Value="0" Increment="5"

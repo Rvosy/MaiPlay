@@ -24,6 +24,8 @@ public sealed class CameraSettings
     public double InsetX { get; set; }
     public double InsetY { get; set; }
     public HeadFollow Follow { get; set; } = HeadFollow.Stable;
+    public bool Gloves { get; set; } = true;
+    public bool AdjustGloves { get; set; } = true;
     public bool Portrait { get; set; } = true;
     public bool HideCabinet { get; set; }
 

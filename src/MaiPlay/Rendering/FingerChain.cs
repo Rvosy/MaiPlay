@@ -6,6 +6,18 @@ namespace MaiPlay.Rendering;
 // 角度和各节比例用于手模，非人体测量值。
 internal readonly record struct FingerChain(Vector3 Base, Vector3 First, Vector3 Second, Vector3 Tip)
 {
+    // 逐节混合方向，避免从收拢过渡到对掌时指骨缩短。
+    internal FingerChain Blend(FingerChain target, float weight)
+    {
+        if (weight >= 1) return target;
+        Vector3 Bone(Vector3 from, Vector3 to) =>
+            from.Length() * Vector3.Normalize(Vector3.Lerp(from, to, weight));
+        var root = Vector3.Lerp(Base, target.Base, weight);
+        var first = root + Bone(First - Base, target.First - target.Base);
+        var second = first + Bone(Second - First, target.Second - target.First);
+        return new(root, first, second, second + Bone(Tip - Second, target.Tip - target.Second));
+    }
+
     public static FingerChain Solve(Vector3 root, Vector3 forward, Vector3 lateral, Vector3 normal,
         Vector3 target, float length, float minYaw, float maxYaw, bool thumb = false)
     {

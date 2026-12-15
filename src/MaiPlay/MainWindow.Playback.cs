@@ -36,9 +36,16 @@ public sealed partial class MainWindow
                 : _audio.Position;
             var events = _session.Advance(time);
             _endingAt ??= AllPerfect.Schedule(_session, events);
+            if (_endingAt is { } title && time < title && Playfield.ShowEndingTaps)
+                Playfield.Ending = time - title;
             if (time >= _endingAt)
             {
                 _endingAt = null;
+                if (Playfield.ShowEndingTaps)
+                {
+                    try { _sounds.PlayCelebration(AllPerfect.Taps.Buttons.Presses); }
+                    catch (Exception ex) { ShowError($"无法播放庆祝拍键声：{ex.Message}"); }
+                }
                 _ending.Restart();
             }
             UpdateFrame(time);
@@ -48,27 +55,31 @@ public sealed partial class MainWindow
         if (!_ending.IsRunning) return;
         var elapsed = _ending.Elapsed.TotalSeconds;
         var animate = Playfield.Layout is (ViewLayout.ThirdPerson or ViewLayout.Dual) && Playfield.HasHandMotion;
-        if (animate && Playfield.Ending < AllPerfect.SoundStart && elapsed >= AllPerfect.SoundStart && _sounds.Enabled)
+        var laughStart = AllPerfect.LaughStart(Playfield.ShowEndingTaps);
+        var soundStart = laughStart + PlayerModel.Attack;
+        if (animate && Playfield.Ending < soundStart && elapsed >= soundStart && _sounds.Enabled)
         {
             try
             {
                 _laugh.Load(LaughPath);
-                _laugh.MusicVolume = _sounds.Volume;
+                _laugh.MusicVolume = _sounds.NoteVolume;
                 _laugh.Play();
             }
             catch (Exception ex) { ShowError($"无法播放笑声：{ex.Message}"); }
         }
         Playfield.Ending = elapsed;
         Playfield.InvalidateVisual();
-        if (elapsed >= (animate ? AllPerfect.LaughStart + PlayerModel.LaughDuration : AllPerfect.TitleDuration))
+        var duration = animate ? laughStart + PlayerModel.LaughDuration : AllPerfect.TitleDuration;
+        if (elapsed >= duration)
             StopEnding();
     }
 
     private void StopEnding()
     {
         _endingAt = null;
-        if (!_ending.IsRunning) return;
+        if (!_ending.IsRunning && Playfield.Ending == -1) return;
         _ending.Reset();
+        _sounds.StopCelebration();
         _laugh.Dispose();
         Playfield.Ending = -1;
         Playfield.InvalidateVisual();
@@ -180,7 +191,12 @@ public sealed partial class MainWindow
     {
         StopEnding();
         if (!_audioReady) return;
-        _session?.Reset();
+        _session!.Reset();
+        if (Playfield.HasHandMotion && Playfield.OpeningChanged)
+        {
+            Playfield.PrepareReplay(_inputLog?.Events ?? Playfield.HandReplay!.Events);
+            _sounds.ScheduleReplay(_session, Playfield.Buttons!.Presses);
+        }
         var leadIn = LeadIn();
         if (Math.Abs(_audio.StartPosition + leadIn) > .0001)
         {
@@ -195,9 +211,13 @@ public sealed partial class MainWindow
         UpdateTransport();
     }
 
-    private double LeadIn() => _session?.Chart.Notes.Count > 0
-        ? Math.Max(0, .3 - _session.Chart.Notes.Min(n => NoteMotion.AppearTime(n, _settings.TapSpeed, _settings.TouchSpeed)))
-        : 0;
+    private double LeadIn()
+    {
+        if (_session?.Chart.Notes.Count is not > 0) return 0;
+        var first = _session.Chart.Notes.Min(n => NoteMotion.AppearTime(n, _settings.TapSpeed, _settings.TouchSpeed));
+        var start = Math.Min(first - .3, Playfield.Practice?.Start ?? 0);
+        return Math.Max(0, -start);
+    }
 
     private void UpdateTransport()
     {

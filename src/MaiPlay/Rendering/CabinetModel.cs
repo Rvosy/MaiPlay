@@ -20,6 +20,13 @@ internal static class CabinetModel
     private static readonly IBrush[] DifficultyColors = [Cyan, Cyan, Mint, Brush.Parse("#FFAC35"),
         Brush.Parse("#EE436A"), Brush.Parse("#9844D7"), Brush.Parse("#CF91FF"), Red];
 
+    internal static void DrawCover(DrawingContext dc, IImage cover, Rect target)
+    {
+        var (w, h) = cover.Size;
+        var edge = Math.Min(w, h);
+        dc.DrawImage(cover, new((w - edge) / 2, (h - edge) / 2, edge, edge), target);
+    }
+
     internal static void DrawSong(DrawingContext dc, PlaybackSession session, IImage? cover)
     {
         var chart = session.Chart;
@@ -27,12 +34,7 @@ internal static class CabinetModel
         dc.DrawRectangle(accent, null, new(0, 0, 992, 364), 18, 18);
         dc.DrawRectangle(Shell, null, new(10, 10, 344, 344), 12, 12);
         var jacket = new Rect(19, 19, 326, 326);
-        if (cover != null)
-        {
-            var (w, h) = cover.Size;
-            var edge = Math.Min(w, h);
-            dc.DrawImage(cover, new((w - edge) / 2, (h - edge) / 2, edge, edge), jacket);
-        }
+        if (cover != null) DrawCover(dc, cover, jacket);
         else
         {
             dc.FillRectangle(Display, jacket);

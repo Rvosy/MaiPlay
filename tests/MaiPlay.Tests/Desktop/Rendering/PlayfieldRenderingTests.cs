@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Headless.XUnit;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using MaiPlay.Core;
 using MaiPlay.Rendering;
@@ -12,6 +13,57 @@ namespace MaiPlay.Tests;
 [Trait("Category", "Desktop")]
 public sealed class PlayfieldRenderingTests
 {
+    [AvaloniaFact]
+    public void CoverIsCenterCroppedAndDimmedOnlyInsideThePlayfield()
+    {
+        // 宽图的白色正方形恰好位于中心。拉伸整张图或从一侧裁剪都会露出黑边。
+        using var cover = new RenderTargetBitmap(new PixelSize(200, 100));
+        using (var dc = cover.CreateDrawingContext())
+        {
+            dc.FillRectangle(Brushes.Black, new Rect(0, 0, 200, 100));
+            dc.FillRectangle(Brushes.White, new Rect(50, 0, 100, 100));
+        }
+        var chart = SimaiParser.ParseChart("(120)1,E", first: 2);
+        var view = new GameView { Chart = chart, Session = new PlaybackSession(chart, PlayMode.AutoPlay) };
+        byte[] Draw(string name) => DrawView(view, $"cover/{name}.png", 590, 590);
+        var original = Draw("missing");
+        view.Cover = cover;
+        var covered = Draw("bright");
+        int Offset(int x, int y) => (y * 590 + x) * 4;
+        foreach (var x in new[] { 95, 495 })
+            foreach (var channel in covered.AsSpan(Offset(x, 295), 3))
+                Assert.InRange(channel, 65, 105);
+        // 同一贴图范围内，圆外保持原色，中心达成率的白字不受遮罩影响。
+        Assert.True(original.AsSpan(Offset(95, 95), 4).SequenceEqual(covered.AsSpan(Offset(95, 95), 4)));
+        Assert.Contains(Enumerable.Range(290, 24), y => Enumerable.Range(235, 120).Any(x =>
+            covered.AsSpan(Offset(x, y), 3).IndexOfAnyExceptInRange((byte)240, byte.MaxValue) < 0));
+        view.ShowSensors = true;
+        Assert.False(covered.SequenceEqual(Draw("sensors")));
+        view.ShowSensors = false;
+        view.Cover = null;
+        Assert.Equal(original, Draw("cleared"));
+    }
+
+    [AvaloniaFact]
+    public void TailStillClearsAfterScoringAndSeekRestoresTheSameFrame()
+    {
+        using var skin = SkinLibrary.Load(AppSettings.DefaultSkinPath);
+        var session = SlideDisplayTests.SkipCenter();
+        var view = new GameView { Chart = session.Chart, Skin = skin, Session = session, HighlightContacts = false };
+        byte[] At(double time)
+        {
+            session.Seek(time);
+            view.Time = time;
+            return DrawView(view, $"slide-tail/{time:F3}.png", 590, 590);
+        }
+        var afterHit = At(1.614);
+        // 尾区箭头位于中心下方。两帧都在出判定条之前，计分已经完成。
+        var clearing = At(1.622);
+        var rows = 590 * 4;
+        Assert.False(afterHit.AsSpan(350 * rows, 78 * rows).SequenceEqual(clearing.AsSpan(350 * rows, 78 * rows)));
+        Assert.Equal(afterHit, At(1.614));
+    }
+
     [AvaloniaFact]
     public void ApproachSpeedChangesIncomingNotesButNotSlidingStars()
     {

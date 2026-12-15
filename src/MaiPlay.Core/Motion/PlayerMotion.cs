@@ -19,6 +19,8 @@ internal readonly record struct ArmPose(Vector3 Shoulder, Vector3 Elbow, Vector3
     internal const float FingerLength = .219f, FingerRadius = 2.45f, ButtonLift = .025f;
     public float Button { get; init; }
     public float ScreenFingers { get; init; }
+    public float ParallelPalms { get; init; }
+    public float HandProximity { get; init; }
     public Vector3 ShoulderAxis { get; init; } = Vector3.UnitX;
     public Vector3 PalmAxis { get; init; }
     public FingerTargets Targets { get; init; }
@@ -96,6 +98,7 @@ internal sealed partial class PlayerMotion
     internal const float ShoulderY = -5.06f + (468 - 134) * Unit;
     internal const float StanceDepth = 2.63f;
     internal const float ArmSegment = 1.34f;
+    internal const double ApproachTime = .28;
     internal const float PalmLength = .264f;
     private const float ReachBeforeLean = 2 * ArmSegment - .06f;
     private const float ReachBeforeShoulder = 2 * ArmSegment - .02f;
@@ -259,6 +262,11 @@ internal sealed partial class PlayerMotion
         var pelvis = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * .3f);
         var center = chest - Vector3.Transform(Vector3.UnitZ, torso) * .37f;
         var axis = Vector3.Transform(Vector3.UnitX, torso);
+        // 双掌并排时，完整指长可能超出避碰用的近似体。给模型保留并掌的朝向余量。
+        var spacing = PanelSpace.Local(pose.Right.Palm - pose.Left.Palm);
+        var proximity = Smooth((2 * (PalmLength + ArmPose.FingerLength) - spacing.Length()) / PalmLength);
+        var parallel = Smooth(spacing.X / PalmLength) * proximity * Smooth(1 - Math.Abs(spacing.Y) / PalmLength)
+            * (1 - Math.Max(pose.Left.Button, pose.Right.Button));
         ArmPose Place(ArmPose arm, int side)
         {
             var shoulder = center + axis * (side * 1.04f);
@@ -267,6 +275,8 @@ internal sealed partial class PlayerMotion
             {
                 Shoulder = shoulder, ShoulderAxis = axis, PalmAxis = path.PalmAxisAt(time),
                 ScreenFingers = fingers ? path.ScreenFingersAt(time) : 0,
+                ParallelPalms = parallel,
+                HandProximity = proximity,
                 Targets = fingers ? path.TargetsAt(time) : default,
                 Relaxation = fingers ? path.RelaxationAt(time) : 0
             };
@@ -699,7 +709,7 @@ internal sealed partial class PlayerMotion
             button = 0;
             if (_track is null) return Rest;
             var frames = _track.Frames;
-            var approach = Smooth((time - frames[0].Time) / .28 + 1);
+            var approach = Smooth((time - frames[0].Time) / ApproachTime + 1);
             if (approach == 0) return Rest;
             var point = HumanMotionModel.PositionAt(frames, time);
             var index = _edges.BinarySearch(time);

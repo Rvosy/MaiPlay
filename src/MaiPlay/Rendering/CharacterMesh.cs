@@ -27,8 +27,13 @@ internal sealed class CharacterMesh
         _keyLift = keyLift;
     }
 
-    internal void Build(PlayerPose pose, float blink = 0, double laughTime = -1)
+    internal bool Gloves { get; set; }
+    internal readonly TongueMotion Tongue = new();
+
+    internal void Build(PlayerPose pose, float blink = 0, double laughTime = -1, GloveTug tug = default)
     {
+        _side = 0;
+        _keyLift = 1;
         Vertices.Clear();
         Indices.Clear();
         if (laughTime >= 0)
@@ -40,8 +45,8 @@ internal sealed class CharacterMesh
         {
             PlayerModel.DrawBody(this, pose, blink);
             Arms = Indices.Count;
-            PlayerModel.DrawArm(this, pose.Left, -1);
-            PlayerModel.DrawArm(this, pose.Right, 1);
+            PlayerModel.DrawArm(this, pose.Left, -1, tug: tug);
+            PlayerModel.DrawArm(this, pose.Right, 1, tug: tug);
             _palm = null;
         }
     }
@@ -66,7 +71,8 @@ internal sealed class CharacterMesh
     // 由相邻截面求顶点法线，顶点在相邻三角形之间复用。
     public void Surface(ReadOnlySpan<Ring> controls, int sides, int steps,
         Func<float, Vector2, Vector3, (Vector3 Color, float Mask)>? paint = null,
-        Vector3 overlay = default, Func<float, Vector2, Vector3, Vector3>? sculpt = null)
+        Vector3 overlay = default, Func<float, Vector2, Vector3, Vector3>? sculpt = null,
+        Func<float, Vector2, Vector2>? knit = null)
     {
         var total = (controls.Length - 1) * steps;
         Vertices.EnsureCapacity(Vertices.Count + (total + 1) * sides);
@@ -99,7 +105,8 @@ internal sealed class CharacterMesh
                 var (color, mask) = paint == null ? (row.Color, 0f) : paint(j / (float)steps, dir, row.Color);
                 var point = row.Point(dir);
                 if (sculpt != null) point = sculpt(j / (float)steps, dir, point);
-                Vertices.Add(new(point, normal, Vector3.Lerp(color, overlay, Math.Clamp(mask, 0, 1)) / 255, new(distance, _side * lift)));
+                Vertices.Add(new(point, normal, Vector3.Lerp(color, overlay, Math.Clamp(mask, 0, 1)) / 255, new(distance, _side * lift),
+                    knit?.Invoke(j / (float)steps, dir) ?? default));
             }
             if (j > 0)
                 for (int i = 0; i < sides; i++)

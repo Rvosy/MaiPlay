@@ -30,9 +30,19 @@ public sealed partial class GameView : Control
         {
             if (ReferenceEquals(field, value)) return;
             field = value;
-            _motion = value is { Hands.Count: > 0 } ? PlayerMotion.ForReplay(value) : null;
+            Practice = null;
+            _scene.Adjustments = null;
+            _motion = value is { Hands.Count: > 0 } ? PlayerMotion.ForReplay(value).At : null;
         }
     }
+    internal OpeningPractice? Practice { get; private set; }
+    internal double OpeningSeconds { get; set; } = 4;
+    internal bool CelebrateEnding { get; set; } = true;
+    internal bool ShowEndingTaps => CelebrateEnding && HasHandMotion && Layout != ViewLayout.Flat;
+    private (double Duration, double Tap, double Touch) OpeningSettings =>
+        (Layout == ViewLayout.Flat ? 0 : OpeningSeconds, TapSpeed, TouchSpeed);
+    private (double Duration, double Tap, double Touch) _openingSettings;
+    internal bool OpeningChanged => _openingSettings != OpeningSettings;
     internal IImage? Cover { get => _scene.Cover; set => _scene.Cover = value; }
     public ViewLayout Layout
     {
@@ -46,13 +56,13 @@ public sealed partial class GameView : Control
             InvalidateVisual();
         }
     }
-    public bool HasHandMotion => ActiveHandReplay is not null && _motion is not null;
+    public bool HasHandMotion => ActiveHandReplay is { Hands.Count: > 0 };
     internal string? RenderFailure => _scene.Failure;
     internal bool WaitingForPlan { get; set; }
     internal ButtonMotion? Buttons { get; set; }
     internal CameraSettings Camera { get; set; } = new();
     internal event Action? CameraChanged;
-    private PlayerMotion? _motion;
+    private Func<double, PlayerPose>? _motion;
     private readonly ReplayScene _scene = new();
     private readonly List<ChartNote> _visible = [];
     private readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromSeconds(1d / 24) };
@@ -81,12 +91,38 @@ public sealed partial class GameView : Control
     private bool ShowInset => Layout == ViewLayout.Dual && !_expanded;
     private Rect OrbitBounds => ShowInset ? Camera.Inset(Bounds.Size) : new Rect(Bounds.Size);
     private static readonly IBrush BackgroundBrush = Brush.Parse("#101216");
-    private static readonly IBrush MutedBrush = Brush.Parse("#7490B4");
+    private static readonly IBrush MutedBrush = Brush.Parse("#A6C4E2");
     private static readonly IBrush ArenaBrush = Brush.Parse("#101F37");
+    private static readonly IBrush CoverShade = Brush.Parse("#AB000000");
+    private static readonly IBrush Backlight = new RadialGradientBrush
+    {
+        GradientStops = new()
+        {
+            new(Avalonia.Media.Color.Parse("#0C98DFFF"), 0),
+            new(Avalonia.Media.Color.Parse("#0698DFFF"), .78),
+            new(Avalonia.Media.Color.Parse("#1098DFFF"), .96),
+            new(Avalonia.Media.Color.Parse("#2998DFFF"), 1)
+        }
+    };
+    private readonly EllipseGeometry _arenaClip = new(new Rect(-NoteMotion.RingRadius, -NoteMotion.RingRadius,
+        2 * NoteMotion.RingRadius, 2 * NoteMotion.RingRadius));
     private static readonly Pen InnerRingPen = new(Brush.Parse("#233650"), .015);
     private static readonly Pen TickPen = new(Brush.Parse("#7088AA"), .035);
     private static readonly Pen RingPen = new(Brush.Parse("#314663"), .025);
     private HandReplay? ActiveHandReplay => Session?.Mode == PlayMode.Algorithm ? HandReplay : null;
+
+    // 与音效时间表一起在开局和重开时确定，切换视角不改变播放时钟。
+    internal void PrepareReplay(IEnumerable<InputEvent>? inputs)
+    {
+        _openingSettings = OpeningSettings;
+        var replay = ActiveHandReplay;
+        _scene.Adjustments = replay != null && Chart != null ? new GloveAdjustments(Chart, replay) : null;
+        Practice = _openingSettings.Duration > 0 && Chart != null && replay != null
+            ? OpeningPractice.Select(Chart, replay, TapSpeed, TouchSpeed, _openingSettings.Duration) : null;
+        if (replay is { Hands.Count: > 0 })
+            _motion = Practice != null ? Practice.At : PlayerMotion.ForReplay(replay).At;
+        Buttons = inputs == null ? null : new ButtonMotion(inputs, replay, Practice);
+    }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -197,7 +233,7 @@ public sealed partial class GameView : Control
         {
             var layout = _expanded ? ViewLayout.ThirdPerson : Layout;
             _scene.Draw(context, Bounds.Size, layout, Camera, HasHandMotion ? _motion : null,
-                Session, WaitingForPlan, Buttons, Time, DrawChart, Ending);
+                Session, WaitingForPlan, Buttons, Time, DrawChart, Ending, ShowEndingTaps);
             if (AnimateIdle && !_idle.IsEnabled && TopLevel.GetTopLevel(this) != null)
             {
                 _idleClock.Restart();
@@ -270,12 +306,23 @@ public sealed partial class GameView : Control
 
     private void DrawArena(DrawingContext context)
     {
-        context.DrawEllipse(ArenaBrush, null, default, NoteMotion.RingRadius, NoteMotion.RingRadius);
+        var flat = Layout == ViewLayout.Flat || RenderFailure != null;
+        var radius = flat ? NoteMotion.RingRadius : CabinetModel.DisplayRadius;
+        if (flat) context.DrawGeometry(ArenaBrush, null, _arenaClip);
+        if (Cover is { } cover)
+        {
+            // 机台玻璃网格裁掉贴图四角。2D 只裁曲绘，判定线外的音符和外键仍然可见。
+            using var clip = flat ? context.PushGeometryClip(_arenaClip) : default;
+            var bounds = new Rect(-radius, -radius, 2 * radius, 2 * radius);
+            CabinetModel.DrawCover(context, cover, bounds);
+            context.FillRectangle(CoverShade, bounds);
+        }
+        context.DrawEllipse(Backlight, null, default, radius, radius);
         context.DrawEllipse(null, RingPen, default, NoteMotion.RingRadius, NoteMotion.RingRadius);
         context.DrawEllipse(null, InnerRingPen, default, NoteMotion.InnerRadius, NoteMotion.InnerRadius);
         for (var i = 1; i <= 8; i++)
         {
-            if (Layout == ViewLayout.Flat || RenderFailure != null)
+            if (flat)
                 Text(context, i.ToString(), RingPosition(i, 5.34), .2, MutedBrush);
             var a = RingPosition(i, 4.67); var b = RingPosition(i, 4.91);
             context.DrawLine(TickPen, a, b);

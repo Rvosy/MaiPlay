@@ -11,6 +11,31 @@ namespace MaiPlay.Tests;
 public sealed class PlayerModelTests
 {
     [AvaloniaFact]
+    public void BentWristsLeaveBothGloveEyesVisibleDuringSlideAndHold()
+    {
+        var chart = SimaiParser.ParseChart("(168){2}1h[#2],7V15[#1.43],,,E", first: 1);
+        var motion = PlayerMotion.ForReplay(HumanPlanner.Plan(chart).Replay);
+        using var stage = new StageRenderer();
+        var mesh = new CharacterMesh { Gloves = true };
+        var camera = new CameraSettings { Portrait = false };
+        var pose = motion.At(2.22);
+        mesh.Build(pose);
+        var image = stage.Render(new Size(1560, 900), ViewLayout.FirstPerson, camera, pose, mesh, 0,
+            new float[8], null, false);
+        Frames.Save(image, "gloves/bent-wrist.png");
+        // 分别检查左右手的绿眼圈，避免只露出瞳孔或被腕口整个盖住。
+        foreach (int x in new[] { 0, 780 })
+        {
+            var pixels = Frames.Pixels(image, new PixelRect(x + 100, 100, 580, 470));
+            int green = 0;
+            for (int i = 0; i < pixels.Length; i += 4)
+                if (pixels[i + 1] > pixels[i] + 28 && pixels[i + 1] > pixels[i + 2] + 28)
+                    green++;
+            Assert.True(green > 680, $"x={x}, green={green}");
+        }
+    }
+
+    [AvaloniaFact]
     public void AllEightKeyFacesRotateTowardGlassOnTheirOwnHinges()
     {
         var asset = new CabinetAsset((_, _) => { }, _ => { });
@@ -37,6 +62,68 @@ public sealed class PlayerModelTests
             Assert.Equal(hinge.FaceHeight(1), held, 5);
             Assert.InRange((up - held) * CabinetModel.MetersPerUnit, .0029f, .0032f);
             Assert.Equal(0, asset.FingerLift(pose.Left, presses));
+        }
+    }
+
+    [AvaloniaFact]
+    public void ScreenSweepEndsWithTheFingerPadOnTheGlassAtTheSectorCentre()
+    {
+        var asset = new CabinetAsset((_, _) => { }, _ => { });
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(120){#0.055}1,2,3,4,5,E", first: 1.003));
+        PlanAssert.Solved(plan);
+        var tail = plan.Strokes[^1];
+        var frames = plan.Replay.TrackFor(tail.Hand)!.Frames;
+        var last = frames[HandReplay.FrameIndexAt(frames, tail.End) - 1];
+        var pose = PlayerMotion.ForReplay(plan.Replay).At(last.Time);
+        var arm = tail.Hand == HandSide.Right ? pose.Right : pose.Left;
+        Assert.Equal(1, arm.ScreenFingers);
+        Assert.Equal(0, asset.FingerLift(arm, new float[8]));
+        var hand = HandRig.Solve(arm, tail.Hand == HandSide.Right ? 1 : -1);
+        var tip = PanelSpace.Local(hand.Middle.Tip);
+        var point = new ChartPoint(tip.X / CabinetModel.ScreenScale, -tip.Y / CabinetModel.ScreenScale);
+        var radius = ArmPose.FingerRadius * PlayerMotion.Unit;
+        Assert.InRange(point.DistanceTo(ContactTrajectoryCompiler.TouchCentre("A5")), 0, radius);
+        Assert.Equal(radius, tip.Z, 2);
+    }
+
+    [Fact]
+    public void LiftedHandCurlsTheOuterFingersNearTheOtherHandWithoutMovingTheContactFingers()
+    {
+        var chart = SimaiParser.ParseChart("(264){4}1$<5[8:1]/8$>4[8:1],1/8,,,E", first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        var release = plan.Strokes.Last(s => s.Technique == HandTechnique.Slide).End;
+        var pose = PlayerMotion.ForReplay(plan.Replay).At(release + .05);
+        foreach (var (arm, side) in new[] { (pose.Left, -1), (pose.Right, 1) })
+        {
+            var open = HandRig.Solve(arm with { HandProximity = 0 }, side);
+            var close = HandRig.Solve(arm with { HandProximity = 1 }, side);
+            float Reach(HandRig hand, FingerChain finger) =>
+                System.Numerics.Vector3.Dot(finger.Tip - hand.Palm, hand.Forward);
+            Assert.True(Reach(close, close.Little) < Reach(open, open.Little));
+            Assert.True(Reach(close, close.Ring) < Reach(open, open.Ring));
+            Assert.Equal(Reach(open, open.Middle), Reach(close, close.Middle), 5);
+            Assert.Equal(Reach(open, open.Index), Reach(close, close.Index), 5);
+        }
+    }
+
+    [Fact]
+    public void PairedPalmsKeepTheirFingersApartWhileLiftingOffTheLowerSectors()
+    {
+        var chart = SimaiParser.ParseChart("(264){4}1$<5[8:1]/8$>4[8:1],1/8,,,E", first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        var release = plan.Strokes.Last(s => s.Technique == HandTechnique.Slide).End;
+        var motion = PlayerMotion.ForReplay(plan.Replay);
+        foreach (var time in new[] { release, release + .05 })
+        {
+            var pose = motion.At(time);
+            var left = HandRig.Solve(pose.Left, -1);
+            var right = HandRig.Solve(pose.Right, 1);
+            var radius = ArmPose.FingerRadius * PlayerMotion.Unit;
+            foreach (var tip in new[] { left.Index.Tip, left.Middle.Tip, left.Thumb.Tip })
+                Assert.True(tip.X < -radius);
+            foreach (var tip in new[] { right.Index.Tip, right.Middle.Tip, right.Thumb.Tip })
+                Assert.True(tip.X > radius);
         }
     }
 
@@ -90,6 +177,65 @@ public sealed class PlayerModelTests
         var image = stage.Render(new Size(1376, 810), ViewLayout.Dual, new CameraSettings { SidebarWidth = 240 },
             pose, mesh, 0, [1, 0, 0, 0, 0, 0, 0, 1], null, false);
         Frames.Save(image, "third-person/upper-buttons.png");
+    }
+
+    [AvaloniaFact]
+    public void FrogGlovesFollowBothHandsAndReboundAfterAStop()
+    {
+        var pose = new PlayerMotion(new HandReplay([])).At(0);
+        var arm = pose.Right;
+        var motion = new PlayerMotion(new HandReplay([new(HandSide.Right, [
+            new(0, new(-.5, 0), []), new(.5, new(-.5, 0), []),
+            new(.65, new(.5, 0), []), new(1.5, new(.5, 0), [])])]));
+        var mesh = new CharacterMesh();
+        mesh.Build(pose);
+        var bare = mesh.Vertices.ToArray();
+        mesh.Gloves = true;
+        mesh.Build(pose);
+        Assert.True(mesh.Vertices.Count > bare.Length);
+        Assert.All(mesh.Vertices, v => Assert.True(float.IsFinite(v.Normal.LengthSquared())));
+        var still = mesh.Vertices.ToArray();
+        mesh.Tongue.SetFrame(motion.At, .65);
+        mesh.Build(pose);
+        Assert.NotEqual(still, mesh.Vertices.ToArray());
+        var moving = mesh.Vertices.ToArray();
+        float Deflection(double time)
+        {
+            mesh.Tongue.SetFrame(motion.At, time);
+            Span<System.Numerics.Vector3> bends = stackalloc System.Numerics.Vector3[TongueMotion.Segments + 1];
+            mesh.Tongue.Bend(1, System.Numerics.Vector3.UnitX, System.Numerics.Vector3.UnitY, System.Numerics.Vector3.UnitZ, bends);
+            Assert.Equal(default, bends[0]);
+            return bends[^1].X;
+        }
+        Assert.True(Deflection(.63) < 0);
+        Assert.True(Deflection(.74) > 0);
+        Assert.Equal(0, Deflection(1.5), 4);
+        mesh.Tongue.SetFrame(motion.At, .72);
+        mesh.Build(pose);
+        Assert.NotEqual(moving, mesh.Vertices.ToArray());
+        mesh.Tongue.SetFrame(motion.At, .65);
+        mesh.Build(pose);
+        Assert.Equal(moving, mesh.Vertices.ToArray());
+        mesh.Gloves = false;
+        mesh.Build(pose);
+        Assert.Equal(bare, mesh.Vertices.ToArray());
+        if (!Frames.Export) return;
+        using var stage = new StageRenderer();
+        var palm = HandRig.Solve(arm, 1).Palm;
+        var camera = new CameraSettings { HideCabinet = true, Distance = 2.5f, Pitch = .58f,
+            Yaw = -.48f, X = palm.X, Y = palm.Y, Z = palm.Z };
+        foreach (int frame in new[] { 0, 15, 18, 23, 30 })
+        {
+            mesh = new CharacterMesh { Gloves = true };
+            mesh.Tongue.SetFrame(motion.At, .35 + frame / 60d);
+            PlayerModel.DrawArm(mesh, arm, 1);
+            var image = stage.Render(new Size(850, 850), ViewLayout.ThirdPerson, camera,
+                pose, mesh, 0, new float[8], null, false);
+            Frames.Save(image, $"cloth/{frame:00}.png");
+        }
+        mesh.Build(pose);
+        Frames.Save(stage.Render(new Size(1000, 900), ViewLayout.FirstPerson, new CameraSettings { Portrait = false },
+            pose, mesh, 0, new float[8], null, false), "gloves/first.png");
     }
 
     [AvaloniaFact]

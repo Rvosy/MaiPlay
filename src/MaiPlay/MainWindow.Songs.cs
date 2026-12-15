@@ -26,7 +26,7 @@ public sealed partial class MainWindow
         return null;
     }
 
-    // 侧栏和机台副屏共用曲绘，切换到 2D 或释放三维场景不影响侧栏。
+    // 侧栏、圆屏和机台副屏共用曲绘，切换视角时保留，换歌或关闭窗口时释放。
     private void SetCover(Bitmap? cover)
     {
         var previous = SongCover.Source as Bitmap;
@@ -65,6 +65,7 @@ public sealed partial class MainWindow
             if (_closed) return;
             _musicPath = song.AudioPath;
             SetCover(LoadCover(song.Directory));
+            SongScroll.ScrollToHome();
             SongTitle.Text = song.Title;
             SongSubtitle.Text = song.Artist;
             ToolTip.SetTip(SongTitle, song.ChartPath);
@@ -174,7 +175,7 @@ public sealed partial class MainWindow
         var session = new PlaybackSession(chart, algorithm ? PlayMode.Algorithm : PlayMode.AutoPlay, inputs);
         Playfield.Session = session;
         Playfield.HandReplay = replay ?? _inputLog?.HandReplay;
-        Playfield.Buttons = inputs == null ? null : new ButtonMotion(inputs, Playfield.HandReplay);
+        Playfield.PrepareReplay(inputs);
         if (algorithm) Progress.SetStrokes(GeneratedPlan?.Strokes, _inputLog?.HandReplay, celebration?.Beats);
         else Progress.SetStrokes(null);
         return session;

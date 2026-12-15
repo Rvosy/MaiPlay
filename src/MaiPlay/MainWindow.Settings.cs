@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using MaiPlay.Audio;
 using MaiPlay.Core;
 using MaiPlay.Rendering;
 using MaiPlay.Skins;
@@ -25,6 +26,26 @@ public sealed partial class MainWindow
         MainPage.IsEnabled = true;
         SaveSettings();
         SettingsButton.Focus();
+        // 在起点调整空打后可直接播放。曲中改设置保留当前位置，下次重开再应用。
+        if (_audioReady && Playfield.HasHandMotion && Playfield.OpeningChanged && _audio.Position == _audio.StartPosition)
+        {
+            try { Restart(false); }
+            catch (Exception ex) { AudioFailure(ex); }
+        }
+    }
+
+    private void OpeningPractice_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        ApplyOpeningPractice();
+        SaveSettings();
+    }
+
+    private void ApplyOpeningPractice()
+    {
+        _settings.OpeningPracticeEnabled = OpeningPracticeToggle.IsChecked == true;
+        _settings.OpeningPracticeSeconds = OpeningPracticeInput.Value ?? _settings.OpeningPracticeSeconds;
+        Playfield.OpeningSeconds = _settings.OpeningPracticeEnabled ? (double)_settings.OpeningPracticeSeconds : 0;
     }
 
     private void Sensors_Changed(object? sender, RoutedEventArgs e)
@@ -39,12 +60,25 @@ public sealed partial class MainWindow
     private void Celebration_Changed(object? sender, RoutedEventArgs e)
     {
         if (!_ready) return;
-        _settings.CelebrateEnding = CelebrationToggle.IsChecked == true;
+        _settings.CelebrateEnding = Playfield.CelebrateEnding = CelebrationToggle.IsChecked == true;
         SaveSettings();
         if (_generated?.Celebration == null || _session?.Mode != PlayMode.Algorithm) return;
+        var time = Playfield.Time;
+        var atStart = _audio.Position == _audio.StartPosition;
         _session = CreateSession(_session.Chart);
-        _session.Seek(Playfield.Time);
-        UpdateFrame(Playfield.Time);
+        if (_audioReady)
+        {
+            try
+            {
+                _sounds.ScheduleReplay(_session, Playfield.Buttons!.Presses);
+                if (atStart) Restart(false);
+                else _audio.Seek(time);
+                time = _audio.Position;
+            }
+            catch (Exception ex) { AudioFailure(ex); }
+        }
+        _session.Seek(time);
+        UpdateFrame(time);
         RefreshDiagnostics();
     }
 
@@ -62,6 +96,8 @@ public sealed partial class MainWindow
     {
         if (!_ready) return;
         Playfield.Camera.Follow = (HeadFollow)FollowPicker.SelectedIndex;
+        Playfield.Camera.Gloves = GlovesToggle.IsChecked == true;
+        Playfield.Camera.AdjustGloves = AdjustGlovesToggle.IsChecked == true;
         Playfield.Camera.Portrait = PortraitToggle.IsChecked == true;
         Playfield.Camera.InsetPortrait = InsetPortraitToggle.IsChecked == true;
         Playfield.Camera.HideCabinet = HideCabinetToggle.IsChecked == true;
@@ -105,9 +141,7 @@ public sealed partial class MainWindow
     private void RefreshView()
     {
         Playfield.Layout = _settings.Layout;
-        SideTitle.IsVisible = _settings.Layout is ViewLayout.FirstPerson or ViewLayout.Dual;
-        Grid.SetRow(SongMetadata, SideTitle.IsVisible ? 1 : 0);
-        Grid.SetColumn(SongMetadata, SideTitle.IsVisible ? 0 : 1);
+        SideTitle.IsVisible = Playfield.Cover != null || _settings.Layout is ViewLayout.FirstPerson or ViewLayout.Dual;
         FlatButton.Classes.Set("selected", _settings.Layout == ViewLayout.Flat);
         FirstPersonButton.Classes.Set("selected", _settings.Layout == ViewLayout.FirstPerson);
         ThirdPersonButton.Classes.Set("selected", _settings.Layout == ViewLayout.ThirdPerson);
@@ -119,8 +153,10 @@ public sealed partial class MainWindow
     {
         try
         {
-            if (sender == PreviewButtonStrike) _sounds.PreviewButton();
-            else _sounds.PreviewTap();
+            _sounds.Preview(sender == PreviewButtonStrike ? SoundGroup.Button :
+                sender == PreviewBreakButton ? SoundGroup.Break :
+                sender == PreviewSlideButton ? SoundGroup.Slide :
+                sender == PreviewBreakSlideButton ? SoundGroup.BreakSlide : SoundGroup.Note);
         }
         catch (Exception ex) { ShowError($"试听失败：{ex.Message}"); }
     }
@@ -155,8 +191,11 @@ public sealed partial class MainWindow
 
     private void RefreshPreview()
     {
-        PreviewButtonStrike.IsEnabled = _sounds.Enabled && _sounds.ButtonVolume > 0;
-        PreviewSoundButton.IsEnabled = _sounds.CanPreview && _sounds.Enabled && _sounds.Volume > 0;
+        PreviewButtonStrike.IsEnabled = _sounds.CanPreview(SoundGroup.Button);
+        PreviewSoundButton.IsEnabled = _sounds.CanPreview(SoundGroup.Note);
+        PreviewBreakButton.IsEnabled = _sounds.CanPreview(SoundGroup.Break);
+        PreviewSlideButton.IsEnabled = _sounds.CanPreview(SoundGroup.Slide);
+        PreviewBreakSlideButton.IsEnabled = _sounds.CanPreview(SoundGroup.BreakSlide);
     }
 
     private void Volume_Changed(object? sender, RangeBaseValueChangedEventArgs e) { if (_ready) ApplyVolumes(); }
@@ -188,14 +227,24 @@ public sealed partial class MainWindow
         _settings.MusicVolume = MusicSlider.Value / 100;
         _settings.ButtonVolume = ButtonSlider.Value / 100;
         _settings.SoundVolume = SoundSlider.Value / 100;
+        _settings.BreakVolume = BreakSlider.Value / 100;
+        _settings.SlideVolume = SlideSlider.Value / 100;
+        _settings.BreakSlideVolume = BreakSlideSlider.Value / 100;
         _settings.SoundEnabled = SoundToggle.IsChecked == true;
         _audio.MusicVolume = (float)_settings.MusicVolume;
         _sounds.ButtonVolume = (float)_settings.ButtonVolume;
-        _sounds.Volume = (float)_settings.SoundVolume;
+        _sounds.NoteVolume = (float)_settings.SoundVolume;
+        _sounds.BreakVolume = (float)_settings.BreakVolume;
+        _sounds.SlideVolume = (float)_settings.SlideVolume;
+        _sounds.BreakSlideVolume = (float)_settings.BreakSlideVolume;
         _sounds.Enabled = _settings.SoundEnabled;
+        _sounds.StopPreview();
         MusicLevel.Text = $"{MusicSlider.Value:0}%";
         ButtonLevel.Text = $"{ButtonSlider.Value:0}%";
         SoundLevel.Text = $"{SoundSlider.Value:0}%";
+        BreakLevel.Text = $"{BreakSlider.Value:0}%";
+        SlideLevel.Text = $"{SlideSlider.Value:0.#}%";
+        BreakSlideLevel.Text = $"{BreakSlideSlider.Value:0.#}%";
         RefreshPreview();
     }
 

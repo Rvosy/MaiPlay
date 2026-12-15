@@ -49,7 +49,7 @@ public sealed class SoundMixingTests
             new(.9, InputChannel.Button, "1", true, "left")
         ];
         var session = new PlaybackSession(SimaiParser.ParseChart("(120){4}1,E", first: 2), PlayMode.Algorithm, input);
-        using var bank = new SoundEffects { Volume = 0, ButtonVolume = 1 };
+        using var bank = new SoundEffects { NoteVolume = 0, ButtonVolume = 1 };
         bank.ScheduleReplay(session, new Rendering.ButtonMotion(input).Presses);
         var samples = new float[96000];
         Mix(bank).Read(samples, 0, samples.Length);
@@ -72,7 +72,7 @@ public sealed class SoundMixingTests
         Assert.Equal([false, true, true, false, true, true], presses.Select(p => p.Sweep));
         Assert.DoesNotContain(new Rendering.ButtonMotion(replay.Events).Presses, p => p.Sweep);
 
-        using var bank = new SoundEffects { ButtonVolume = 1, Volume = 0 };
+        using var bank = new SoundEffects { ButtonVolume = 1, NoteVolume = 0 };
         bank.ScheduleReplay(new PlaybackSession(chart, PlayMode.Algorithm, replay.Events), presses);
         for (int i = 0; i < presses.Length; i++)
         {
@@ -139,36 +139,107 @@ public sealed class SoundMixingTests
         Assert.Contains(buffer, sample => Math.Abs(sample) > .01f);
     }
 
+    [Theory]
+    [InlineData(PlayMode.Algorithm)]
+    [InlineData(PlayMode.AutoPlay)]
+    public void SingleAndSharedStarHeadsPlayOneFullTapOnHit(PlayMode mode)
+    {
+        // 内屏命中星头的同一帧也可能推进滑轨。只加载 Tap 采样，单独核对击打声。
+        WithBank(bank =>
+        {
+            float[] Hit(string source)
+            {
+                var chart = SimaiParser.ParseChart($"(120){{4}}{source},,,E", first: 1);
+                InputEvent[] input = [new(1, InputChannel.Touch, "A1", true), new(1.05, InputChannel.Touch, "A1", false)];
+                bank.ScheduleReplay(new PlaybackSession(chart, mode, mode == PlayMode.Algorithm ? input : []), []);
+                var samples = new float[4800];
+                Mix(bank, 1).Read(samples, 0, samples.Length);
+                return samples;
+            }
+            var tap = Hit("1");
+            Assert.Contains(tap, s => Math.Abs(s) > .01f);
+            Assert.Equal(tap, Hit("1-4[4:1]"));
+            Assert.Equal(tap, Hit("1-4[4:1]*-6[4:1]"));
+            Assert.Equal(tap, Hit("1w5[4:1]"));
+            Assert.All(Hit("1?-4[4:1]"), s => Assert.Equal(0f, s));
+        });
+    }
+
     [Fact]
-    public void StarHeadSlideAndBreakTailMixAtHalfVolumeWithoutChangingOrdinaryHits()
+    public void BundledBreakSlideWithoutTheExtraLayerSoundsExactlyLikeAnOrdinarySlide()
+    {
+        using var bank = new SoundEffects { NoteVolume = 0, BreakVolume = 0 };
+        Assert.Empty(bank.LoadDirectory(AppSettings.AssetDirectory("SFX")));
+        var slide = new PlaybackEvent(PlaybackEventKind.Started, new ChartNote { Kind = NoteKind.Slide }, 0);
+        var special = slide with { Note = slide.Note with { IsBreak = true } };
+        float[] Read(PlaybackEvent hit, float normal, float extra)
+        {
+            bank.SlideVolume = normal;
+            bank.BreakSlideVolume = extra;
+            bank.Schedule([hit]);
+            var buffer = new float[SoundEffects.Format.SampleRate * 2 * 4];
+            Mix(bank).Read(buffer, 0, buffer.Length);
+            return buffer;
+        }
+        var ordinary = Read(slide, .25f, 0);
+        Assert.True(ordinary.Max(Math.Abs) > .01f);
+        Assert.Equal(ordinary, Read(special, .25f, 0));
+        var layer = Read(special, 0, .25f);
+        Assert.True(layer.Max(Math.Abs) > .01f);
+        // 内置绝赞层先结束，末段不应残留另一份普通滑轨。
+        var tail = (int)(3.2 * SoundEffects.Format.SampleRate) * 2;
+        Assert.True(ordinary[tail..].Max(Math.Abs) > .0001f);
+        Assert.True(layer[tail..].Max(Math.Abs) < .00001f);
+        var finish = special with { Kind = PlaybackEventKind.Perfect };
+        Assert.True(Read(finish, 0, .25f).Max(Math.Abs) > .01f);
+        bank.BreakVolume = 1;
+        Assert.Equal(0f, Read(finish, 1, 0).Max(Math.Abs));
+    }
+
+    [Fact]
+    public void StarHeadsAndBothSlideLayersHaveIndependentLiveVolumes()
     {
         WithBank(sounds =>
         {
-            sounds.Volume = .25f;
+            sounds.NoteVolume = .25f;
+            sounds.BreakVolume = .20f;
+            sounds.SlideVolume = .10f;
+            sounds.BreakSlideVolume = .05f;
             var head = Tap(0) with { Note = new ChartNote { Kind = NoteKind.Tap, IsStar = true } };
             var slide = new PlaybackEvent(PlaybackEventKind.Started, new ChartNote { Kind = NoteKind.Slide }, 0);
             var breakSlide = slide with { Note = slide.Note with { IsBreak = true } };
             var tail = breakSlide with { Kind = PlaybackEventKind.Perfect };
             var breakTap = Tap(0) with { Note = new ChartNote { Kind = NoteKind.Tap, IsBreak = true } };
 
-            void Check(float voices, params PlaybackEvent[] events)
+            void Check(float gain, params PlaybackEvent[] events)
             {
                 sounds.Schedule(events);
                 var buffer = new float[2];
                 sounds.Mix(new ConstantMusic(.1f), 0, 1, false).Read(buffer, 0, buffer.Length);
-                Assert.Equal(.1f + .9f * sounds.Volume * voices, buffer[0], 5);
-                Assert.Equal(.1f + .45f * sounds.Volume * voices, buffer[1], 5);
+                Assert.Equal(.1f + .9f * gain, buffer[0], 5);
+                Assert.Equal(.1f + .45f * gain, buffer[1], 5);
             }
 
-            Check(.5f, head);
-            Check(.5f, slide, slide);
-            Check(.5f, breakSlide);
-            Check(1f, tail); // 滑尾和 Break 各半份。
-            Check(1f, Tap(0));
-            Check(1f, head, Tap(0));
-            Check(1f, Tap(0), head);
-            Check(2f, breakTap);
-            Check(2.5f, tail, breakTap);
+            Check(.25f, head, head);
+            Check(.35f, head, slide);
+            Check(.10f, slide, slide);
+            Check(.15f, breakSlide);
+            Check(.15f, breakSlide, slide);
+            Check(.05f, tail);
+            Check(.25f, head, Tap(0));
+            Check(.40f, breakTap);
+            Check(.40f, breakTap with { Note = breakTap.Note with { IsStar = true } });
+            Check(.45f, tail, breakTap);
+            sounds.Schedule([breakSlide]);
+            var mix = Mix(sounds);
+            var frame = new float[2];
+            foreach (var (normal, extra) in new[] { (.1f, 0f), (0f, .3f), (0f, 0f) })
+            {
+                sounds.SlideVolume = normal;
+                sounds.BreakSlideVolume = extra;
+                mix.Read(frame, 0, 2);
+                Assert.Equal(.9f * (normal + extra), frame[0], 5);
+            }
         }, "slide.wav", "slide_break_start.wav", "slide_break_slide.wav", "break.wav", "break_tap.wav");
     }
 
@@ -258,7 +329,7 @@ public sealed class SoundMixingTests
     [Fact]
     public void MistakeLaughFollowsFinalGradesAndDoesNotReplayOnSeek()
     {
-        using var bank = new SoundEffects { Volume = 1 };
+        using var bank = new SoundEffects { NoteVolume = 1 };
         bank.LoadMistakeLaugh(Path.Combine(AppContext.BaseDirectory, "Assets", "Laugh.ogg"));
         var note = new ChartNote { Kind = NoteKind.Tap };
         const int startFrame = 4800, laughFrames = 72000;
@@ -352,7 +423,7 @@ public sealed class SoundMixingTests
             for (var i = 0; i < 48000; i++) { writer.WriteSample(.9f); writer.WriteSample(.45f); }
         foreach (var name in extraClips.Append("touch_Hold_riser.wav"))
             File.Copy(Path.Combine(directory, "tap_perfect.wav"), Path.Combine(directory, name));
-        using var sounds = new SoundEffects { Volume = .65f };
+        using var sounds = new SoundEffects { NoteVolume = .65f };
         sounds.LoadDirectory(directory);
         check(sounds);
     }

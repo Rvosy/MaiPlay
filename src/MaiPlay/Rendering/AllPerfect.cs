@@ -7,9 +7,45 @@ namespace MaiPlay.Rendering;
 
 internal static class AllPerfect
 {
-    internal const double TitleDuration = 1.05, TurnDuration = .8;
-    internal const double LaughStart = TitleDuration + TurnDuration + 1;
-    internal const double SoundStart = LaughStart + PlayerModel.Attack;
+    private const double Interval = .125, Press = .03;
+    internal const double TitleDuration = .78, TurnDuration = .8, Recovery = .32;
+    internal const double TapEnd = 2 * Interval + Press;
+    internal static double TurnStart(bool taps) => taps ? TapEnd : TitleDuration;
+    internal static double LaughStart(bool taps) => TurnStart(taps) + TurnDuration + 1;
+
+    // 结算按实际经过时间播放，尾奏结束或调过倍速都不影响三次双押。
+    internal static class Taps
+    {
+        private static readonly HandReplay Replay = new([Track(HandSide.Left, 6), Track(HandSide.Right, 3)]);
+        internal static readonly PlayerMotion Motion = PlayerMotion.ForReplay(Replay);
+        internal static readonly ButtonMotion Buttons = new(Replay.Events, Replay);
+
+        private static HandTrack Track(HandSide hand, int button)
+        {
+            var key = SlidePath.ButtonPosition(button, CabinetGeometry.ButtonRadius);
+            var fingers = ContactTrajectoryCompiler.Fingers(key, InputChannel.Button);
+            var frames = new List<HandFrame>();
+            for (var i = 0; i < 3; i++)
+            {
+                var time = i * Interval;
+                frames.Add(new(time, key, fingers));
+                frames.Add(new(time + Press, key, []));
+            }
+            return new(hand, frames);
+        }
+
+        internal static PlayerPose Pose(PlayerPose live, double elapsed, bool turn)
+        {
+            if (elapsed <= -PlayerMotion.ApproachTime) return live;
+            var pose = Motion.At(elapsed);
+            // 利用最后一音结束到出字之间的空档接近外键，出字当帧落手。
+            if (elapsed < 0)
+                return PlayerModel.Reach(pose, live, (float)(-elapsed / PlayerMotion.ApproachTime));
+            if (elapsed <= TapEnd) return pose;
+            var rest = turn ? PlayerModel.Rest(pose, 1) : live;
+            return PlayerModel.Reach(rest, pose, (float)(1 - (elapsed - TapEnd) / Recovery));
+        }
+    }
 
     internal static double? Schedule(PlaybackSession session, IReadOnlyList<PlaybackEvent> events)
     {

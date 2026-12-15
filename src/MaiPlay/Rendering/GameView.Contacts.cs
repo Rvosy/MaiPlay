@@ -11,7 +11,7 @@ public sealed partial class GameView
     private StreamGeometry[]? _buttonRegions;
     private static readonly SensorArea[] SensorAreas = Enum.GetValues<SensorArea>();
     private static readonly IBrush SensorFill = Brush.Parse("#164F6884");
-    private static readonly Pen SensorEdge = new(Brush.Parse("#526C86"), .018);
+    private static readonly Pen SensorEdge = new(Brush.Parse("#7290AE"), .018);
     private const double HandMarkerRadius = .42;
     private static readonly IBrush LeftHandBrush = Brush.Parse("#318CE7");
     private static readonly IBrush RightHandBrush = Brush.Parse("#E74C5B");

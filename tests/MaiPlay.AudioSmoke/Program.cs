@@ -9,7 +9,7 @@ try
     using (var wav = new WaveFileWriter(temporary, new WaveFormat(44100, 16, 1)))
         wav.Write(new byte[17640], 0, 17640); // 0.2 seconds of silence.
 
-    using var sounds = new SoundEffects { Volume = 0 };
+    using var sounds = new SoundEffects { NoteVolume = 0, BreakVolume = 0, SlideVolume = 0, BreakSlideVolume = 0 };
     using var player = new AudioPlayer(sounds) { MusicVolume = 0 };
     Exception? deviceError = null;
     player.PlaybackFailed += e => deviceError = e;

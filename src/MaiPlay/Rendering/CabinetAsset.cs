@@ -6,7 +6,7 @@ using MaiPlay.Core;
 
 namespace MaiPlay.Rendering;
 
-internal readonly record struct SceneVertex(Vector3 Position, Vector3 Normal, Vector3 Color, Vector2 UV);
+internal readonly record struct SceneVertex(Vector3 Position, Vector3 Normal, Vector3 Color, Vector2 UV, Vector2 Knit = default);
 
 /// <summary>只读随包发布的 Cabinet.glb。按贴图和键轴合并静态三角形，运行时只变换活动件。</summary>
 internal sealed class CabinetAsset
@@ -46,7 +46,7 @@ internal sealed class CabinetAsset
         int first = (int)MathF.Floor(sector);
         float blend = Math.Clamp((sector - first - .25f) * 2, 0, 1);
         int a = (first + 8) % 8, b = (a + 1) % 8;
-        var onGlass = arm.Targets.Slide;
+        var onGlass = Math.Max(arm.ScreenFingers, arm.Targets.Slide);
         return arm.Button * (1 - onGlass) * float.Lerp(Keys[a].FaceHeight(presses[a]), Keys[b].FaceHeight(presses[b]),
             blend * blend * (3 - 2 * blend));
     }

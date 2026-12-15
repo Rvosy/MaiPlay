@@ -20,6 +20,9 @@ public sealed class AppSettings
     public string? LastSong { get; set; }
     public double MusicVolume { get; set; } = .7;
     public double SoundVolume { get; set; } = .55;
+    public double BreakVolume { get; set; } = .55;
+    public double SlideVolume { get; set; } = .275;
+    public double BreakSlideVolume { get; set; } = .275;
     public double ButtonVolume { get; set; } = .4;
     public decimal VisualOffsetMs { get; set; }
     public bool SoundEnabled { get; set; } = true;
@@ -29,6 +32,8 @@ public sealed class AppSettings
     public bool HighlightContacts { get; set; } = true;
     public bool ShowHandMarkers { get; set; } = true;
     public bool ShowHandTrails { get; set; } = true;
+    public bool OpeningPracticeEnabled { get; set; } = true;
+    public decimal OpeningPracticeSeconds { get; set; } = 4;
     public bool CelebrateEnding { get; set; } = true;
     [JsonConverter(typeof(JsonStringEnumConverter<ViewLayout>))]
     public ViewLayout Layout { get; set; } = ViewLayout.Dual;
@@ -42,6 +47,10 @@ public sealed class AppSettings
         {
             using var json = JsonDocument.Parse(File.ReadAllText(path));
             var settings = json.Deserialize<AppSettings>() ?? throw new JsonException("设置内容为 null。");
+            // 旧设置的判定音量沿用为 Note。滑轨原本以一半音量混入。
+            if (!json.RootElement.TryGetProperty(nameof(BreakVolume), out _)) settings.BreakVolume = settings.SoundVolume;
+            if (!json.RootElement.TryGetProperty(nameof(SlideVolume), out _)) settings.SlideVolume = settings.SoundVolume / 2;
+            if (!json.RootElement.TryGetProperty(nameof(BreakSlideVolume), out _)) settings.BreakSlideVolume = settings.SlideVolume;
             if (!json.RootElement.TryGetProperty(nameof(Layout), out _) &&
                 json.RootElement.TryGetProperty("ThirdPerson", out var legacy) &&
                 legacy.ValueKind is JsonValueKind.True or JsonValueKind.False)

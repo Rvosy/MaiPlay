@@ -39,6 +39,39 @@ internal static partial class PlayerModel
         new(338, 0, 1, -1, new(229, 142, 44))
     ];
 
+    internal static PlayerPose Reach(PlayerPose live, PlayerPose source, float progress)
+    {
+        var t = Smooth(progress);
+        // 只有入场和收手需要渐变。掌心接近落点时再逐渐让指腹对齐机台。
+        Vector4 Target(Vector4 pad) => pad with { W = pad.W * t };
+        FingerTargets Fingers(FingerTargets f) => new(Target(f.Thumb), Target(f.Index), Target(f.Middle),
+            Target(f.Ring), Target(f.Little))
+        {
+            Grip = f.Grip with { Weight = f.Grip.Weight * t },
+            Inward = f.Inward * t, PalmPair = f.PalmPair * t, Slide = f.Slide * t
+        };
+        ArmPose Blend(ArmPose a, ArmPose b) => new(
+            Vector3.Lerp(a.Shoulder, b.Shoulder, t), Vector3.Lerp(a.Elbow, b.Elbow, t),
+            Vector3.Lerp(a.Wrist, b.Wrist, t), Vector3.Lerp(a.Palm, b.Palm, t))
+        {
+            Targets = Fingers(b.Targets),
+            ScreenFingers = float.Lerp(a.ScreenFingers, b.ScreenFingers, t),
+            ShoulderAxis = Vector3.Lerp(a.ShoulderAxis, b.ShoulderAxis, t),
+            PalmAxis = Vector3.Lerp(a.PalmAxis, b.PalmAxis, t),
+            Button = float.Lerp(a.Button, b.Button, t),
+            ParallelPalms = float.Lerp(a.ParallelPalms, b.ParallelPalms, t),
+            HandProximity = float.Lerp(a.HandProximity, b.HandProximity, t),
+            Relaxation = float.Lerp(a.Relaxation, b.Relaxation, t)
+        };
+        return new(Vector3.Lerp(live.Chest, source.Chest, t), Vector3.Lerp(live.Hip, source.Hip, t),
+            Blend(live.Left, source.Left), Blend(live.Right, source.Right))
+        {
+            Torso = Quaternion.Slerp(live.Torso, source.Torso, t),
+            Pelvis = Quaternion.Slerp(live.Pelvis, source.Pelvis, t),
+            HeadRetraction = float.Lerp(live.HeadRetraction, source.HeadRetraction, t)
+        };
+    }
+
     // 收手后站直，继续用游玩模型的躯干、眼睛、微笑和四肢。
     internal static PlayerPose Rest(PlayerPose pose, float t)
     {
@@ -174,7 +207,8 @@ internal static partial class PlayerModel
     private readonly record struct Joint(Vector3 Center, float Radius, Vector3 Tint, float Depth = 1,
         Vector3 FlattenAlong = default);
 
-    private static void Limb(CharacterMesh mesh, ReadOnlySpan<Joint> path, Vector3 across, int sides, int steps)
+    private static void Limb(CharacterMesh mesh, ReadOnlySpan<Joint> path, Vector3 across, int sides, int steps,
+        int gloveStart = -1, Vector3 cuffShift = default)
     {
         Span<Ring> rings = stackalloc Ring[path.Length];
         for (int i = 0; i < path.Length; i++)
@@ -197,12 +231,13 @@ internal static partial class PlayerModel
                 rings[i] = new(point.Center, Offset(across), Offset(normal), point.Tint);
             }
         }
-        mesh.Surface(rings, sides, steps);
+        if (mesh.Gloves && gloveStart >= 0) KnitGlove(mesh, rings, sides, steps, gloveStart, cuffShift);
+        else mesh.Surface(rings, sides, steps);
     }
 
-    internal static void DrawArm(CharacterMesh mesh, ArmPose arm, int side, Vector3? outward = null)
+    internal static void DrawArm(CharacterMesh mesh, ArmPose arm, int side, Vector3? outward = null, GloveTug tug = default)
     {
-        var rig = HandRig.Solve(arm, side, outward);
+        var rig = tug.Apply(HandRig.Solve(arm, side, outward), side);
         var (shoulder, elbow, wrist, palm, fingers, across, normal, index, middle, ring, little, thumb) = rig;
         var grip = arm.Targets.Grip;
         var pinch = grip.Weight;
@@ -228,10 +263,12 @@ internal static partial class PlayerModel
 
         // 前臂到掌骨连续转向，两端分别与前臂和指向相切。
         var cuff = wrist - outgoing * Math.Min(.32f, lower.Length() * .35f);
+        // 掌骨末段保持与指根同向，屈腕集中在掌根之前，避免腕部截面翻到手背上。
+        var heel = palm - .096f * fingers;
         Vector3 Carpus(float t)
         {
             var s = 1 - t;
-            return s*s*s*cuff + 3*s*s*t*wrist + 3*s*t*t*(palm - fingers * .14f) + t*t*t*palm;
+            return s*s*s*cuff + 3*s*s*t*wrist + 3*s*t*t*(heel - fingers * .08f) + t*t*t*heel;
         }
         var root = shoulder - arm.ShoulderAxis * (side * 21 * Unit) + Y * (7 * Unit);
         Limb(mesh, [
@@ -247,15 +284,18 @@ internal static partial class PlayerModel
             new(exit, 18.9f, Gold),
             new(Vector3.Lerp(exit, cuff, .55f), 16.6f, new(251, 194, 41)),
             new(cuff, 13.5f, new(221, 156, 47), .96f, normal),
-            new(Carpus(.2f), 11.5f, new(171, 123, 51), .89f, normal),
-            new(Carpus(.4f), 9.7f, new(116, 91, 56), .81f, normal),
-            new(Carpus(.6f), 9.5f, Cocoa, .72f, normal),
-            new(Carpus(.8f), 11.1f, Cocoa, .56f, normal),
+            new(Carpus(.25f), 11.5f, new(171, 123, 51), .89f, normal),
+            new(Carpus(.5f), 9.7f, new(116, 91, 56), .81f, normal),
+            new(Carpus(.75f), 9.5f, Cocoa, .72f, normal),
+            new(heel, 11.1f, Cocoa, .56f, normal),
             new(palm, .083f / (2 * CabinetModel.MetersPerUnit * Unit), Cocoa, .44f, normal),
             new(palm + fingers * .057f, 11.2f, Cocoa, .44f, normal),
             new(palm + fingers * .084f, 8, Cocoa, .39f, normal),
             new(palm + fingers * .098f, 0, Dark)
-        ], X, 32, 3);
+        ], X, 32, 3, gloveStart: 13, cuffShift: tug.CuffShift(side));
+
+        if (mesh.Gloves)
+            DrawFrog(mesh, rig, heel, side);
 
         mesh.BeginFingers(1 - reverse);
         Finger(index, 2.38f);
@@ -277,7 +317,7 @@ internal static partial class PlayerModel
                 new(tip, radius * .92f, new(73, 60, 45)),
                 new(tip + end * .64f, radius * .71f, new(69, 56, 42)),
                 new(tip + end, 0, Dark)
-            ], across, 16, 3);
+            ], across, 16, 3, gloveStart: 0);
         }
 
         // 拇指从大鱼际向外展开，对掌时单独求解掌骨和两个指节。
@@ -286,14 +326,16 @@ internal static partial class PlayerModel
         var thenar = thumb.Base;
         var cap = Vector3.Normalize(thumb.Tip - thumb.Second) * .038f;
         Limb(mesh, [
-            new(Carpus(.54f) + .046f * inward, 3, Cocoa),
-            new(thenar, 4.6f, Cocoa),
-            new(thumb.First, 3.45f, Cocoa),
+            new(Carpus(.675f) + .038f * inward, 3, Cocoa),
+            new(thenar, 4.8f, Cocoa, .76f, normal),
+            new(Vector3.Lerp(thenar, thumb.First, .62f), 5.1f, Cocoa, .72f, normal),
+            new(thumb.First, 4.15f, Cocoa, .82f, normal),
+            new(Vector3.Lerp(thumb.First, thumb.Second, .5f), 3.2f, Cocoa),
             new(thumb.Second, 2.95f, new(83, 68, 50)),
             new(thumb.Tip, 2.7f, new(75, 62, 46)),
             new(thumb.Tip + .65f * cap, 2.05f, new(70, 57, 42)),
             new(thumb.Tip + cap, 0, Dark)
-        ], normal, 16, 3);
+        ], normal, 16, 3, gloveStart: 0);
     }
 
     private static void DrawLeg(CharacterMesh mesh, Vector3 hip, int side, float kneeBend = 0, Quaternion? pelvis = null)

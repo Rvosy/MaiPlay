@@ -47,6 +47,8 @@ public sealed partial class MainWindow : Window
         SongPanel.SizeChanged += (_, e) => Playfield.Camera.SidebarWidth = e.NewSize.Width;
         Playfield.CameraChanged += SaveSettings;
         FollowPicker.SelectedIndex = (int)Playfield.Camera.Follow;
+        GlovesToggle.IsChecked = Playfield.Camera.Gloves;
+        AdjustGlovesToggle.IsChecked = Playfield.Camera.AdjustGloves;
         PortraitToggle.IsChecked = Playfield.Camera.Portrait;
         InsetPortraitToggle.IsChecked = Playfield.Camera.InsetPortrait;
         HideCabinetToggle.IsChecked = Playfield.Camera.HideCabinet;
@@ -87,6 +89,9 @@ public sealed partial class MainWindow : Window
         MusicSlider.Value = Math.Clamp(_settings.MusicVolume, 0, 1) * 100;
         ButtonSlider.Value = Math.Clamp(_settings.ButtonVolume, 0, 1) * 100;
         SoundSlider.Value = Math.Clamp(_settings.SoundVolume, 0, 1) * 100;
+        BreakSlider.Value = Math.Clamp(_settings.BreakVolume, 0, 1) * 100;
+        SlideSlider.Value = Math.Clamp(_settings.SlideVolume, 0, 1) * 100;
+        BreakSlideSlider.Value = Math.Clamp(_settings.BreakSlideVolume, 0, 1) * 100;
         VisualOffsetInput.Value = _settings.VisualOffsetMs;
         SoundToggle.IsChecked = _settings.SoundEnabled;
         TapSpeedInput.Value = (decimal)Math.Clamp(_settings.TapSpeed, .25, 20);
@@ -96,7 +101,10 @@ public sealed partial class MainWindow : Window
         ContactHighlightToggle.IsChecked = Playfield.HighlightContacts = _settings.HighlightContacts;
         HandMarkerToggle.IsChecked = Playfield.ShowHandMarkers = _settings.ShowHandMarkers;
         HandTrailToggle.IsChecked = Playfield.ShowHandTrails = _settings.ShowHandTrails;
-        CelebrationToggle.IsChecked = _settings.CelebrateEnding;
+        OpeningPracticeToggle.IsChecked = _settings.OpeningPracticeEnabled;
+        OpeningPracticeInput.Value = Math.Max(1, _settings.OpeningPracticeSeconds);
+        ApplyOpeningPractice();
+        CelebrationToggle.IsChecked = Playfield.CelebrateEnding = _settings.CelebrateEnding;
         _ready = true;
         ApplyVolumes();
         ApplySpeeds();

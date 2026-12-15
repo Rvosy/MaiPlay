@@ -15,6 +15,26 @@ public sealed class FineHandTests
         return plan;
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void FreeThumbCurvesTowardIndexAndTucksWhenRelaxed(int side)
+    {
+        var pose = new PlayerMotion(new HandReplay([])).At(0);
+        var arm = side < 0 ? pose.Left : pose.Right;
+        var hand = HandRig.Solve(arm with { Relaxation = 0 }, side);
+        var thumb = hand.Thumb;
+        var inward = -hand.Across;
+        var proximal = Vector3.Normalize(thumb.Second - thumb.First);
+        var distal = Vector3.Normalize(thumb.Tip - thumb.Second);
+        Assert.True(Vector3.Dot(thumb.First - thumb.Base, hand.Normal) <= 0);
+        Assert.True(Vector3.Dot(distal, hand.Forward) > Vector3.Dot(proximal, hand.Forward));
+        Assert.True(Vector3.Dot(distal, inward) < Vector3.Dot(proximal, inward));
+        var relaxed = HandRig.Solve(arm with { Relaxation = 1 }, side).Thumb;
+        Assert.True(Vector3.Dot(relaxed.Tip - thumb.Tip, inward) < 0);
+        Assert.True(Vector3.Dot(relaxed.Tip - thumb.Tip, hand.Normal) < 0);
+    }
+
     [Fact]
     public void JackUsesEightAlternatingPinchesAndOneTail()
     {

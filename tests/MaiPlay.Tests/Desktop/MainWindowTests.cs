@@ -75,10 +75,44 @@ public sealed class MainWindowTests
     }
 
     [AvaloniaFact]
-    public void MinimumSizeMainPageAndSettingsPagesRemainUsable()
+    public async Task OldSoundVolumeSeedsIndependentNoteBreakAndSlideControls()
+    {
+        using var profile = new DesktopProfile();
+        File.WriteAllText(profile.SettingsPath, """{"SoundVolume":0.6}""");
+        var window = profile.Window;
+        await window.InitializeAsync([]);
+        var note = window.FindControl<Slider>("SoundSlider")!;
+        var hit = window.FindControl<Slider>("BreakSlider")!;
+        var slide = window.FindControl<Slider>("SlideSlider")!;
+        var extra = window.FindControl<Slider>("BreakSlideSlider")!;
+        Assert.Equal(60, note.Value);
+        Assert.Equal(60, hit.Value);
+        Assert.Equal(30, slide.Value);
+        Assert.Equal(30, extra.Value);
+        hit.Value = 45;
+        slide.Value = 80;
+        extra.Value = 0;
+        Assert.True(window.FindControl<Button>("PreviewSlideButton")!.IsEnabled);
+        Assert.False(window.FindControl<Button>("PreviewBreakSlideButton")!.IsEnabled);
+        var enabled = window.FindControl<CheckBox>("SoundToggle")!;
+        enabled.IsChecked = false;
+        Assert.False(window.FindControl<Button>("PreviewBreakButton")!.IsEnabled);
+        enabled.IsChecked = true;
+        Assert.True(window.FindControl<Button>("PreviewBreakButton")!.IsEnabled);
+        window.FindControl<Button>("CloseSettingsButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var saved = AppSettings.Load();
+        Assert.Equal(.6, saved.SoundVolume);
+        Assert.Equal(.45, saved.BreakVolume);
+        Assert.Equal(.8, saved.SlideVolume);
+        Assert.Equal(0, saved.BreakSlideVolume);
+    }
+
+    [AvaloniaFact]
+    public async Task MinimumSizeMainPageAndSettingsPagesRemainUsable()
     {
         using var profile = new DesktopProfile();
         var window = profile.Window;
+        await window.InitializeAsync([]);
         var page = (Control)window.Content!;
         var main = window.FindControl<Grid>("MainPage")!;
         var settings = window.FindControl<Border>("SettingsPanel")!;
@@ -91,8 +125,11 @@ public sealed class MainWindowTests
             [window.FindControl<NumericUpDown>("TapSpeedInput")!, window.FindControl<NumericUpDown>("TouchSpeedInput")!,
                 window.FindControl<CheckBox>("SensorToggle")!, window.FindControl<CheckBox>("ContactHighlightToggle")!,
                 window.FindControl<CheckBox>("HandMarkerToggle")!,
+                window.FindControl<CheckBox>("OpeningPracticeToggle")!, window.FindControl<NumericUpDown>("OpeningPracticeInput")!,
                 window.FindControl<CheckBox>("HandTrailToggle")!, window.FindControl<CheckBox>("CelebrationToggle")!],
             [window.FindControl<Slider>("MusicSlider")!, window.FindControl<Slider>("SoundSlider")!, window.FindControl<CheckBox>("SoundToggle")!,
+                window.FindControl<Slider>("BreakSlider")!, window.FindControl<Slider>("SlideSlider")!,
+                window.FindControl<Slider>("BreakSlideSlider")!, window.FindControl<Button>("PreviewBreakSlideButton")!,
                 window.FindControl<Slider>("ButtonSlider")!, window.FindControl<Button>("PreviewButtonStrike")!,
                 window.FindControl<NumericUpDown>("VisualOffsetInput")!],
             [window.FindControl<ComboBox>("ModePicker")!, window.FindControl<TextBlock>("InputLogHint")!,
@@ -223,6 +260,9 @@ public sealed class MainWindowTests
         var rating = window.FindControl<ScorePanel>("Score")!.FindControl<TextBlock>("RatingText")!;
         string? Text(string name) => window.FindControl<TextBlock>(name)!.Text;
         var image = window.FindControl<Image>("SongCover")!;
+        var panel = window.FindControl<Border>("SongPanel")!;
+        var title = window.FindControl<TextBlock>("SideSongTitle")!;
+        var designer = window.FindControl<TextBlock>("DesignerText")!;
         var field = window.FindControl<GameView>("Playfield")!;
         var cover = Assert.IsType<Bitmap>(image.Source);
         Assert.Same(cover, field.Cover);
@@ -234,9 +274,20 @@ public sealed class MainWindowTests
             window.FindControl<Button>(view)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             host.UpdateLayout();
             Assert.True(image.IsEffectivelyVisible);
+            Assert.Equal(panel.Bounds.Width - panel.BorderThickness.Left, image.Bounds.Width);
+            Assert.Equal(image.Bounds.Width, image.Bounds.Height);
+            Assert.True(title.IsEffectivelyVisible);
+            Assert.True(title.TranslatePoint(default, image)!.Value.Y >= image.Bounds.Height);
+            Assert.True(designer.TranslatePoint(default, title)!.Value.Y >= title.Bounds.Height);
             Assert.True(window.FindControl<TextBlock>("BpmText")!.IsEffectivelyVisible);
             Assert.Same(cover, image.Source);
         }
+        var scroll = window.FindControl<ScrollViewer>("SongScroll")!;
+        scroll.ScrollToEnd();
+        host.UpdateLayout();
+        var progress = window.FindControl<ScorePanel>("Score")!.FindControl<TextBlock>("NoteProgressText")!;
+        Assert.True(scroll.Offset.Y > 0);
+        Assert.InRange(progress.TranslatePoint(default, scroll)!.Value.Y, 0, scroll.Bounds.Height - progress.Bounds.Height);
         window.FindControl<ComboBox>("DifficultyPicker")!.SelectedIndex = 0;
         Assert.Equal("默认谱师", Text("DesignerText"));
         Assert.False(rating.IsVisible);
@@ -245,7 +296,9 @@ public sealed class MainWindowTests
         var other = Path.Combine(profile.Directory.FullName, "maidata.txt");
         File.WriteAllText(other, "(160)2,E");
         await window.InitializeAsync([other]);
+        Assert.Equal(0, scroll.Offset.Y);
         Assert.Null(image.Source);
+        Assert.False(image.IsVisible);
         Assert.Null(field.Cover);
         Assert.True(window.FindControl<PathIcon>("CoverPlaceholder")!.IsVisible);
         Assert.Equal("—", Text("DesignerText"));
@@ -336,16 +389,42 @@ public sealed class MainWindowTests
         var timeline = window.FindControl<SeekTimeline>("Progress")!;
         if (timeline.IsEnabled)
         {
+            if (chart is null)
+            {
+                var practice = Assert.IsType<OpeningPractice>(field.Practice);
+                Assert.Equal(practice.Start, timeline.ViewStart, 6);
+                Assert.Equal(timeline.ViewStart, field.Time);
+                Assert.Contains(field.Buttons!.Presses, press => press.Time < 0);
+            }
+            var span = timeline.ViewEnd - timeline.ViewStart;
+            var target = timeline.ViewStart + span * .49;
             var point = timeline.TranslatePoint(new Point(8 + (timeline.Bounds.Width - 16) * .49, 16), host)!.Value;
             host.MouseDown(point, MouseButton.Left);
             host.MouseUp(point, MouseButton.Left);
-            Assert.True(field.Time > 5);
+            Assert.InRange(Math.Abs(field.Time - target), 0, span / (timeline.Bounds.Width - 16));
         }
         var preview = chart is null ? "workspace" : "dense";
         Draw(preview);
         var insetPortrait = window.FindControl<CheckBox>("InsetPortraitToggle")!;
         var session = field.Session;
         var timeBeforeToggle = field.Time;
+        var gloves = window.FindControl<CheckBox>("GlovesToggle")!;
+        var adjust = window.FindControl<CheckBox>("AdjustGlovesToggle")!;
+        Assert.True(field.Camera.AdjustGloves);
+        adjust.IsChecked = false;
+        Assert.False(field.Camera.AdjustGloves);
+        Assert.False(AppSettings.Load().Camera.AdjustGloves);
+        gloves.IsChecked = false;
+        Assert.False(adjust.IsEnabled);
+        Assert.False(field.Camera.Gloves);
+        Assert.False(AppSettings.Load().Camera.Gloves);
+        gloves.IsChecked = true;
+        Assert.True(adjust.IsEnabled);
+        Assert.False(adjust.IsChecked);
+        adjust.IsChecked = true;
+        Assert.True(AppSettings.Load().Camera.AdjustGloves);
+        Assert.True(field.Camera.Gloves);
+        Assert.True(AppSettings.Load().Camera.Gloves);
         insetPortrait.IsChecked = true;
         Assert.True(field.Camera.InsetPortrait);
         Assert.True(AppSettings.Load().Camera.InsetPortrait);
@@ -362,8 +441,53 @@ public sealed class MainWindowTests
         }
         window.FindControl<Button>("FlatButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(ViewLayout.Flat, field.Layout);
-        Assert.False(window.FindControl<StackPanel>("SideTitle")!.IsVisible);
+        Assert.Equal(field.Cover != null, window.FindControl<StackPanel>("SideTitle")!.IsVisible);
         Draw(preview + "-flat");
+    }
+
+    [AvaloniaFact]
+    public async Task OpeningControlsChangeThePreRollWithoutReplanningOrSeekingMidSong()
+    {
+        using var profile = new DesktopProfile();
+        var window = profile.Window;
+        var song = TestFiles.Sample("HandReplay");
+        await window.InitializeAsync([song, "--input", Path.Combine(song, "hands.json")]);
+        var host = profile.ShowPage();
+        var field = window.FindControl<GameView>("Playfield")!;
+        var replay = field.HandReplay;
+        var toggle = window.FindControl<CheckBox>("OpeningPracticeToggle")!;
+        var duration = window.FindControl<NumericUpDown>("OpeningPracticeInput")!;
+        var celebration = window.FindControl<CheckBox>("CelebrationToggle")!;
+        void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Click("SettingsButton");
+        toggle.IsChecked = false;
+        host.UpdateLayout();
+        Assert.False(duration.IsEnabled);
+        Assert.True(field.ShowEndingTaps);
+        Click("CloseSettingsButton");
+        Assert.False(AppSettings.Load().OpeningPracticeEnabled);
+        bool ready = window.FindControl<Button>("PlayButton")!.IsEnabled;
+        if (ready) Assert.Null(field.Practice);
+        Click("SettingsButton");
+        toggle.IsChecked = true;
+        duration.Value = 2.5m;
+        celebration.IsChecked = false;
+        Assert.False(field.ShowEndingTaps);
+        Click("CloseSettingsButton");
+        Assert.Equal(2.5m, AppSettings.Load().OpeningPracticeSeconds);
+        Assert.Same(replay, field.HandReplay);
+        if (!ready) return;
+        var practice = Assert.IsType<OpeningPractice>(field.Practice);
+        Assert.InRange(practice.End - practice.Start, .5, 2.500001);
+        Assert.Equal(practice.Start, field.Time, 6);
+        Click("NextFrameButton");
+        var paused = field.Time;
+        Click("SettingsButton");
+        duration.Value = 5;
+        Click("CloseSettingsButton");
+        Assert.Equal(paused, field.Time);
+        Click("RestartButton");
+        Assert.True(field.Time < practice.Start);
     }
 
     private static async Task CalculateAsync(Button calculate)
