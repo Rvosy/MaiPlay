@@ -119,11 +119,7 @@ public sealed partial class MainWindow
         {
             try
             {
-                if (!NeedsPlan)
-                {
-                    _sounds.Schedule(_session.Advance(_session.FinishTime));
-                    _session.Reset();
-                }
+                if (!NeedsPlan) _sounds.ScheduleReplay(_session, Playfield.Buttons?.Presses ?? []);
                 _audio.Load(_musicPath, _session.FinishTime + .8, LeadIn());
                 _audioReady = true;
             }
@@ -178,7 +174,7 @@ public sealed partial class MainWindow
         var session = new PlaybackSession(chart, algorithm ? PlayMode.Algorithm : PlayMode.AutoPlay, inputs);
         Playfield.Session = session;
         Playfield.HandReplay = replay ?? _inputLog?.HandReplay;
-        Playfield.Buttons = inputs == null ? null : new ButtonMotion(inputs);
+        Playfield.Buttons = inputs == null ? null : new ButtonMotion(inputs, Playfield.HandReplay);
         if (algorithm) Progress.SetStrokes(GeneratedPlan?.Strokes, _inputLog?.HandReplay, celebration?.Beats);
         else Progress.SetStrokes(null);
         return session;

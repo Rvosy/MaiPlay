@@ -85,6 +85,7 @@ public sealed partial class MainWindow : Window
     internal async Task InitializeAsync(string[] arguments)
     {
         MusicSlider.Value = Math.Clamp(_settings.MusicVolume, 0, 1) * 100;
+        ButtonSlider.Value = Math.Clamp(_settings.ButtonVolume, 0, 1) * 100;
         SoundSlider.Value = Math.Clamp(_settings.SoundVolume, 0, 1) * 100;
         VisualOffsetInput.Value = _settings.VisualOffsetMs;
         SoundToggle.IsChecked = _settings.SoundEnabled;

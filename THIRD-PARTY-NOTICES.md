@@ -24,6 +24,6 @@ NuGet 依赖由各自作者按其许可证提供。主要依赖：
 - TeamMajdata/MajdataPlay-Skins，当前五套 ZIP：Ex Lite-星鹿、Gamble-classic-Omeanga、Gamble-modern-Omeanga、GeometryCrystal-Omeanga、Light2-星鹿。作者由包名及仓库说明标识。Light2-星鹿为默认皮肤，其余包用于兼容性验证。仓库未给出足以据此将全部皮肤素材重新分发的统一许可证，不能套用 MajdataPlay 主仓库的代码许可。便携包包含 Light2-星鹿。
 - reflektone-games/SimaiSharp，MIT。用于独立对照谱面计数和时间；未作为运行依赖，也未复制其源码。
 
-默认使用 MaiPlay-Classic-Woodblock 音效包。普通 Tap 为 WOODBLOCK，其余来自配套 SDEZ166 音效，answer_mine.wav 和 tap_miss.wav 来自 MajdataPlay。结算笑声与动作取自用户的第二版预览。第三方素材的权利归各自权利人所有，对外分发前需另行确认授权。内置示例谱面、合成音乐和矢量图形由本项目生成。
+默认判定音效来自 SDEZ166。普通 Tap 使用 Mai2Cue.acb 中的第 228 轨（Critical Perfect 和 Perfect）、第 218 轨（Great）和第 210 轨（Good）。answer_mine.wav 和 tap_miss.wav 来自 MajdataPlay。结算笑声与动作取自用户的第二版预览。第三方素材的权利归各自权利人所有，对外分发前需另行确认授权。内置示例谱面、合成音乐和矢量图形由本项目生成。
 
 AstroDX 历史 core-dump `4cfd3a3ca7092fc1c910554677076429d6051e65` 未找到明确复制许可，仅作行为对照；没有复制其源码。

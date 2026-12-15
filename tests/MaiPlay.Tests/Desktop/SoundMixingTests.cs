@@ -38,6 +38,77 @@ public sealed class SoundMixingTests
     }
 
     [Fact]
+    public void PhysicalButtonSoundFollowsPressEdgesEvenWithoutJudgements()
+    {
+        InputEvent[] input = [
+            new(.1, InputChannel.Touch, "A1", true),
+            new(.3, InputChannel.Button, "1", true, "left"),
+            new(.5, InputChannel.Button, "1", true, "right"),
+            new(.6, InputChannel.Button, "1", false, "left"),
+            new(.7, InputChannel.Button, "1", false, "right"),
+            new(.9, InputChannel.Button, "1", true, "left")
+        ];
+        var session = new PlaybackSession(SimaiParser.ParseChart("(120){4}1,E", first: 2), PlayMode.Algorithm, input);
+        using var bank = new SoundEffects { Volume = 0, ButtonVolume = 1 };
+        bank.ScheduleReplay(session, new Rendering.ButtonMotion(input).Presses);
+        var samples = new float[96000];
+        Mix(bank).Read(samples, 0, samples.Length);
+        Assert.All(samples[..28800], x => Assert.Equal(0f, x));
+        Assert.Contains(samples[28800..29760], x => Math.Abs(x) > .1f);
+        Assert.All(samples[43200..86400], x => Assert.Equal(0f, x));
+        Assert.Contains(samples[86400..], x => Math.Abs(x) > .1f);
+        Assert.False(samples.AsSpan(28800, 9600).SequenceEqual(samples.AsSpan(86400)));
+    }
+
+    [Fact]
+    public void SweepContinuationsUseLighterClipsOnlyWhenTheHandGlides()
+    {
+        var chart = SimaiParser.ParseChart("(150){16}8,1,2,,,2,1,8,E", first: .1);
+        var frames = HumanPlanner.ShortSweep(chart.Notes.Take(3).ToArray())
+            .Concat(HumanPlanner.ShortSweep(chart.Notes.Skip(3).ToArray())).ToArray();
+        var replay = new HandReplay([new HandTrack(HandSide.Right, frames)]);
+        var motion = new Rendering.ButtonMotion(replay.Events, replay);
+        var presses = motion.Presses.OrderBy(p => p.Time).ToArray();
+        Assert.Equal([false, true, true, false, true, true], presses.Select(p => p.Sweep));
+        Assert.DoesNotContain(new Rendering.ButtonMotion(replay.Events).Presses, p => p.Sweep);
+
+        using var bank = new SoundEffects { ButtonVolume = 1, Volume = 0 };
+        bank.ScheduleReplay(new PlaybackSession(chart, PlayMode.Algorithm, replay.Events), presses);
+        for (int i = 0; i < presses.Length; i++)
+        {
+            var data = new float[960];
+            Mix(bank, presses[i].Time).Read(data, 0, data.Length);
+            var expected = (presses[i].Sweep ? ButtonStrike.Sweeps : ButtonStrike.Clips)[i];
+            Assert.Equal(expected[..data.Length], data);
+            Assert.True(ButtonStrike.Sweeps[i].Max(Math.Abs) < ButtonStrike.Clips[i].Max(Math.Abs));
+        }
+    }
+
+    [Fact]
+    public void AutoButtonSoundUsesHeadsOnlyAndRespectsVolumeMuteAndSeek()
+    {
+        var chart = SimaiParser.ParseChart("(120){4}1h[4:1],C,2-4[4:1],E", first: 0);
+        using var bank = new SoundEffects { ButtonVolume = 1 };
+        bank.ScheduleReplay(new PlaybackSession(chart, PlayMode.AutoPlay), []);
+        float[] Read(double time, bool seeking = false)
+        {
+            var data = new float[4800];
+            Mix(bank, time, seeking: seeking).Read(data, 0, data.Length);
+            return data;
+        }
+        var peak = Read(0).Max(Math.Abs);
+        Assert.True(peak > .5);
+        Assert.Equal(0f, Read(.5).Max(Math.Abs));
+        Assert.True(Read(1).Max(Math.Abs) > .5);
+        Assert.Equal(0f, Read(1, true).Max(Math.Abs));
+        Assert.Equal(0f, Read(1.5).Max(Math.Abs));
+        bank.ButtonVolume = .25f;
+        Assert.Equal(peak / 4, Read(0).Max(Math.Abs), 6);
+        bank.Enabled = false;
+        Assert.Equal(0f, Read(0).Max(Math.Abs));
+    }
+
+    [Fact]
     public void MissingSamplesNeverGenerateSubstituteSounds()
     {
         WithBank(sounds =>
@@ -52,13 +123,17 @@ public sealed class SoundMixingTests
         });
     }
 
-    [Fact]
-    public void BundledWoodblockBankDecodesAndProducesTapAudio()
+    [Theory]
+    [InlineData(AchievementGrade.Perfect)]
+    [InlineData(AchievementGrade.FastPerfect3rd)]
+    [InlineData(AchievementGrade.LateGreat)]
+    [InlineData(AchievementGrade.FastGood)]
+    public void BundledBankPlaysTapAudioForEachGrade(AchievementGrade grade)
     {
         var path = AppSettings.AssetDirectory("SFX");
         using var sounds = new SoundEffects();
         Assert.Empty(sounds.LoadDirectory(path));
-        sounds.Schedule([Tap(0)]);
+        sounds.Schedule([Tap(0) with { Kind = PlaybackEvent.KindFor(grade), Grade = grade }]);
         var buffer = new float[4410];
         Mix(sounds).Read(buffer, 0, buffer.Length);
         Assert.Contains(buffer, sample => Math.Abs(sample) > .01f);

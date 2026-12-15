@@ -54,6 +54,27 @@ public sealed class MainWindowTests
     }
 
     [AvaloniaFact]
+    public async Task ButtonVolumeIsIndependentAndSavedForExistingProfiles()
+    {
+        using var profile = new DesktopProfile();
+        File.WriteAllText(profile.SettingsPath, """{"SoundVolume":0}""");
+        var window = profile.Window;
+        await window.InitializeAsync([]);
+        var slider = window.FindControl<Slider>("ButtonSlider")!;
+        var preview = window.FindControl<Button>("PreviewButtonStrike")!;
+        Assert.Equal(40, slider.Value);
+        Assert.True(preview.IsEnabled);
+        Assert.False(window.FindControl<Button>("PreviewSoundButton")!.IsEnabled);
+        slider.Value = 0;
+        Assert.False(preview.IsEnabled);
+        slider.Value = 67;
+        window.FindControl<Button>("CloseSettingsButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var settings = AppSettings.Load();
+        Assert.Equal(.67, settings.ButtonVolume);
+        Assert.Equal(0, settings.SoundVolume);
+    }
+
+    [AvaloniaFact]
     public void MinimumSizeMainPageAndSettingsPagesRemainUsable()
     {
         using var profile = new DesktopProfile();
@@ -72,6 +93,7 @@ public sealed class MainWindowTests
                 window.FindControl<CheckBox>("HandMarkerToggle")!,
                 window.FindControl<CheckBox>("HandTrailToggle")!, window.FindControl<CheckBox>("CelebrationToggle")!],
             [window.FindControl<Slider>("MusicSlider")!, window.FindControl<Slider>("SoundSlider")!, window.FindControl<CheckBox>("SoundToggle")!,
+                window.FindControl<Slider>("ButtonSlider")!, window.FindControl<Button>("PreviewButtonStrike")!,
                 window.FindControl<NumericUpDown>("VisualOffsetInput")!],
             [window.FindControl<ComboBox>("ModePicker")!, window.FindControl<TextBlock>("InputLogHint")!,
                 window.FindControl<TextBlock>("InputHistoryText")!, window.FindControl<TextBlock>("ResultDetails")!,

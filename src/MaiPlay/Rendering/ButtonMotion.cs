@@ -5,7 +5,7 @@ namespace MaiPlay.Rendering;
 // 与求解和判定分离。按输入的时间戳重建键程，跳转、倒拖或跳帧不依赖上一帧。
 internal sealed class ButtonMotion
 {
-    private readonly record struct Edge(double Time, bool Down, double Position, double Velocity)
+    private readonly record struct Edge(double Time, bool Down, double Position, double Velocity, bool Sweep)
     {
         public (double Position, double Velocity) At(double time)
         {
@@ -23,7 +23,10 @@ internal sealed class ButtonMotion
 
     private readonly List<Edge>[] _edges = Enumerable.Range(0, 8).Select(_ => new List<Edge>()).ToArray();
 
-    public ButtonMotion(IEnumerable<InputEvent> events)
+    public IEnumerable<(double Time, int Button, bool Sweep)> Presses =>
+        _edges.SelectMany((track, index) => track.Where(edge => edge.Down).Select(edge => (edge.Time, index + 1, edge.Sweep)));
+
+    public ButtonMotion(IEnumerable<InputEvent> events, HandReplay? replay = null)
     {
         var sources = Enumerable.Range(0, 8).Select(_ => new HashSet<string>()).ToArray();
         foreach (var change in events)
@@ -40,7 +43,15 @@ internal sealed class ButtonMotion
             var (position, velocity) = track.Count == 0 ? (0d, 0d) : track[^1].At(change.Time);
             if (wasDown && change.Time - track[^1].Time < PlaybackSession.LogicStep)
                 velocity = Math.Max(velocity, (1 - position) * 80);
-            track.Add(new(change.Time, !wasDown, position, velocity));
+            // 同手贴着键缝滑入才是扫键续击。仅凭相邻按键的时间无法区分双手交互。
+            bool sweep = false;
+            if (change.IsDown && replay?.HandForSource(change.Source) is { } hand)
+            {
+                var frames = replay.TrackFor(hand)!.Frames;
+                int frame = HandReplay.FrameIndexAt(frames, change.Time);
+                sweep = frame > 0 && frames[frame].Time == change.Time && frames[frame - 1].ButtonGlide;
+            }
+            track.Add(new(change.Time, !wasDown, position, velocity, sweep));
         }
     }
 

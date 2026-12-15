@@ -177,4 +177,4 @@ dotnet publish src/MaiPlay/MaiPlay.csproj -p:PublishProfile=Portable
 
 ## 默认资源
 
-程序从 `MaiPlay.dll` 旁的 `Assets/` 读取资源。源码中的 [Assets](../../src/MaiPlay/Assets) 包含 Light2-星鹿皮肤、Woodblock 音效目录 `SFX/`、机台模型 `Models/Cabinet.glb` 和 `Laugh.ogg`。便携包对应 `app/Assets/`。对外分发前请核对[第三方素材权限和归属](../../THIRD-PARTY-NOTICES.md)，保留许可证并提供对应源码。
+程序从 `MaiPlay.dll` 旁的 `Assets/` 读取资源。源码中的 [Assets](../../src/MaiPlay/Assets) 包含 Light2-星鹿皮肤、SDEZ166 默认音效目录 `SFX/`、机台模型 `Models/Cabinet.glb` 和 `Laugh.ogg`。便携包对应 `app/Assets/`。对外分发前请核对[第三方素材权限和归属](../../THIRD-PARTY-NOTICES.md)，保留许可证并提供对应源码。

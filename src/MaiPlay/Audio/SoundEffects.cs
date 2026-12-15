@@ -19,10 +19,13 @@ public sealed class SoundEffects : IDisposable
     private float[]? _mistakeLaugh;
     private WaveOutput? _preview;
     private volatile float _volume = .65f;
+    private volatile float _buttonVolume;
+    private int _previewIndex;
     private Cue[] _cues = [];
 
     public event Action<Exception>? PlaybackFailed;
     public float Volume { get => _volume; set => _volume = Math.Clamp(value, 0, 1); }
+    public float ButtonVolume { get => _buttonVolume; set => _buttonVolume = Math.Clamp(value, 0, 1); }
     public bool Enabled { get; set; } = true;
 
     internal bool CanPreview => _clips.ContainsKey("tap_perfect.wav");
@@ -32,7 +35,21 @@ public sealed class SoundEffects : IDisposable
     {
         StopPreview();
         if (!CanPreview || !Enabled || _volume == 0) return;
-        var tap = new VolumeSampleProvider(new ClipVoice(_clips["tap_perfect.wav"])) { Volume = _volume };
+        Preview(_clips["tap_perfect.wav"], _volume);
+    }
+
+    internal void PreviewButton()
+    {
+        StopPreview();
+        if (!Enabled || ButtonVolume == 0) return;
+        var clips = ButtonStrike.Clips;
+        Preview(new SoundClip(clips[_previewIndex]), ButtonVolume);
+        _previewIndex = (_previewIndex + 1) % clips.Length;
+    }
+
+    private void Preview(SoundClip clip, float volume)
+    {
+        var tap = new VolumeSampleProvider(new ClipVoice(clip)) { Volume = volume };
         _preview = new WaveOutput(tap);
         _preview.PlaybackStopped += e => { if (e.Exception != null) PlaybackFailed?.Invoke(e.Exception); };
         _preview.Play();
@@ -78,8 +95,35 @@ public sealed class SoundEffects : IDisposable
         _mistakeLaugh = samples;
     }
 
+    internal void ScheduleReplay(PlaybackSession session, IEnumerable<(double Time, int Button, bool Sweep)> presses)
+    {
+        var events = session.Advance(session.FinishTime);
+        session.Reset();
+        var cues = BuildCues(events);
+        // Auto Play 没有实体输入，只有 Tap（含星头）与 Hold 头模拟按键。
+        if (session.Mode == PlayMode.AutoPlay)
+            presses = session.Chart.Notes.Where(n => n.Kind is NoteKind.Tap or NoteKind.Hold)
+                .Select(n => (n.Time, n.StartPosition, false));
+
+        var clips = ButtonStrike.Clips;
+        int index = 0;
+        foreach (var group in presses.DistinctBy(p => (p.Time, p.Button)).GroupBy(p => p.Time).OrderBy(g => g.Key))
+        {
+            float gain = 1 / MathF.Sqrt(group.Count());
+            foreach (var press in group)
+            {
+                var clip = press.Sweep ? ButtonStrike.Sweeps[index] : clips[index];
+                cues.Add(new(press.Time, clip, Gain: gain, IsButton: true));
+                index = (index + 1) % clips.Length;
+            }
+        }
+        _cues = cues.OrderBy(c => c.Time).ToArray();
+    }
+
     // Every replay is deterministic. Compile the same judgement events before starting the device.
-    public void Schedule(IEnumerable<PlaybackEvent> events)
+    public void Schedule(IEnumerable<PlaybackEvent> events) => _cues = BuildCues(events).ToArray();
+
+    private List<Cue> BuildCues(IEnumerable<PlaybackEvent> events)
     {
         var cues = new List<Cue>();
         var held = new HashSet<int>();
@@ -115,10 +159,10 @@ public sealed class SoundEffects : IDisposable
                 riser = -1;
             }
         }
-        _cues = cues.ToArray();
+        return cues;
     }
 
-    private readonly record struct Cue(double Time, float[] Samples, double? End = null, float Gain = 1f, bool IsLaugh = false);
+    private readonly record struct Cue(double Time, float[] Samples, double? End = null, float Gain = 1f, bool IsLaugh = false, bool IsButton = false);
 
     internal double LastLaughEnd(double rate)
     {
@@ -132,7 +176,7 @@ public sealed class SoundEffects : IDisposable
     private sealed class ReplayMix(ISampleProvider music, SoundEffects bank, Cue[] cues,
         double origin, double rate, bool seeking) : ISampleProvider
     {
-        private readonly List<(float[] Samples, long Start, long End, float Gain)> _voices = new(16);
+        private readonly List<(float[] Samples, long Start, long End, float Gain, bool IsButton)> _voices = new(16);
         private long _frame;
         private long _laughEnd;
         private int _next;
@@ -157,13 +201,14 @@ public sealed class SoundEffects : IDisposable
                     _laughEnd = end;
                 }
                 if (cue.End is double stop && double.IsFinite(stop)) end = Math.Min(end, Frame(stop));
-                if (end > start) _voices.Add((cue.Samples, start, end, cue.Gain));
+                if (end > start) _voices.Add((cue.Samples, start, end, cue.Gain, cue.IsButton));
             }
             float volume = bank.Enabled ? bank.Volume : 0;
+            float buttonVolume = bank.Enabled ? bank.ButtonVolume : 0;
             for (int i = _voices.Count - 1; i >= 0; i--)
             {
                 var voice = _voices[i];
-                float gain = volume * voice.Gain;
+                float gain = (voice.IsButton ? buttonVolume : volume) * voice.Gain;
                 long first = Math.Max(_frame, voice.Start);
                 int src = (int)(first - voice.Start) * 2;
                 int dest = offset + (int)(first - _frame) * 2;

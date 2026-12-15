@@ -20,6 +20,7 @@ public sealed class AppSettings
     public string? LastSong { get; set; }
     public double MusicVolume { get; set; } = .7;
     public double SoundVolume { get; set; } = .55;
+    public double ButtonVolume { get; set; } = .4;
     public decimal VisualOffsetMs { get; set; }
     public bool SoundEnabled { get; set; } = true;
     public double TapSpeed { get; set; } = 7.5;

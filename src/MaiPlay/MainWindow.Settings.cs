@@ -117,7 +117,11 @@ public sealed partial class MainWindow
 
     private void PreviewSound_Click(object? sender, RoutedEventArgs e)
     {
-        try { _sounds.PreviewTap(); }
+        try
+        {
+            if (sender == PreviewButtonStrike) _sounds.PreviewButton();
+            else _sounds.PreviewTap();
+        }
         catch (Exception ex) { ShowError($"试听失败：{ex.Message}"); }
     }
 
@@ -149,8 +153,11 @@ public sealed partial class MainWindow
         RefreshPreview();
     }
 
-    private void RefreshPreview() =>
+    private void RefreshPreview()
+    {
+        PreviewButtonStrike.IsEnabled = _sounds.Enabled && _sounds.ButtonVolume > 0;
         PreviewSoundButton.IsEnabled = _sounds.CanPreview && _sounds.Enabled && _sounds.Volume > 0;
+    }
 
     private void Volume_Changed(object? sender, RangeBaseValueChangedEventArgs e) { if (_ready) ApplyVolumes(); }
     private void SoundEnabled_Changed(object? sender, RoutedEventArgs e) { if (_ready) ApplyVolumes(); }
@@ -179,12 +186,15 @@ public sealed partial class MainWindow
     private void ApplyVolumes()
     {
         _settings.MusicVolume = MusicSlider.Value / 100;
+        _settings.ButtonVolume = ButtonSlider.Value / 100;
         _settings.SoundVolume = SoundSlider.Value / 100;
         _settings.SoundEnabled = SoundToggle.IsChecked == true;
         _audio.MusicVolume = (float)_settings.MusicVolume;
+        _sounds.ButtonVolume = (float)_settings.ButtonVolume;
         _sounds.Volume = (float)_settings.SoundVolume;
         _sounds.Enabled = _settings.SoundEnabled;
         MusicLevel.Text = $"{MusicSlider.Value:0}%";
+        ButtonLevel.Text = $"{ButtonSlider.Value:0}%";
         SoundLevel.Text = $"{SoundSlider.Value:0}%";
         RefreshPreview();
     }

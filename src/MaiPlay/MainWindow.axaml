@@ -187,24 +187,33 @@
             </TabItem>
             <TabItem Header="声音">
               <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="0,12,0,0">
-                  <StackPanel Spacing="12">
+                  <StackPanel Spacing="4" Margin="0,0,12,0">
                     <Grid ColumnDefinitions="*,Auto">
                       <TextBlock Text="音乐" />
                       <TextBlock x:Name="MusicLevel" Grid.Column="1" Classes="caption" />
                     </Grid>
                     <Slider x:Name="MusicSlider" Minimum="0" Maximum="100" Value="70" ValueChanged="Volume_Changed" />
+                    <CheckBox x:Name="SoundToggle" Content="启用音效" IsChecked="True" IsCheckedChanged="SoundEnabled_Changed" MinHeight="26" />
                     <Grid ColumnDefinitions="*,Auto">
-                      <CheckBox x:Name="SoundToggle" Content="音效" IsChecked="True" IsCheckedChanged="SoundEnabled_Changed" MinHeight="26" />
-                      <TextBlock x:Name="SoundLevel" Grid.Column="1" Classes="caption" VerticalAlignment="Center" />
+                      <TextBlock Text="判定音效" />
+                      <TextBlock x:Name="SoundLevel" Grid.Column="1" Classes="caption" />
                     </Grid>
                     <Slider x:Name="SoundSlider" Minimum="0" Maximum="100" Value="55" ValueChanged="Volume_Changed" />
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="外键打击声" />
+                      <TextBlock x:Name="ButtonLevel" Grid.Column="1" Classes="caption" />
+                    </Grid>
+                    <Slider x:Name="ButtonSlider" Minimum="0" Maximum="100" Value="40" ValueChanged="Volume_Changed" />
+                    <WrapPanel>
+                      <Button x:Name="PreviewSoundButton" Click="PreviewSound_Click" Content="试听判定音" Margin="0,0,8,0" />
+                      <Button x:Name="PreviewButtonStrike" Click="PreviewSound_Click" Content="试听外键声" />
+                    </WrapPanel>
                     <Grid ColumnDefinitions="*,150">
                       <TextBlock Text="画面偏移（毫秒）" VerticalAlignment="Center" />
                       <NumericUpDown x:Name="VisualOffsetInput" Grid.Column="1" Value="0" Increment="5"
                                      FormatString="0.##" ValueChanged="VisualOffset_Changed" />
                     </Grid>
                     <TextBlock Classes="caption" Text="正值让画面提前，负值让画面延后。" />
-                    <Button x:Name="PreviewSoundButton" Click="PreviewSound_Click" Content="试听打击音" />
                   </StackPanel>
               </ScrollViewer>
             </TabItem>
