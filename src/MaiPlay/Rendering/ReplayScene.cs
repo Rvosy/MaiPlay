@@ -14,7 +14,8 @@ internal sealed class ReplayScene : IDisposable
     private (Chart Chart, string Score, int Combo)? _songState;
     private readonly float[] _press = new float[8];
     private StageRenderer? _renderer;
-    private RenderTargetBitmap? _screen, _song, _score;
+    private RenderTargetBitmap? _screen, _song, _score, _jacket;
+    private bool _coverChanged;
     private PlayfieldTexture? _texture;
     private bool _useBitmap;
     private string? _failure;
@@ -28,7 +29,7 @@ internal sealed class ReplayScene : IDisposable
         set
         {
             field = value;
-            _songState = null;
+            _coverChanged = true;
         }
     }
 
@@ -109,7 +110,7 @@ internal sealed class ReplayScene : IDisposable
                 using (var score = _score.CreateDrawingContext())
                 using (score.PushTransform(Matrix.CreateTranslation(-area.X, -area.Y)))
                     CabinetModel.DrawScore(score, session);
-                if (_songState?.Chart != session.Chart)
+                if (_songState?.Chart != session.Chart || _coverChanged)
                 {
                     _song ??= new(new PixelSize(992, 364));
                     using (var song = _song.CreateDrawingContext())
@@ -123,6 +124,18 @@ internal sealed class ReplayScene : IDisposable
                 }
                 _songState = state;
             }
+            else if (_coverChanged)
+            {
+                // 只换封面时保留已经上传的曲名、等级和成绩，避免字体回退导致文字闪动。
+                var area = CabinetModel.JacketArea;
+                _jacket ??= new(area.Size);
+                using (var jacket = _jacket.CreateDrawingContext())
+                using (jacket.PushTransform(Matrix.CreateTranslation(-area.X, -area.Y)))
+                    CabinetModel.DrawJacket(jacket, session.Chart, Cover);
+                songUpdate = _jacket;
+                songArea = area;
+            }
+            _coverChanged = false;
             if (showChart)
             {
                 const int resolution = 768;
@@ -175,6 +188,8 @@ internal sealed class ReplayScene : IDisposable
         _screen = null;
         _score?.Dispose();
         _score = null;
+        _jacket?.Dispose();
+        _jacket = null;
         _song?.Dispose();
         _song = null;
     }
