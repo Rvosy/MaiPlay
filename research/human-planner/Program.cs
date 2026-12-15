@@ -175,7 +175,7 @@ internal static class PatternValidation
         {
             var plan = planner(chart);
             watch.Stop();
-            var cp = plan.Results.Where(r => r.Grade == AchievementGrade.Perfect).Select(r => r.Note.Id).ToHashSet();
+            var bigPIds = plan.Results.Where(r => r.Grade == AchievementGrade.Perfect).Select(r => r.Note.Id).ToHashSet();
             var hands = plan.Strokes.GroupBy(s => s.NoteId).ToDictionary(g => g.Key,
                 g => g.Select(s => s.Hand).Distinct().ToArray());
             var patterns = segments.Select(segment =>
@@ -191,10 +191,10 @@ internal static class PatternValidation
                             if (before[0] == after[0]) sameHandPairs++;
                         }
                 return new PatternMetrics(segment.Kind, segment.Direction, segment.Start, segment.End, segment.NoteIds.Count,
-                    segment.NoteIds.Count(cp.Contains), segment.NoteIds.All(cp.Contains),
+                    segment.NoteIds.Count(bigPIds.Contains), segment.NoteIds.All(bigPIds.Contains),
                     segment.Kind == PatternKind.Jack ? segment.NoteIds.Count - 1 : 0, assignedPairs, sameHandPairs);
             }).ToArray();
-            return new(plan.AllCriticalPerfect ? "all-cp" : "partial", chart.Notes.Count, cp.Count, plan.Gaps.Count,
+            return new(plan.IsDxScoreMax ? "dx-score-max" : "partial", chart.Notes.Count, bigPIds.Count, plan.Gaps.Count,
                 plan.Achievement, plan.DXScore, watch.Elapsed.TotalSeconds, model.Analyze(plan.Tracks, plan.Strokes), patterns, null);
         }
         catch (Exception error)
@@ -207,7 +207,7 @@ internal static class PatternValidation
     {
         var plans = source.Where(p => p.Error is null).ToArray();
         var patterns = plans.SelectMany(p => p.Patterns).ToArray();
-        return new(plans.Length, plans.Count(p => p.Status == "all-cp"), plans.Sum(p => p.Notes), plans.Sum(p => p.CP), plans.Sum(p => p.Gaps),
+        return new(plans.Length, plans.Count(p => p.Status == "dx-score-max"), plans.Sum(p => p.Notes), plans.Sum(p => p.BigPCount), plans.Sum(p => p.Gaps),
             plans.Sum(p => p.Seconds), patterns.Count(p => p.Kind == PatternKind.Rotation), patterns.Count(p => p.Kind == PatternKind.Rotation && p.Completed),
             patterns.Count(p => p.Kind == PatternKind.Jack), patterns.Count(p => p.Kind == PatternKind.Jack && p.Completed),
             patterns.Sum(p => p.FastJackPairs), patterns.Sum(p => p.AssignedFastJackPairs), patterns.Sum(p => p.SameHandFastJackPairs));
@@ -218,12 +218,12 @@ internal static class PatternValidation
         var text = new StringBuilder("# 高速旋转与纵连回放验证\n\n");
         text.AppendLine("清单按实际 PatternAnalyzer 配置与等级选取，选取不依赖曲名。每张谱运行 HumanPlanner，并核验整曲输入回放。此处为压力样本，不能代替整库或对应等级的通过率。").AppendLine();
         text.AppendLine(FormattableString.Invariant($"模型：判定环半径 {report.Model.JudgementRadiusMillimeters:F3} mm，速度上限 {report.Model.MaxSpeedMillimetersPerSecond:F0} mm/s，偏好速度 {report.Model.PreferredSpeedMillimetersPerSecond:F0} mm/s，偏好单手击打间隔 {report.Model.PreferredStrikeIntervalSeconds:F3} 秒。速度和击打偏好是未标定的搜索参数。")).AppendLine();
-        text.AppendLine(FormattableString.Invariant($"Rotation 完整段要求段内全部音符 CP。快纵连来自 Jack 内间隔小于 {report.Model.FastJackIntervalExclusive:F3} 秒、至少 3 音符的连续子段；同手重复比例为相邻两音都有唯一分配手时，同手的音符对数除以可比较音符对数。未分配的音符对另记，避免漏打使比例看起来更低。")).AppendLine();
-        text.AppendLine("| 求解器 | 全 CP 谱 | CP / 音符 | Gap | Rotation 完整 / 总段 | 快纵连完整 / 总段 | 同手 / 已分配音符对 | 未分配音符对 | 累计秒数 |");
+        text.AppendLine(FormattableString.Invariant($"Rotation 完整段要求段内全部音符均为大P。快纵连来自 Jack 内间隔小于 {report.Model.FastJackIntervalExclusive:F3} 秒、至少 3 音符的连续子段；同手重复比例为相邻两音都有唯一分配手时，同手的音符对数除以可比较音符对数。未分配的音符对另记，避免漏打使比例看起来更低。")).AppendLine();
+        text.AppendLine("| 求解器 | 全大P谱面 | 大P / 音符 | Gap | Rotation 完整 / 总段 | 快纵连完整 / 总段 | 同手 / 已分配音符对 | 未分配音符对 | 累计秒数 |");
         text.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|---:|");
         AppendTotal("HumanPlanner", report.Candidate);
         text.AppendLine().AppendLine($"异常 {report.Errors} 张。").AppendLine();
-        text.AppendLine("| 谱面 | 难度 / 等级 | CP / 音符 | Gap | 完整 Rotation | 快纵连同手比例 | 异常 |");
+        text.AppendLine("| 谱面 | 难度 / 等级 | 大P / 音符 | Gap | 完整 Rotation | 快纵连同手比例 | 异常 |");
         text.AppendLine("|---|---|---:|---:|---:|---:|---|");
         foreach (var item in report.Charts)
         {
@@ -234,13 +234,13 @@ internal static class PatternValidation
                 continue;
             }
             var after = Aggregate([item.Candidate]);
-            text.AppendLine($"| {chart.Title.Replace("|", "\\|")} | {chart.Difficulty}/{chart.DisplayLevel} | {item.Candidate.CP} / {chart.Notes} | {item.Candidate.Gaps} | {after.CompletedRotations} / {after.Rotations} | {Percent(after.FastJackSameHandRatio)} | {item.Candidate.Error} |");
+            text.AppendLine($"| {chart.Title.Replace("|", "\\|")} | {chart.Difficulty}/{chart.DisplayLevel} | {item.Candidate.BigPCount} / {chart.Notes} | {item.Candidate.Gaps} | {after.CompletedRotations} / {after.Rotations} | {Percent(after.FastJackSameHandRatio)} | {item.Candidate.Error} |");
         }
         text.AppendLine().AppendLine("[pattern-validation.json](pattern-validation.json) 保留选取理由、谱面与程序集 SHA-256、各段判定和动作统计；不含谱面正文或手部轨迹。");
         return text.ToString();
 
         void AppendTotal(string name, Totals metrics) => text.AppendLine(FormattableString.Invariant(
-            $"| {name} | {metrics.AllCP}/{metrics.Charts} | {metrics.CP}/{metrics.Notes} | {metrics.Gaps} | {metrics.CompletedRotations}/{metrics.Rotations} | {metrics.CompletedFastJacks}/{metrics.FastJacks} | {metrics.SameHandFastJackPairs}/{metrics.AssignedFastJackPairs} ({Percent(metrics.FastJackSameHandRatio)}) | {metrics.FastJackPairs - metrics.AssignedFastJackPairs} | {metrics.Seconds:F2} |"));
+            $"| {name} | {metrics.DxScoreMaxCount}/{metrics.Charts} | {metrics.BigPCount}/{metrics.Notes} | {metrics.Gaps} | {metrics.CompletedRotations}/{metrics.Rotations} | {metrics.CompletedFastJacks}/{metrics.FastJacks} | {metrics.SameHandFastJackPairs}/{metrics.AssignedFastJackPairs} ({Percent(metrics.FastJackSameHandRatio)}) | {metrics.FastJackPairs - metrics.AssignedFastJackPairs} | {metrics.Seconds:F2} |"));
         static string Percent(double? ratio) => ratio is null ? "—" : (ratio.Value * 100).ToString("F2", CultureInfo.InvariantCulture) + "%";
     }
 
@@ -318,12 +318,12 @@ internal static class PatternValidation
     internal sealed record Cohort(int Difficulty, string Level, int ChartsWithPatterns, int Rotations, int FastJacks, int Selected);
     internal sealed record Selection(DateTimeOffset CreatedAtUtc, string AnalysisAssemblySha256, string Scope, double FastJackIntervalExclusive,
         int Files, int EligibleCharts, int ChartsWithPatterns, IReadOnlyList<Cohort> Inventory, IReadOnlyList<ScanFailure> ParseErrors, IReadOnlyList<SelectedChart> Charts);
-    private sealed record PatternMetrics(PatternKind Kind, int Direction, double Start, double End, int Notes, int CP, bool Completed,
+    private sealed record PatternMetrics(PatternKind Kind, int Direction, double Start, double End, int Notes, int BigPCount, bool Completed,
         int FastJackPairs, int AssignedFastJackPairs, int SameHandFastJackPairs);
-    private sealed record PlanMetrics(string Status, int Notes, int CP, int Gaps, decimal Achievement, int DXScore,
+    private sealed record PlanMetrics(string Status, int Notes, int BigPCount, int Gaps, decimal Achievement, int DXScore,
         double Seconds, HumanMotionMetrics? Movement, IReadOnlyList<PatternMetrics> Patterns, string? Error);
     private sealed record ChartValidation(SelectedChart Selection, PlanMetrics? Candidate, string? Error);
-    private sealed record Totals(int Charts, int AllCP, int Notes, int CP, int Gaps, double Seconds, int Rotations, int CompletedRotations,
+    private sealed record Totals(int Charts, int DxScoreMaxCount, int Notes, int BigPCount, int Gaps, double Seconds, int Rotations, int CompletedRotations,
         int FastJacks, int CompletedFastJacks, int FastJackPairs, int AssignedFastJackPairs, int SameHandFastJackPairs)
     {
         public double? FastJackSameHandRatio => AssignedFastJackPairs == 0 ? null : (double)SameHandFastJackPairs / AssignedFastJackPairs;

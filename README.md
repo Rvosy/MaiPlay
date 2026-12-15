@@ -8,7 +8,9 @@
 
 </div>
 
-MaiPlay 根据 Simai 谱面生成 3D 手元，尽量还原上机手顺。打高速纵连和交互时，除了正攻，奶娃也会尝试掐键、狗刨、对拍等邪道。慢星中间夹了键，还能先做预处理，腾出手来接键。
+MaiPlay 读取 Simai 谱面，算出双手的分工和走位，再用 3D 手元演示。为了尽量还原上机手顺，求解器会估算双手的移速和转向时的惯性，也会检查交叉时会不会卡手。
+
+打高速纵连和交互时，除了正攻，奶娃也会试掐键、狗刨、对拍和内外籼米等邪道。遇到连着的星星，可以一笔画，也可以中途换手。慢星里夹了键，还能先做预处理，腾出手来接键。
 
 第一人称看落点，第三人称看交叉和回手。两个视角可以同屏慢放，切到 2D 还能逐帧检查蹭键和蹭星的位置。
 
@@ -59,35 +61,35 @@ flowchart TD
 
 ### 谱面解析与动作编译
 
-[SimaiParser](src/MaiPlay.Core/SimaiParser.cs) 将 BPM、分拍、偏移和时长换算成音乐时间，按难度生成 `Chart`。桌面端选定难度后，先对键位、触区和滑轨路径应用[镜像变换](src/MaiPlay.Core/ChartMirror.cs)，再将谱面交给求解器。星头和滑轨各有独立的音符编号，可以分给不同的手。
+[SimaiParser](src/MaiPlay.Core/SimaiParser.cs) 将 BPM、分拍、偏移和时长换算成音乐时间，按难度生成 `Chart`。桌面端选定难度后，先对键位、触区和星星的路径应用[镜像变换](src/MaiPlay.Core/ChartMirror.cs)，再将谱面交给求解器。星头和星星分开编号，可以分给不同的手。
 
 | 阶段 | 实现 |
 | --- | --- |
-| [输入需求](src/MaiPlay.Core/GameplayDemand.cs) | 每个音符编译为一条 `GameplayDemand`，记录通道、目标区域和起止时间。Slide 的起始时间取起滑时刻，星头取击打时刻。 |
-| [接触轨迹](src/MaiPlay.Core/ContactTrajectoryCompiler.cs) | 将键位、触区和滑轨路径转换成带时间的接触点。外键用指腹，触摸默认用掌面。普通滑轨通过单轨判定校准收尾，Wi-Fi 生成两手同步的轨迹。 |
-| [配置识别](src/MaiPlay.Core/PatternAnalyzer.cs) | 按动作的起始时间识别双押、纵连、交互、轴、扫键、滑轨等配置。每条需求只归入一段。分段不重置手位，长按和滑轨可以跨段占手。 |
-| [打法候选](src/MaiPlay.Core/TechniqueCandidates.cs) | 为每段指定可选的左右手分配、处理顺序、扫动方向和偏好代价，同时保留自由分手。独立滑轨的[连接关系](src/MaiPlay.Core/SlideConnections.cs)决定哪些接缝可以续划或接力。 |
+| [输入需求](src/MaiPlay.Core/GameplayDemand.cs) | 每个音符编译为一条 `GameplayDemand`，记录通道、目标区域和起止时间。星头按打键的时间排，星星按起划的时间排。 |
+| [接触轨迹](src/MaiPlay.Core/ContactTrajectoryCompiler.cs) | 将键位、触区和星星的路径转换成带时间的接触点。外键用指腹，触摸默认用掌面。普通星星单独回放，按判定结果校准收尾时间，Wi-Fi 生成两手同步的轨迹。 |
+| [配置识别](src/MaiPlay.Core/PatternAnalyzer.cs) | 按动作的起始时间识别双押、纵连、交互、轴、扫键、星星等配置。每条需求只归入一段。分段不重置手位，长按和星星可以跨段占手。 |
+| [打法候选](src/MaiPlay.Core/TechniqueCandidates.cs) | 为每段指定可选的左右手分配、处理顺序、扫动方向和偏好代价，同时保留自由分手。前一颗星星的星尾和下一颗的起点在键位、坐标、时间上都重合，且前后各只有一种[连接方式](src/MaiPlay.Core/SlideConnections.cs)时，求解器会比较一笔画和换手两种打法。 |
 
 ### 状态转移与运动约束
 
 `PlanPass` 首轮从双手空闲的状态出发。每个状态保存左右手最近的动作、交叉状态、未分配的动作数、累计代价和父节点。处理下一条需求时，搜索按打法枚举可用的手、动作变体和时间偏移。每次成功分配都会生成一个子状态。无法分配时，搜索可以记录缺口继续计算，保留其余音符的手顺。
 
-`Assign` 检查动作能否衔接。普通移位的可用时间取决于上一动作的释放时刻，连扫沿键圈计算弧长，连续滑轨还要检查前后接缝的时刻和位置。[运动模型](src/MaiPlay.Core/HumanMotionModel.cs)对不可行的动作直接剪枝，对可行的动作计算代价。
+`Assign` 检查动作能否衔接。普通移位的可用时间取决于上一动作的释放时刻，连扫沿键圈计算弧长，一笔画还要检查两颗星星交接的时间和位置。[运动模型](src/MaiPlay.Core/HumanMotionModel.cs)对不可行的动作直接剪枝，对可行的动作计算代价。
 
 | 约束或偏好 | 对搜索的影响 |
 | --- | --- |
 | 移动速度 | 当 `路程 > 可用时间 × 速度上限` 时淘汰该动作。超过偏好速度但仍能赶到时，增加移动代价。 |
 | 连打与转向 | 同手复击间隔低于偏好值（默认 125 ms）时增加代价。`ExitTurnCost` 用上一动作的末速度与下一次位移的夹角估算惯性影响。夹角超过 90° 后，折返越急、空档越短，代价越高。 |
 | 交叉与避让 | 双手同时接触时，[碰撞检测](src/MaiPlay.Core/HandCollisionAnalyzer.cs)计算相邻关键帧之间两手的最近距离。手部圆重叠会阻止分配，左右手投影交叉只影响排序。 |
-| 接触覆盖 | 已有动作可能顺带完成其他音符。[覆盖检查](src/MaiPlay.Core/DemandCoverageProbe.cs)用已有输入单独回放目标音符，确认能拿到 CP 后可免去缺口代价，最终成绩仍由整谱判定。 |
+| 接触覆盖 | 已有动作可能顺带完成其他音符。[覆盖检查](src/MaiPlay.Core/DemandCoverageProbe.cs)用已有输入单独回放目标音符，如果能打出大P，就不再为这个音符增加缺口代价，最终成绩仍由整谱判定。 |
 
 ### 束搜索与剪枝
 
-每种打法在段内逐条扩展候选，整段结束后再合并不同打法的候选。两处都用同一套[剪枝规则](src/MaiPlay.Core/HumanPlanner.Pruning.cs)。先比较未分配动作数，再比较累计代价与后续衔接的预估代价之和。滑轨链末端会向后看两组非滑轨输入，这部分估值只用于剪枝，不计入最终动作代价。
+每种打法在段内逐条扩展候选，整段结束后再合并不同打法的候选。两处都用同一套[剪枝规则](src/MaiPlay.Core/HumanPlanner.Pruning.cs)。先比较未分配动作数，再比较累计代价与后续衔接的预估代价之和。一串星星快划完时，搜索还会看后面两组按键或触屏动作，这部分估值只用于剪枝，不计入最终动作代价。
 
 为避免候选过于相似，算法先保留不同的左右手布局。还有名额时，再从每种布局中选出左手或右手最早空出的方案。
 
-`Shifts` 给出相对动作模板的基础时间偏移。外键尝试原时刻和前后 12.5 ms，Touch 与 TouchHold 还会比较提前或延后 25、75、125 ms 的方案，Slide 则尝试原时刻和前后 60、120 ms。偏移只改变动作时间，音符的判定窗口保持不变。
+`Shifts` 给出相对动作模板的基础时间偏移。外键尝试原时刻和前后 12.5 ms，Touch 与 TouchHold 还会比较提前或延后 25、75、125 ms 的方案，星星则尝试原时刻和前后 60、120 ms。偏移只改变动作时间，音符的判定窗口保持不变。
 
 ### 轨迹还原与判定
 
@@ -95,11 +97,11 @@ flowchart TD
 
 [HandReplay](src/MaiPlay.Core/HandReplay.cs) 在 240 Hz 时间网格和原始关键帧上采样，插值计算手位与触点，再由 [ContactMapper](src/MaiPlay.Core/ContactMapper.cs) 求出每个接触圆覆盖的区域。覆盖范围变化时生成按下或释放事件，按触点应用输入延迟后排序。同一区域可以有多个输入源，最后一个来源离开后才算松开。
 
-[PlaybackSession](src/MaiPlay.Core/PlaybackSession.cs) 以音乐零点为基准，每秒推进 240 次。每次采样按 Tap、Hold、Slide、Touch、TouchHold 的顺序判定。同一采样内，每个按键或触区的按下边沿最多供一次[头判](src/MaiPlay.Core/HeadJudgements.cs)使用。长按结合头判和持续按压比例结算，[滑轨](src/MaiPlay.Core/SlideJudgements.cs)按路径依次推进判定区，Wi-Fi 的三条分支都完成后才结算成功。求解器通过[回放核验](src/MaiPlay.Core/PlanVerification.cs)收集最终判定、达成率、DX 分数和滑轨各分支的剩余判定区。
+[PlaybackSession](src/MaiPlay.Core/PlaybackSession.cs) 以音乐零点为基准，每秒推进 240 次。每次采样按 Tap、Hold、Slide、Touch、TouchHold 的顺序判定。同一采样内，每个按键或触区的按下边沿最多供一次[头判](src/MaiPlay.Core/HeadJudgements.cs)使用。长按结合头判和持续按压比例结算，[星星](src/MaiPlay.Core/SlideJudgements.cs)按路径依次检查判定区，Wi-Fi 的三条分支都完成后才结算成功。求解器通过[回放核验](src/MaiPlay.Core/PlanVerification.cs)收集最终判定、达成率、DX 分和星星各分支的剩余判定区。
 
 ### 判定反馈与局部重排
 
-候选完成回放后，`Better` 依次比较碰撞数、超速段数、非 CP 数、达成率、缺口数和搜索代价。前一项相同才比较下一项，因此即使全曲 CP，动作超速或双手碰撞也会影响取舍。
+候选完成回放后，`Better` 依次比较碰撞数、超速段数、没拿到大P的音符数、达成率、缺口数和搜索代价。前一项相同才比较下一项，因此即使全大P，动作超速或双手碰撞也会影响取舍。
 
 [判定反馈](src/MaiPlay.Core/PlannerTimingFeedback.cs)沿输入来源追溯误触或漏判。提前触发时可以缩小接触面、提前离区或推迟落手。持续占键挡住下一次头判时，可以将导致占键的连扫改为抬手点按。
 
@@ -116,9 +118,13 @@ flowchart TD
 
 ### 动作优化
 
-`PlanRoute` 在每次搜索后检查滑轨接力、[预处理](src/MaiPlay.Core/SlowSlide.cs)和[共划](src/MaiPlay.Core/SharedSlides.cs)等打法。`PlanAdaptive` 选定整谱方案后，`Plan` 再依次检查[对拍](src/MaiPlay.Core/PalmAlternation.cs)、[掐键](src/MaiPlay.Core/PinchStrike.cs)等动作能否替换原分工。
+`PlanRoute` 在每次搜索后检查星星能否换手、做[预处理](src/MaiPlay.Core/SlowSlide.cs)，或用[一只手同时划两颗星星](src/MaiPlay.Core/SharedSlides.cs)。`PlanAdaptive` 选定全曲手顺后，`Plan` 再根据键型和两手的回位时间尝试邪道。
 
-[动作替换](src/MaiPlay.Core/TechniqueVerification.cs)要求目标音符达到 CP，其他音符保持原判或提升到 CP，并通过速度与碰撞检查。最后，[离屏回手](src/MaiPlay.Core/HandPreparation.cs)根据前后动作安排加减速、绕行和预备手位。只有按键和触屏事件逐条一致，才能沿用已有判定。
+- [对拍](src/MaiPlay.Core/PalmAlternation.cs)适用于每两键相邻、前后两组方向相反的快串。逐颗交替打来不及回手时，求解器会尝试在内屏交替落掌，逐颗核对触区的触发时间。
+- [掐键](src/MaiPlay.Core/PinchStrike.cs)利用外键和内屏的响应时间差。默认按两帧（约 33 ms）估算，两次输入都要落在各自的大P判定窗内。
+- [内外籼米](src/MaiPlay.Core/PalmTrill.cs)用于超高速相邻交互。每四颗一轮，外手扫两键，内手一掌接两颗，给外手留出回位时间。求解器会核对整段的拍距和回手时间，短交互仍按逐颗交替处理。
+
+[动作替换](src/MaiPlay.Core/TechniqueVerification.cs)要求目标音符全大P，其他音符保持原判或变成大P，并通过速度与碰撞检查。最后，[离屏回手](src/MaiPlay.Core/HandPreparation.cs)根据前后动作安排加减速、绕行和预备手位。只有按键和触屏事件逐条一致，才能沿用已有判定。
 
 ### 回放与导出
 
@@ -128,7 +134,9 @@ flowchart TD
 - [PlayerMotion](src/MaiPlay.Core/PlayerMotion.cs) 将面板坐标转换到三维空间，根据手掌位置和朝向推算手腕，再通过两段式逆运动学求出肘部位置。部分动作会参考三维姿势检查双臂干涉，音符判定始终使用接触事件。
 - [离线工具](tests/MaiPlay.GameplayHarness/Program.cs)将双手轨迹写入 `hands.json`，将逐音符判定、成绩和诊断写入 `results.json`。
 
-`isSolved` 要求所有音符都获得 CP、没有动作缺口，并且通过运动检查。束搜索会舍弃部分候选，未解的谱面仍可能有可行手顺。速度上限和手掌尺寸均为估算值，运动模型没有覆盖全部关节活动范围和体力限制。
+全曲只有大P和小P就是 **AP**。在此基础上，绝赞全大P就是 **AP+**。有绝赞的谱面打到 AP+，达成率就是理论值 101.0000%。普通音符每出一个小P，DX 分仍会少 1 分。
+
+求解器的目标是**全大P**，也就是 **DX 分理论值（MAX-0）**。`isSolved` 还要求双手没有动作缺口，并且通过移速和碰撞检查。束搜索会舍弃部分候选，未解的谱面仍可能有可行手顺。速度上限和手掌尺寸均为估算值，运动模型没有覆盖全部关节活动范围和体力限制。
 
 [算法细节与参数](docs/HUMAN-PLANNER.md) · [各类打法的适用条件](docs/TECHNIQUES.md) · [输入日志格式](docs/INPUT-REPLAY.md) · [手顺导出与复查](docs/guide/development.md#手顺导出与复查)
 

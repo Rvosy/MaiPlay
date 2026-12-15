@@ -20,7 +20,7 @@ public sealed class TouchClickFeedbackTests
 
         var plan = HumanPlanner.Plan(chart);
 
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e =>
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e =>
             $"{e.Note.Time:F6} {e.Note.Source}: {e.Grade}/{e.DifferenceSeconds}")));
         Assert.Empty(plan.Gaps);
         var touch = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Kind == NoteKind.Touch);

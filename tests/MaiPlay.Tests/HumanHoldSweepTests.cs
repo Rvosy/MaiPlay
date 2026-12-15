@@ -38,7 +38,7 @@ public sealed class HumanHoldSweepTests
 
     internal static void Verify(HandPlan plan)
     {
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);
         if (plan.Chart.Notes.Any(n => n.Kind == NoteKind.TouchHold))
         {

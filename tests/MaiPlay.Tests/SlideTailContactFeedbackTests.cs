@@ -21,7 +21,7 @@ public sealed class SlideTailContactFeedbackTests
 
         var plan = HumanPlanner.Plan(chart);
 
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e =>
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e =>
             $"{e.Note.Time:F6} {e.Note.Source}: {e.Grade}/{e.DifferenceSeconds}")));
         Assert.Empty(plan.Gaps);
         var session = new PlaybackSession(chart, PlayMode.Algorithm, new HandReplay(plan.Tracks).Events);

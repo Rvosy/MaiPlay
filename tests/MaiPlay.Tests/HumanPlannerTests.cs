@@ -5,6 +5,36 @@ namespace MaiPlay.Tests;
 public sealed class HumanPlannerTests
 {
     [Fact]
+    public void ApPlusRequiresBigPOnBreaksAndSolvedRequiresMaxDxScore()
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(120){4}1b,2,E", first: 1));
+        Assert.True(plan.IsSolved);
+        Assert.True(plan.IsDxScoreMax);
+        Assert.True(plan.IsApPlus);
+        Assert.Equal(2, plan.BigPCount);
+
+        HandPlan ChangeGrade(bool onBreak, AchievementGrade grade) => plan with
+        {
+            Results = plan.Results.Select(e => e.Note.IsBreak == onBreak
+                ? e with { Grade = grade, Kind = PlaybackEvent.KindFor(grade) } : e).ToArray()
+        };
+
+        var normal = ChangeGrade(false, AchievementGrade.LatePerfect2nd);
+        Assert.True(normal.IsApPlus);
+        Assert.Equal(1, normal.BigPCount);
+        Assert.Equal(1, normal.SmallPCount);
+        Assert.False(normal.IsDxScoreMax);
+        Assert.False(normal.IsSolved);
+
+        var onBreak = ChangeGrade(true, AchievementGrade.FastPerfect3rd);
+        Assert.True(onBreak.IsAp);
+        Assert.False(onBreak.IsApPlus);
+        Assert.False(ChangeGrade(false, AchievementGrade.LateGreat).IsAp);
+        Assert.False(ChangeGrade(true, AchievementGrade.Miss).IsAp);
+        Assert.False((plan with { Results = [plan.Results[0]] }).IsAp);
+    }
+
+    [Fact]
     public void HoldTailLeadsIntoTwoUncrossedButtonSweeps()
     {
         var chart = SimaiParser.ParseChart("(180){4}4b$-8b[8:1]/8b,4b/7bh[4:1]," +
@@ -50,7 +80,7 @@ public sealed class HumanPlannerTests
     {
         var chart = SimaiParser.ParseChart("(186){4}1b$w5[0.322580645161##0.161290322581],1b/Cf,E", first: first);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         Assert.Empty(plan.Gaps);
         Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
         VerifyReplay(plan);
@@ -61,7 +91,7 @@ public sealed class HumanPlannerTests
     {
         var chart = SimaiParser.ParseChart("(120){#0.075}1,2,3,4,,,,,5/8,,,,,A2,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         Assert.Contains(plan.Strokes, s => s.Technique == HandTechnique.Rotation);
         Assert.Contains(plan.Strokes, s => s.Technique == HandTechnique.Strike);
         var chordIds = chart.Notes.Where(n => n.Source is "5" or "8").Select(n => n.Id).ToHashSet();
@@ -87,7 +117,7 @@ public sealed class HumanPlannerTests
     {
         var chart = SimaiParser.ParseChart("(120){#0.075}Ch[#1]/1,2,3,4,5,6,7,8,1,2,3,4,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         var hold = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Kind == NoteKind.TouchHold);
         Assert.All(plan.Strokes.Where(s => chart.Notes[s.NoteId].Kind == NoteKind.Tap), s => Assert.NotEqual(hold.Hand, s.Hand));
         VerifyReplay(plan);
@@ -98,7 +128,7 @@ public sealed class HumanPlannerTests
     {
         var chart = SimaiParser.ParseChart("(120){#1}8-4[1##1]/2h[#0.8],8h[#1],E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         var head = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].IsStar);
         var slide = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Kind == NoteKind.Slide);
         Assert.NotEqual(head.Hand, slide.Hand);
@@ -113,7 +143,7 @@ public sealed class HumanPlannerTests
     {
         var chart = SimaiParser.ParseChart($"(120){touches},E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         Assert.Empty(plan.Gaps);
         VerifyReplay(plan);
     }
@@ -125,7 +155,7 @@ public sealed class HumanPlannerTests
     {
         var chart = SimaiParser.ParseChart("(120){#0.075}" + notes + ",E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         Assert.Empty(plan.Gaps);
         Assert.All(plan.Strokes, s => Assert.Equal(HandTechnique.Rotation, s.Technique));
         foreach (var pair in plan.Strokes.GroupBy(s => chart.Notes[s.NoteId].Time))
@@ -137,7 +167,7 @@ public sealed class HumanPlannerTests
     public void AdjacentChordUsesTwoSeparateButtonContacts()
     {
         var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(120){4}12,78,E", first: 1));
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         foreach (var chord in plan.Strokes.GroupBy(s => plan.Chart.Notes[s.NoteId].Time))
             Assert.Equal(2, chord.Select(s => s.Hand).Distinct().Count());
         foreach (var frame in plan.Tracks.SelectMany(t => t.Frames).Where(f => f.Contacts.Count > 0))
@@ -152,7 +182,7 @@ public sealed class HumanPlannerTests
     {
         var chart = SimaiParser.ParseChart($"(120){note},E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         Assert.Equal(nearbyHand, Assert.Single(plan.Strokes).Hand);
         Assert.NotNull(plan.Diagnostics);
         Assert.True(double.IsFinite(plan.Diagnostics.MovementCost));
@@ -190,7 +220,7 @@ public sealed class HumanPlannerTests
     {
         const double interval = .075;
         var chart = SimaiParser.ParseChart("(120){#0.075}Ch[#1]/1,2,3,4,5,6,7,8,1,2,3,4,E", first: 1);
-        Assert.True(HumanPlanner.Plan(chart).AllCriticalPerfect);
+        Assert.True(HumanPlanner.Plan(chart).IsDxScoreMax);
         // 外键的弧速超限后还可走 A 圈。将上限设在内屏弦速和弧速之间，两个通道都不能穿弦。
         var radius = Enumerable.Range(1, 8).Average(i => ContactTrajectoryCompiler.TouchCentre($"A{i}").DistanceTo(default))
             * CabinetGeometry.Approximate43Inch.JudgementRadiusMillimeters;
@@ -199,7 +229,7 @@ public sealed class HumanPlannerTests
         var limit = (chordSpeed + arcSpeed) / 2;
         var model = new HumanMotionModel(maxSpeedMillimetersPerSecond: limit);
         var plan = HumanPlanner.Plan(chart, new HumanPlannerOptions { MotionModel = model });
-        Assert.False(plan.AllCriticalPerfect);
+        Assert.False(plan.IsDxScoreMax);
         Assert.NotEmpty(plan.Gaps);
         Assert.Equal(0, model.Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
         VerifyReplay(plan);
@@ -225,7 +255,7 @@ public sealed class HumanPlannerTests
     {
         var chart = SimaiParser.ParseChart("(135){4}1/8<5[4:1],,4>1[4:1]/5,,8h[2:1],E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         Assert.Empty(plan.Gaps);
         Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
         VerifyReplay(plan);
@@ -236,7 +266,7 @@ public sealed class HumanPlannerTests
     {
         var chart = SimaiParser.ParseChart("(135){4}1/8<5[4:1],,4>1[4:1]/5h[#0.3],,8h[2:1],E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         Assert.Empty(plan.Gaps);
         var hold = Assert.Single(chart.Notes, n => n.Kind == NoteKind.Hold && n.StartPosition == 5);
         var judgement = Assert.Single(plan.Results, e => e.Note.Id == hold.Id);
@@ -250,7 +280,7 @@ public sealed class HumanPlannerTests
     {
         var chart = SimaiParser.ParseChart("(159){#0.471698113208}2-6[0.377358490566##1.509433962264]/3-7[0.377358490566##1.509433962264],23,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         Assert.Equal(6, plan.Results.Count);
         Assert.Empty(plan.Gaps);
         Assert.Equal(2, plan.Strokes.Count(s => s.Technique == HandTechnique.Slide));
@@ -264,7 +294,7 @@ public sealed class HumanPlannerTests
         var chart = SimaiParser.ParseChart("(135)1>4[0.5##0.111111]/8<5[0.5##0.111111],E", first: 1);
         var model = new HumanMotionModel(maxSpeedMillimetersPerSecond: 4500);
         var plan = HumanPlanner.Plan(chart, new HumanPlannerOptions { MotionModel = model });
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         Assert.Empty(plan.Gaps);
         var movement = model.Analyze(plan.Tracks, plan.Strokes);
         Assert.Equal(0, movement.SpeedLimitViolations);

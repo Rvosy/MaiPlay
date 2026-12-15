@@ -33,12 +33,12 @@ dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- samples/HandRep
 | `results.json` | 求解报告，检查 `strokes` 分手、`gaps` 缺口、`results` 逐音判定和 `diagnostics` 运动指标 |
 | `replay.json` | 第二条命令对谱面中每个难度重放同一份输入的结果。多难度歌曲要核对 `Difficulty` |
 
-示例预期为 14/14 CP、达成率 100.0000%、DX 42/42。单谱求解只有在 `isSolved` 为真时返回 0。部分解或运动检查未通过时返回 2，仍保存轨迹和报告。生成异常返回 1 并写入 `failure.json`。每次用独立的输出目录，避免读到上次的文件。`--plan-human` 与 `--plan` 等价，省略末尾的难度编号时默认选 4。
+示例应为 14 颗全大P，DX 分 42/42。谱面没有绝赞，达成率理论值为 100.0000%。单谱求解只有在 `isSolved` 为真时返回 0。部分解或运动检查未通过时返回 2，仍保存轨迹和报告。生成异常返回 1 并写入 `failure.json`。每次用独立的输出目录，避免读到上次的文件。`--plan-human` 与 `--plan` 等价，省略末尾的难度编号时默认选 4。
 
 定点预览会打开播放器，暂停在指定时刻。启动时须同时提供谱面和包含手部轨迹的日志。预览不会改动已保存的设置，切换谱面后自动卸载预览日志。
 
 ```powershell
-dotnet run --project src/MaiPlay -c Release -- samples/HandReplay --difficulty 4 --input artifacts/hand-demo/hands.json --preview-at 8.245 --preview-name "滑轨接尾"
+dotnet run --project src/MaiPlay -c Release -- samples/HandReplay --difficulty 4 --input artifacts/hand-demo/hands.json --preview-at 8.245 --preview-name "补星尾"
 ```
 
 ## 批量评估
@@ -50,9 +50,9 @@ dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --batch 4 sampl
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --batch 4 samples artifacts/retry artifacts/batch/summary.json
 ```
 
-工具递归查找 `maidata.txt`，按相对路径保存各曲成绩、错误和缺口，省略完整手部轨迹。`summary.json` 汇总全 CP、部分完成、错误、缺少难度、模型内可执行和已解数量。示例目录中有两首歌提供难度 4，另两首没有。指定旧报告时，工具只复查 `partial` 和 `error` 两类记录。如果两类记录都为空，工具会跳过所有歌曲。
+工具递归查找 `maidata.txt`，按相对路径保存各曲成绩、错误和缺口，省略完整手部轨迹。`summary.json` 用 `dxScoreMaxCount` 统计全大P的谱面数，`bigPCount` 和 `smallPCount` 分别统计大P和小P。`nonBigPCount` 统计所有没拿到大P的音符，包含小P。逐谱状态 `dx-score-max` 表示全大P，`partial` 也可能打出 AP 或 AP+，具体见[求解报告](../HUMAN-PLANNER.md#求解报告)。示例目录中有两首歌提供难度 4，另两首没有。指定旧报告时，工具只复查 `partial` 和 `error` 两类记录。如果两类记录都为空，工具会跳过所有歌曲。
 
-批量评估中，只要有谱面未完成或出错，工具就会返回 2。判断已解数量要查看 `solved` 和运动诊断。退出码和全 CP 数都无法反映动作是否超速或双手是否碰撞。带版本目录和数值定数的歌曲可参与 [Rating 和 B50 统计](../specs/achievement.md#rating-与-b50)。复查子集的 B50 只覆盖本次参与的歌曲。
+批量评估中，只要有谱面未完成或出错，工具就会返回 2。判断已解数量要查看 `solved` 和运动诊断。退出码和全大P的谱面数都无法反映动作是否超速或双手是否碰撞。带版本目录和数值定数的歌曲可参与 [Rating 和 B50 统计](../specs/achievement.md#rating-与-b50)。复查子集的 B50 只覆盖本次参与的歌曲。
 
 [MA2 转换](../OFFICIAL-CHARTS.md)和[水鱼查分器成绩上传](../DIVING-FISH.md)各有独立工具。使用播放器和生成离线报告都无需上传成绩。
 

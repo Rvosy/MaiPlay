@@ -30,15 +30,15 @@ dotnet run --project src/MaiPlay -- samples/Gameplay/maidata.txt --input samples
 
 | 时间 | 操作与预期行为 |
 |---|---|
-| 1.000 | 按钮 1，CP |
+| 1.000 | 按钮 1，大P |
 | 1.925 | 按钮 2，提前 75 ms，Fast Great 2nd |
 | 3.125 | 按钮 3，延后 125 ms，Late Good |
 | 4.000 | 错按按钮 5，按钮 4 的 Tap 到期 Miss |
-| 5.025 | Break 5，Late Perfect 2nd，扣 Break 额外分 |
-| 5.875 | EX 6，有效窗口内提升为 CP |
-| 7.000～8.400 | Hold 7 保持到有效体区结束，CP |
-| 9.200 | A1 Touch，Late Perfect 3rd |
-| 10.000 | B1 Touch，CP |
+| 5.025 | 5 号绝赞，小P（Late Perfect 2nd），扣绝赞额外分 |
+| 5.875 | EX 6，有效窗口内提升为大P |
+| 7.000～8.400 | Hold 7 保持到有效体区结束，大P |
+| 9.200 | A1 Touch，小P（Late Perfect 3rd） |
+| 10.000 | B1 Touch，大P |
 | 10.700～11.400 | C 过早按住，没有新的按下边沿，11 秒的 Touch Miss |
 | 12.000～13.500 | C TouchHold 成功 |
 | 14.000～14.850 | 星头和 `1-5` 分别接收按钮与传感区输入，轨道成功 |
@@ -148,4 +148,4 @@ dotnet run --project tests/MaiPlay.GameplayHarness -- samples/Gameplay/maidata.t
 
 省略输入文件时，程序按全程无操作处理。Harness 对谱面内每个难度输出最终成绩、全部过程/判定事件和 Slide 区推进轨迹。结果的 `TimingKind` 区分头判、长音符头判、组继承和 Slide 尾判。长音符最终偏差沿用头判记录；`Reason=head-timeout` 时的 0.15 / 0.3 秒是上游的头判超时标记，不是实测输入偏差。组继承复用成功成员的偏差。Slide 超时无一次可测的尾输入时，偏差为 null，保留失败原因和剩余区数。
 
-达成率沿用[现有契约](specs/achievement.md)。DX 分数 CP/P/G/Good-Miss 分别为 3/2/1/0；Combo 在成功判定增长，Miss/TooFast 清零。Fast/Late 显示与计数采用上游 `BelowCP`：CP 不显示，其他成功判定按方向统计，零偏差降级和超时 Good 归 Late。每个音符只结算一次。
+达成率沿用[现有契约](specs/achievement.md)。大P、小P、Great 分别计 3、2、1 分，Good 和 Miss 不加 DX 分。命中后 Combo 加一，Miss 或 TooFast 时清零。Fast/Late 按上游的 `BelowCP` 规则统计。大P不显示快慢，其他成功判定按偏差方向统计，零偏差降级和超时 Good 归 Late。每个音符只结算一次。

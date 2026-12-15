@@ -41,12 +41,12 @@ internal static class Matrix
                 File.WriteAllText(Path.Combine(dir.FullName, "hands.json"), JsonSerializer.Serialize(log, options));
             }
             return new { key, bpm, rotation, simai, trace, sync, bothCP, inward, brush, headToTap = SameHands(heads, taps),
-                tapToSlide = SameHands(taps, paths), plan.AllCriticalPerfect, motion = plan.Diagnostics!.Movement.SatisfiesMotionConstraints,
+                tapToSlide = SameHands(taps, paths), plan.IsDxScoreMax, motion = plan.Diagnostics!.Movement.SatisfiesMotionConstraints,
                 plan.IsSolved };
         }).ToArray();
         var summary = new { total = rows.Length, inward = rows.Count(r => r.inward), brush = rows.Count(r => r.brush), sync = rows.Count(r => r.sync), bothCP = rows.Count(r => r.bothCP),
             headToTap = rows.Count(r => r.headToTap), tapToSlide = rows.Count(r => r.tapToSlide),
-            allCP = rows.Count(r => r.AllCriticalPerfect), motion = rows.Count(r => r.motion), solved = rows.Count(r => r.IsSolved) };
+            dxScoreMaxCount = rows.Count(r => r.IsDxScoreMax), motion = rows.Count(r => r.motion), solved = rows.Count(r => r.IsSolved) };
         Console.WriteLine(JsonSerializer.Serialize(summary, options));
         if (output != null)
             File.WriteAllText(Path.Combine(output, "matrix.json"), JsonSerializer.Serialize(new { summary, rows }, options));

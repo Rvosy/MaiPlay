@@ -10,7 +10,7 @@ public sealed class HumanTouchSchedulingTests
         var chart = SimaiParser.ParseChart("(110){#1.090909090909}Cfh[#1.090909090909]/B3/B4/B5/B6,B2/A2/B3/A3/D3/B6/A6/B7/A7/D7,E",
             first: 2.181818181818);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);
         Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
 

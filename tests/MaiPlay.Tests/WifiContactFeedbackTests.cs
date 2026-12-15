@@ -16,7 +16,7 @@ public sealed class WifiContactFeedbackTests
         var button = (start + 2) % 8 + 1;
         var basis = SimaiParser.ParseChart($"(120){{#2}}{start}w{end}[0.5##0.3],C,E", first: 1);
         var original = HumanPlanner.Plan(basis);
-        Assert.True(original.AllCriticalPerfect);
+        Assert.True(original.IsDxScoreMax);
         var wifi = basis.Notes.Single(n => n.Kind == NoteKind.Slide);
         var defaultPair = original.Strokes.Where(s => s.NoteId == wifi.Id).ToArray();
         Assert.Equal(2, defaultPair.Length);
@@ -40,7 +40,7 @@ public sealed class WifiContactFeedbackTests
         Assert.True(early.DifferenceSeconds < 0);
 
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}/{e.Reason}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}/{e.Reason}")));
         Assert.Empty(plan.Gaps);
         var pair = plan.Strokes.Where(s => s.NoteId == wifi.Id).ToArray();
         Assert.Equal(2, pair.Length);

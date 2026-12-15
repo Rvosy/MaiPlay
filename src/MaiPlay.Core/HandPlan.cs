@@ -23,11 +23,17 @@ public sealed record HandPlan(Chart Chart, IReadOnlyList<HandTrack> Tracks, Hand
     IReadOnlyList<PlannedStroke> Strokes, IReadOnlyList<PlaybackEvent> Results, decimal Achievement, int DXScore,
     IReadOnlyList<HandPlanGap> Gaps)
 {
-    public bool AllCriticalPerfect => Results.Count == Chart.Notes.Count && Results.All(e => e.Grade == AchievementGrade.Perfect);
+    public int BigPCount => Results.Count(e => e.Grade == AchievementGrade.Perfect);
+    public int SmallPCount => Results.Count(e => e.Grade != AchievementGrade.Perfect &&
+        PlaybackEvent.KindFor(e.Grade) == PlaybackEventKind.Perfect);
+    public bool IsAp => Results.Count > 0 && Results.Count == Chart.Notes.Count &&
+        Results.All(e => PlaybackEvent.KindFor(e.Grade) == PlaybackEventKind.Perfect);
+    public bool IsApPlus => IsAp && Results.All(e => !e.Note.IsBreak || e.Grade == AchievementGrade.Perfect);
+    public bool IsDxScoreMax => Results.Count == Chart.Notes.Count && Results.All(e => e.Grade == AchievementGrade.Perfect);
     public IReadOnlyList<PlaybackEvent> Errors => Results.Where(e => e.Grade != AchievementGrade.Perfect).ToArray();
     public HumanPlanDiagnostics? Diagnostics { get; init; }
     /// <summary>Complete allocation within the configured planar motion model, not proof of human playability.</summary>
     public bool IsExecutable => Gaps.Count == 0 && Results.Count == Chart.Notes.Count &&
         Diagnostics?.Movement.SatisfiesMotionConstraints == true;
-    public bool IsSolved => IsExecutable && AllCriticalPerfect;
+    public bool IsSolved => IsExecutable && IsDxScoreMax;
 }

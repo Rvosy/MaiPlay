@@ -258,7 +258,7 @@ public sealed class HumanSweepPlanningTests
     public void AnIsolatedSingleKeyDoesNotStartASweep()
     {
         var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(120)4,E", first: 1));
-        Assert.True(plan.AllCriticalPerfect);
+        Assert.True(plan.IsDxScoreMax);
         Assert.Equal(HandTechnique.Strike, Assert.Single(plan.Strokes).Technique);
     }
 
@@ -314,7 +314,7 @@ public sealed class HumanSweepPlanningTests
 
     private static void Verify(HandPlan plan)
     {
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade} ({e.DifferenceSeconds:F4})")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade} ({e.DifferenceSeconds:F4})")));
         Assert.Empty(plan.Gaps);
         Assert.Contains(plan.Strokes, s => s.Technique == HandTechnique.Rotation);
         Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);

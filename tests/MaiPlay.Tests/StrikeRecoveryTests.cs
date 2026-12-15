@@ -74,7 +74,7 @@ public sealed class StrikeRecoveryTests
         var plan = Solve($"(126){{16}}8x,8-3{path},4,8x,,2x,2-5{path},4,2x,,8x<6{path},E");
         var strikes = plan.Results.Where(e => e.Note.Id is 5 or 6).ToArray();
         Assert.Equal(2, strikes.Length);
-        Assert.All(strikes, e => Assert.InRange(Math.Abs(e.DifferenceSeconds!.Value), 0, HeadJudgements.TapCriticalWindow));
+        Assert.All(strikes, e => Assert.InRange(Math.Abs(e.DifferenceSeconds!.Value), 0, HeadJudgements.TapBigPWindow));
     }
 
     [Fact]

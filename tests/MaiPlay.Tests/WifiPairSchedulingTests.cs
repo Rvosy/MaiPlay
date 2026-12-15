@@ -23,7 +23,7 @@ public sealed class WifiPairSchedulingTests
         Assert.Equal(pair[0].End, pair[1].End, 8);
         var holding = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Kind == NoteKind.Hold);
         Assert.True(pair[0].Start > holding.End);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}:{e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}:{e.Grade}")));
     }
 
     [Theory]

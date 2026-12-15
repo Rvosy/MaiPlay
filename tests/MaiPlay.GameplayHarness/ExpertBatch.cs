@@ -47,10 +47,11 @@ internal static class ExpertBatch
                 else
                 {
                     var plan = HumanPlanner.Plan(chart);
-                    report = new(relative, chart.Title, chart.Level, plan.AllCriticalPerfect ? "all-cp" : "partial",
-                        chart.Notes.Count, plan.Results.Count(e => e.Grade == AchievementGrade.Perfect), plan.Achievement,
+                    report = new(relative, chart.Title, chart.Level, plan.IsDxScoreMax ? "dx-score-max" : "partial",
+                        chart.Notes.Count, plan.BigPCount, plan.Achievement,
                         plan.DXScore, plan.Gaps, plan.Errors.Select(e => new Failure(e.Note.Id, e.Note.Kind,
-                            e.Note.Time, e.Note.Source, e.Grade, e.DifferenceSeconds, e.Reason)).ToArray(), null, timer.Elapsed.TotalSeconds);
+                            e.Note.Time, e.Note.Source, e.Grade, e.DifferenceSeconds, e.Reason)).ToArray(), null, timer.Elapsed.TotalSeconds)
+                    { IsAp = plan.IsAp, IsApPlus = plan.IsApPlus, SmallPCount = plan.SmallPCount };
                     if (plan.Diagnostics is { } diagnostics)
                         report = report with
                         {
@@ -79,9 +80,9 @@ internal static class ExpertBatch
                 chartSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))) }, Options));
             var count = Interlocked.Increment(ref done);
             if (count % 25 == 0 || count == files.Length)
-                Console.WriteLine($"{count}/{files.Length} · 全 CP {reports.Count(r => r.Status == "all-cp")} · {watch.Elapsed.TotalSeconds:F1}s");
+                Console.WriteLine($"{count}/{files.Length} · 全大P {reports.Count(r => r.IsDxScoreMax)} · {watch.Elapsed.TotalSeconds:F1}s");
         });
-        var eligible = reports.Where(r => r.Status is "all-cp" or "partial").ToArray();
+        var eligible = reports.Where(r => r.IsDxScoreMax || r.Status == "partial").ToArray();
         var inspected = eligible.Where(r => r.IsExecutable.HasValue).ToArray();
         var ratings = eligible.Where(r => Version(r.Path) is not null && decimal.TryParse(r.Level, NumberStyles.Number, CultureInfo.InvariantCulture, out _))
             .Select(r => new RatingEntry($"{r.Path}#{difficulty}", r.Title, Version(r.Path)!.Value,
@@ -97,10 +98,10 @@ internal static class ExpertBatch
             best50 = RatingCalculator.SelectBest50(ratings, newVersions),
             maximumBest50 = RatingCalculator.SelectBest50(ratings.Select(r => r with { Achievement = 101 }), newVersions),
             seconds = watch.Elapsed.TotalSeconds, files = files.Length,
-            allCP = reports.Count(r => r.Status == "all-cp"), partial = reports.Count(r => r.Status == "partial"),
+            dxScoreMaxCount = reports.Count(r => r.IsDxScoreMax), partial = reports.Count(r => r.Status == "partial"),
             errors = reports.Count(r => r.Status == "error"), missingDifficulty = reports.Count(r => r.Status == "missing-difficulty"),
-            notes = reports.Sum(r => r.Notes), cp = reports.Sum(r => r.CP),
-            gaps = reports.Sum(r => r.Gaps.Count), nonCP = reports.Sum(r => r.Failures.Count),
+            notes = reports.Sum(r => r.Notes), bigPCount = reports.Sum(r => r.BigPCount), smallPCount = reports.Sum(r => r.SmallPCount),
+            gaps = reports.Sum(r => r.Gaps.Count), nonBigPCount = reports.Sum(r => r.Failures.Count),
             motionInspected = inspected.Length,
             executable = inspected.Length == 0 ? (int?)null : inspected.Count(r => r.IsExecutable == true),
             solved = inspected.Length == 0 ? (int?)null : inspected.Count(r => r.IsSolved == true),
@@ -116,16 +117,20 @@ internal static class ExpertBatch
             charts = reports.OrderBy(r => r.Path).ToArray()
         };
         File.WriteAllText(Path.Combine(output, "summary.json"), JsonSerializer.Serialize(summary, Options));
-        Console.WriteLine($"难度 {difficulty} 扫描完成：全 CP {summary.allCP}，部分完成 {summary.partial}，错误 {summary.errors}，缺少该难度 {summary.missingDifficulty}。B50 {summary.best50.Total}（旧 {summary.best50.OldTotal} + 新 {summary.best50.NewTotal}）。");
+        Console.WriteLine($"难度 {difficulty} 扫描完成：全大P {summary.dxScoreMaxCount}，部分完成 {summary.partial}，错误 {summary.errors}，缺少该难度 {summary.missingDifficulty}。B50 {summary.best50.Total}（旧 {summary.best50.OldTotal} + 新 {summary.best50.NewTotal}）。");
         if (inspected.Length > 0)
             Console.WriteLine($"动作已检查 {inspected.Length} 张：模型内可执行 {summary.executable}，已解 {summary.solved}，含物理违例 {summary.physicalViolations}，同手断触接缝 {summary.sameHandBreaks}，接力接缝 {summary.relayConnections}。");
         return summary.partial + summary.errors == 0 ? 0 : 2;
     }
 
     private sealed record Failure(int NoteId, NoteKind Kind, double Time, string Source, AchievementGrade Grade, double? DifferenceSeconds, string Reason);
-    private sealed record Report(string Path, string Title, string Level, string Status, int Notes, int CP,
+    private sealed record Report(string Path, string Title, string Level, string Status, int Notes, int BigPCount,
         decimal Achievement, int DXScore, IReadOnlyList<HandPlanGap> Gaps, IReadOnlyList<Failure> Failures, string? Error, double Seconds)
     {
+        public int SmallPCount { get; init; }
+        public bool IsAp { get; init; }
+        public bool IsApPlus { get; init; }
+        public bool IsDxScoreMax => Status == "dx-score-max";
         public bool? IsExecutable { get; init; }
         public bool? IsSolved { get; init; }
         public int? Collisions { get; init; }

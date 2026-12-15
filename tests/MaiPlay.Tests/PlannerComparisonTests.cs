@@ -21,9 +21,9 @@ public sealed class PlannerComparisonTests
     public void ImprovementCannotHideLowerAchievementOrMoreGaps()
     {
         var baseline = new PlannerComparison.Metrics("partial", 99, 100m, 299, 1, 1, new Dictionary<NoteKind, int>(), null);
-        Assert.Equal("improved", PlannerComparison.Change(baseline, baseline with { CP = 100, Gaps = 0 }));
+        Assert.Equal("improved", PlannerComparison.Change(baseline, baseline with { BigPCount = 100, Gaps = 0 }));
         Assert.Equal("regressed", PlannerComparison.Change(baseline, baseline with { Achievement = 99.99m }));
-        Assert.Equal("mixed", PlannerComparison.Change(baseline, baseline with { CP = 100, Gaps = 2 }));
+        Assert.Equal("mixed", PlannerComparison.Change(baseline, baseline with { BigPCount = 100, Gaps = 2 }));
         Assert.Equal("unchanged", PlannerComparison.Change(baseline, baseline with { Seconds = 20 }));
     }
 
@@ -32,7 +32,7 @@ public sealed class PlannerComparisonTests
     {
         var movement = new HumanMotionMetrics(100, 100, 1000, 0, 0, 0, 0, 1, 1);
         var link = new SlideConnectionOutcome(1, 3, 1, HandSide.Left, HandSide.Left, 0, 0, 0);
-        var baseline = new PlannerComparison.Metrics("all-cp", 4, 100, 12, 0, 1, new Dictionary<NoteKind, int>(), null,
+        var baseline = new PlannerComparison.Metrics("dx-score-max", 4, 100, 12, 0, 1, new Dictionary<NoteKind, int>(), null,
             movement, IsExecutable: true, IsSolved: true, SlideConnections: [link]);
         var colliding = baseline with
         {
@@ -52,7 +52,7 @@ public sealed class PlannerComparisonTests
     {
         var movement = new HumanMotionMetrics(100, 100, 1000, 0, 0, 0, 0, 1, 1);
         var link = new SlideConnectionOutcome(1, 3, 1, HandSide.Left, HandSide.Left, 0, 0, 0);
-        var baseline = new PlannerComparison.Metrics("all-cp", 4, 100, 12, 0, 1, new Dictionary<NoteKind, int>(), null,
+        var baseline = new PlannerComparison.Metrics("dx-score-max", 4, 100, 12, 0, 1, new Dictionary<NoteKind, int>(), null,
             movement, IsExecutable: true, IsSolved: true, SlideConnections: [link]);
         var relay = baseline with { SlideConnections = [link with { NextHand = HandSide.Right, ContactGapSeconds = .02 }] };
         Assert.Equal("changed", PlannerComparison.ActionChange(baseline, relay));
@@ -67,7 +67,7 @@ public sealed class PlannerComparisonTests
         {
             Collisions = new([new(.4, .6, .5, 0)], 0, .5, 90)
         };
-        var baseline = new PlannerComparison.Metrics("all-cp", 4, 100, 12, 0, 1, new Dictionary<NoteKind, int>(), null,
+        var baseline = new PlannerComparison.Metrics("dx-score-max", 4, 100, 12, 0, 1, new Dictionary<NoteKind, int>(), null,
             movement, SlideConnections: []);
         var faster = baseline with { Movement = movement with { Collisions = HandCollisionAnalysis.Empty, SpeedLimitViolations = 1 } };
         Assert.Equal("mixed", PlannerComparison.ActionChange(baseline, faster));
@@ -102,7 +102,7 @@ public sealed class PlannerComparisonTests
             var item = Assert.Single(report.RootElement.GetProperty("charts").EnumerateArray());
             Assert.Equal("unchanged", item.GetProperty("change").GetString());
             Assert.Equal("regressed", item.GetProperty("actionChange").GetString());
-            Assert.True(item.GetProperty("candidate").GetProperty("allCriticalPerfect").GetBoolean());
+            Assert.True(item.GetProperty("candidate").GetProperty("isDxScoreMax").GetBoolean());
             Assert.False(item.GetProperty("candidate").GetProperty("isSolved").GetBoolean());
             Assert.Contains("regressed", File.ReadAllText(Path.Combine(output, "comparison.md")));
         }
@@ -140,8 +140,8 @@ public sealed class PlannerComparisonTests
             Assert.Equal(1, report.RootElement.GetProperty("excludedLevel").GetInt32());
             var chart = Assert.Single(report.RootElement.GetProperty("charts").EnumerateArray());
             Assert.Equal("maidata.txt", chart.GetProperty("path").GetString());
-            Assert.Equal("all-cp", chart.GetProperty("baseline").GetProperty("status").GetString());
-            Assert.True(chart.GetProperty("baseline").GetProperty("allCriticalPerfect").GetBoolean());
+            Assert.Equal("dx-score-max", chart.GetProperty("baseline").GetProperty("status").GetString());
+            Assert.True(chart.GetProperty("baseline").GetProperty("isDxScoreMax").GetBoolean());
             Assert.True(chart.GetProperty("baseline").GetProperty("isExecutable").GetBoolean());
             Assert.True(chart.GetProperty("baseline").GetProperty("isSolved").GetBoolean());
             Assert.Equal("error", chart.GetProperty("candidate").GetProperty("status").GetString());

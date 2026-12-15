@@ -7,7 +7,7 @@ internal static class SlidePickup
 {
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
-        if (plan.AllCriticalPerfect) return plan;
+        if (plan.IsDxScoreMax) return plan;
         var errors = PlannerTimingFeedback.EarlyButtonContacts(plan).GroupBy(e => e.Action.NoteId);
         foreach (var group in errors)
         {

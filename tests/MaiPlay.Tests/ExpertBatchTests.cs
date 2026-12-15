@@ -20,15 +20,17 @@ public sealed class ExpertBatchTests
             var summary = document.RootElement;
             var chart = Assert.Single(summary.GetProperty("charts").EnumerateArray());
             Assert.Equal(5, summary.GetProperty("difficulty").GetInt32());
-            Assert.Equal(1, summary.GetProperty("allCP").GetInt32());
-            Assert.Equal("all-cp", chart.GetProperty("status").GetString());
+            Assert.Equal(1, summary.GetProperty("dxScoreMaxCount").GetInt32());
+            Assert.Equal("dx-score-max", chart.GetProperty("status").GetString());
             Assert.Equal(2, chart.GetProperty("notes").GetInt32());
-            Assert.Equal(2, chart.GetProperty("cp").GetInt32());
+            Assert.Equal(2, chart.GetProperty("bigPCount").GetInt32());
+            Assert.Equal(0, chart.GetProperty("smallPCount").GetInt32());
+            Assert.Equal(0, summary.GetProperty("nonBigPCount").GetInt32());
             Assert.Equal(100, chart.GetProperty("achievement").GetDecimal());
             Assert.Equal(6, chart.GetProperty("dxScore").GetInt32());
             Assert.True(summary.GetProperty("totalRating").GetInt32() > 0);
             Assert.Equal(1, summary.GetProperty("motionInspected").GetInt32());
-            foreach (var name in new[] { "isExecutable", "isSolved" })
+            foreach (var name in new[] { "isAp", "isApPlus", "isDxScoreMax", "isExecutable", "isSolved" })
                 Assert.True(chart.GetProperty(name).GetBoolean());
             foreach (var name in new[] { "collisions", "collisionSeconds", "speedLimitViolations", "continuousConnections",
                 "relayConnections", "sameHandBreaks", "sameHandContactGapSeconds", "unassignedConnections" })

@@ -48,7 +48,7 @@ if (args.ElementAtOrDefault(0) == "--tail-variants")
         Console.WriteLine(JsonSerializer.Serialize(new
         {
             source,
-            plan.AllCriticalPerfect,
+            plan.IsDxScoreMax,
             plan.Diagnostics?.MovementCost,
             movement = new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes),
             diagnostics = plan.Diagnostics,
@@ -80,7 +80,7 @@ if (args.ElementAtOrDefault(0) == "--timing-feedback")
         {
             tapTime = time,
             tapPosition = position,
-            cp = results.Count(r => r.Grade == AchievementGrade.Perfect),
+            bigPCount = results.Count(r => r.Grade == AchievementGrade.Perfect),
             total = results.Length,
             hands = string.Concat(feedbackSlides.Select(s => s.Hand == HandSide.Left ? "L" : "R")),
             chainContactGapSeconds = oneHand ? ContactGap(plan, feedbackSlides[0].Hand, feedbackSlides[0].Start, feedbackSlides[^1].End) : (double?)null,
@@ -107,7 +107,7 @@ if (args.ElementAtOrDefault(0) == "--reference-relay")
         var replay = new HandReplay(tracks);
         var session = new PlaybackSession(variant, PlayMode.Algorithm, replay.Events);
         var results = session.Advance(session.FinishTime + .1).Where(e => e.IsFinal).ToArray();
-        Console.WriteLine(JsonSerializer.Serialize(new { tail, relay, cp = results.Count(r => r.Grade == AchievementGrade.Perfect), total = results.Length,
+        Console.WriteLine(JsonSerializer.Serialize(new { tail, relay, bigPCount = results.Count(r => r.Grade == AchievementGrade.Perfect), total = results.Length,
             errors = results.Where(r => r.Grade != AchievementGrade.Perfect).Select(r => new { r.Note.Source, r.Grade, r.DifferenceSeconds }),
             movement = new HumanMotionModel().Analyze(tracks) }));
     }
@@ -145,7 +145,7 @@ foreach (var name in new[] { "human" })
         planner = name,
         elapsedSeconds = started.Elapsed.TotalSeconds,
         plan.Achievement,
-        cp = plan.Results.Count(r => r.Grade == AchievementGrade.Perfect),
+        bigPCount = plan.BigPCount,
         total = chart.Notes.Count,
         errors = plan.Errors.Select(e => new { e.Note.Id, e.Note.Source, e.Note.Time, grade = e.Grade.ToString() }),
         hands = string.Concat(strokes.Select(s => s is null ? "?" : s.Hand == HandSide.Left ? "L" : "R")),
@@ -159,7 +159,7 @@ foreach (var name in new[] { "human" })
         movement = new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes)
     };
     reports.Add(report);
-    Console.WriteLine($"{name}: {report.cp}/{report.total} CP, {report.hands}, {report.elapsedSeconds:F3}s");
+    Console.WriteLine($"{name}: 大P {report.bigPCount}/{report.total}, {report.hands}, {report.elapsedSeconds:F3}s");
 }
 var json = JsonSerializer.Serialize(new { chart.Title, chart.Level, rangeStart, rangeEnd, reports }, new JsonSerializerOptions { WriteIndented = true });
 if (output is null) Console.WriteLine(json);
@@ -184,7 +184,7 @@ static object ClipPlan(HandPlan plan, double start, double end) => new
     plan.Chart.Title,
     start,
     end,
-    cp = plan.Results.Count(r => r.Grade == AchievementGrade.Perfect),
+    bigPCount = plan.BigPCount,
     total = plan.Results.Count,
     tracks = plan.Tracks.Select(track =>
     {

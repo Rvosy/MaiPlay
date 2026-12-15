@@ -22,7 +22,7 @@ public sealed class ConvergingSweepTests
             Assert.Null(lane[4].SweepFromNoteId);
             Assert.Empty(plan.Replay.PoseAt(hand, (lane[3].End + lane[4].Start) / 2)!.Contacts);
             Assert.All(lane, s => Assert.InRange(Math.Abs(s.Start - chart.Notes[s.NoteId].Time),
-                0, HeadJudgements.TapCriticalWindow));
+                0, HeadJudgements.TapBigPWindow));
         }
     }
 
@@ -42,7 +42,7 @@ public sealed class ConvergingSweepTests
             Assert.Equal(5, lane.Length);
             VerifySweep(plan, lane[1..4]);
             Assert.InRange(chart.Notes[lane[1].NoteId].Time - lane[1].Start,
-                HeadJudgements.TapCriticalWindow, HeadJudgements.EarlyInputWindow);
+                HeadJudgements.TapBigPWindow, HeadJudgements.EarlyInputWindow);
             Assert.InRange(lane[3].Start - lane[1].Start, .13, .2);
             Assert.Equal(HandTechnique.Strike, lane[0].Technique);
             Assert.Equal(HandTechnique.Strike, lane[4].Technique);

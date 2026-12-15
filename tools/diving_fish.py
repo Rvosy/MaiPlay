@@ -53,7 +53,8 @@ def prepare(report, music, side=None):
         song = catalog.get(int(match[1])) if match else None
         index = difficulty - 2
         reason = None
-        if metrics["status"] not in ("all-cp", "partial"):
+        dx_score_max = metrics["status"] in ("dx-score-max", "all-cp")
+        if not dx_score_max and metrics["status"] != "partial":
             reason = "未完成评估：" + metrics["status"]
         elif song is None:
             reason = "官方歌曲编号未在水鱼曲库中找到"
@@ -73,9 +74,10 @@ def prepare(report, music, side=None):
         if key in seen:
             raise ValueError(f"Duplicate chart: {key}")
         seen.add(key)
+        fc = "app" if dx_score_max or metrics.get("isApPlus") else "ap" if metrics.get("isAp") else ""
         records.append({"title": song["title"], "type": song["type"], "level_index": index,
                         "achievements": achievement, "dxScore": dx,
-                        "fc": "app" if metrics["status"] == "all-cp" else "", "fs": ""})
+                        "fc": fc, "fs": ""})
     return records, excluded
 
 

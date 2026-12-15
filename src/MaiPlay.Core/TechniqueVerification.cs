@@ -65,7 +65,7 @@ internal static class TechniqueVerification
         return gain > 0;
     }
 
-    // 本地验证只能说明动作可行。替换后整谱重放，目标须全 CP，其他音符只允许保持原判或提升为 CP。
+    // 本地验证只能说明动作可行。替换后整谱重放，目标须全大P，其他音符只允许保持原判或提升为大P。
     internal static HandPlan? Replace(HandPlan plan, HandTrack[] tracks, IReadOnlyList<PlannedStroke> added,
         HumanMotionModel model, CancellationToken token, IReadOnlySet<int>? affected = null,
         Func<IReadOnlyList<SlideTrace>, bool>? acceptTrace = null, IReadOnlySet<int>? replaced = null,

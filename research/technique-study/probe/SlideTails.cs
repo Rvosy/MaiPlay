@@ -3,7 +3,7 @@ using MaiPlay.Core;
 
 internal static class SlideTails
 {
-    // 以独立起滑、没有接力且只有一条动作的普通星为样本。不能仅凭 CP 推断手是否到尾。
+    // 以独立起滑、没有接力且只有一条动作的普通星为样本。仅凭大P无法判断手有没有划到星尾。
     public static void Measure(string source, string directory)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "results.json")));

@@ -35,7 +35,7 @@ public sealed class ContactProfileTests
 
         var repairedMotions = CreateMotions(chart, CancellationToken.None, candidates).ToArray();
         var repaired = Replay(chart, repairedMotions);
-        Assert.True(repaired.AllCriticalPerfect, string.Join(", ", repaired.Errors.Select(e => e.Note.Source + ":" + e.Grade)));
+        Assert.True(repaired.IsDxScoreMax, string.Join(", ", repaired.Errors.Select(e => e.Note.Source + ":" + e.Grade)));
         Assert.Equal(ContactProfile.Fingertips, repairedMotions.Single(m => m.Note.Id == 0).Profile);
         Assert.Equal(ContactProfile.Palm, repairedMotions.Single(m => m.Note.TouchArea == "C").Profile);
         Assert.Empty(PlannerTimingFeedback.FingertipCandidates(repaired));
@@ -54,7 +54,7 @@ public sealed class ContactProfileTests
             m => m.Note.Id == slide.Id);
         var isolated = chart with { Notes = [slide with { Id = 0 }] };
         var plan = Replay(isolated, [motion with { Note = isolated.Notes[0] }]);
-        Assert.True(plan.AllCriticalPerfect, string.Join(", ", plan.Errors.Select(e => e.Grade)));
+        Assert.True(plan.IsDxScoreMax, string.Join(", ", plan.Errors.Select(e => e.Grade)));
         Assert.Equal(small ? ContactProfile.Fingertips : ContactProfile.Palm, motion.Profile);
     }
 

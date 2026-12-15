@@ -6,7 +6,7 @@
 
 | 主题 | 使用指南 |
 | --- | --- |
-| 入门 | [安装与启动](guide/player.md#安装与启动) · [慢星预处理与换手](guide/player.md#滑轨换手示例) |
+| 入门 | [安装与启动](guide/player.md#安装与启动) · [慢星预处理与换手](guide/player.md#慢星预处理与换手) |
 | 选曲 | [谱面导入](guide/player.md#谱面导入) · [难度与镜像](guide/player.md#难度与镜像) |
 | 回放 | [播放方式](guide/player.md#播放方式) · [播放控制](guide/player.md#播放控制) · [回放视角](guide/player.md#回放视角) · [输入日志](INPUT-REPLAY.md) |
 | 复盘 | [判定与失误](guide/player.md#判定与失误) · [常见问题](guide/player.md#常见问题) |
@@ -14,7 +14,7 @@
 ## 手顺与算法
 
 - [双星预处理](../README.md#双星预处理) · [白系 17 纵](../README.md#白系-17-纵) · [真人手元对照](../reports/technique-study/alternation.md#持续交叉的手元复核)
-- [常见打法](TECHNIQUES.md) · [连打与掐键](TECHNIQUES.md#连打掐键和交互) · [扫键与转圈](TECHNIQUES.md#扫键转圈和接力) · [滑轨换手](TECHNIQUES.md#滑轨复打和换手)
+- [常见打法](TECHNIQUES.md) · [掐键、对拍与籼米](TECHNIQUES.md#连打掐键和交互) · [扫键与转圈](TECHNIQUES.md#扫键转圈和接力) · [一笔画与换手](TECHNIQUES.md#星星复打和换手)
 - [手顺求解原理](HUMAN-PLANNER.md) · [求解报告](HUMAN-PLANNER.md#求解报告) · [运动模型](HUMAN-PLANNER.md#运动模型的范围)
 
 ## 开发与验证

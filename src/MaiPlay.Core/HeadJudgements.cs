@@ -7,9 +7,9 @@ namespace MaiPlay.Core;
 internal sealed class HeadJudgements
 {
     private const double Frame = 1.0 / 60;
-    internal const double TapCriticalWindow = Frame;
+    internal const double TapBigPWindow = Frame;
     internal const double EarlyInputWindow = 9 * Frame;
-    internal const double TouchCriticalWindow = 9 * Frame;
+    internal const double TouchBigPWindow = 9 * Frame;
     internal const double BoundaryTolerance = 1e-10;
     private readonly Runtime[] _notes;
     private readonly Runtime?[] _byId;
@@ -227,7 +227,7 @@ internal sealed class HeadJudgements
     {
         if (isEx) return AchievementGrade.Perfect;
         var absolute = Math.Abs(difference);
-        var step = absolute <= TapCriticalWindow + BoundaryTolerance ? 0 :
+        var step = absolute <= TapBigPWindow + BoundaryTolerance ? 0 :
             absolute <= 2 * Frame + BoundaryTolerance ? 1 :
             absolute <= 3 * Frame + BoundaryTolerance ? 2 :
             absolute <= 4 * Frame + BoundaryTolerance ? 3 :
@@ -241,7 +241,7 @@ internal sealed class HeadJudgements
         var absolute = Math.Abs(difference);
         return absolute switch
         {
-            <= TouchCriticalWindow + BoundaryTolerance => AchievementGrade.Perfect,
+            <= TouchBigPWindow + BoundaryTolerance => AchievementGrade.Perfect,
             <= 10.5 * Frame + BoundaryTolerance => AchievementGrade.LatePerfect2nd,
             <= 12 * Frame + BoundaryTolerance => AchievementGrade.LatePerfect3rd,
             <= 13 * Frame + BoundaryTolerance => AchievementGrade.LateGreat,
@@ -252,7 +252,7 @@ internal sealed class HeadJudgements
     }
 
     // 对应 NoteLongDrop.HoldEndJudge。普通 Good 头可由完整持续提升到 Great；
-    // CP 头在 33%～67% 为 Great2，其余 Perfect 子档在此比例为 Great1。
+    // 头判为大P时在 33%～67% 为 Great2，其余 Perfect 子档在此比例为 Great1。
     internal static AchievementGrade HoldEndGrade(AchievementGrade head, double difference, double bodyLength, double released)
     {
         if (bodyLength <= BoundaryTolerance) return head;

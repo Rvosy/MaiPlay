@@ -10,7 +10,7 @@ public sealed class HoldSweepLandingTests
     {
         var chart = SimaiParser.ParseChart(source, first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);
         Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
         var hold = chart.Notes.Single(n => n.Kind == NoteKind.Hold);

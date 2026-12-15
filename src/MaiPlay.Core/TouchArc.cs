@@ -16,7 +16,7 @@ internal static class TouchArc
         var points = new List<ContactPoint>();
         // 掌缘先于掌心触发普通键，给输入采样留一帧。
         var shift = notes.Any(n => n.Note.Kind == NoteKind.Tap && !n.Note.IsEx)
-            ? HeadJudgements.TapCriticalWindow - PlaybackSession.LogicStep : 0;
+            ? HeadJudgements.TapBigPWindow - PlaybackSession.LogicStep : 0;
         for (var i = 0; i < notes.Length; i++)
         {
             var n = notes[i];

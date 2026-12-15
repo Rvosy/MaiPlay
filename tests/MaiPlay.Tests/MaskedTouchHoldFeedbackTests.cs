@@ -10,7 +10,7 @@ public sealed class MaskedTouchHoldFeedbackTests
         var chart = SimaiParser.ParseChart(
             "(100){#0.6}1p8[0.6##7.8]/8,{#2.4}Ch[#0.6],Ch[#0.6],Ch[#0.6],Ch[#0.6],E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}/{e.Reason}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}/{e.Reason}")));
         Assert.Empty(plan.Gaps);
         var slide = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId].Kind == NoteKind.Slide);
         Assert.Equal(["index", "middle"], plan.Replay.PoseAt(slide.Hand, slide.Start + .01)!.Contacts.Select(c => c.Id));

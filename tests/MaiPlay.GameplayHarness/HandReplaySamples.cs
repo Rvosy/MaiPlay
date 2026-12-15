@@ -24,7 +24,7 @@ internal static class HandReplaySamples
         WriteClockAudio(Path.Combine(output, "track.wav"));
         var chart = SimaiParser.LoadSong(output).Charts.Single();
         var plan = HumanPlanner.Plan(chart);
-        if (!plan.AllCriticalPerfect) throw new InvalidDataException("求解示例未通过整首判定核验。");
+        if (!plan.IsDxScoreMax) throw new InvalidDataException("求解示例未通过整首判定核验。");
         File.WriteAllText(Path.Combine(output, "hands.json"), JsonSerializer.Serialize(new InputLog { Hands = plan.Tracks }, Json));
         var reports = Path.Combine("artifacts", "human-planner-validation");
         Directory.CreateDirectory(reports);

@@ -68,11 +68,11 @@
                 </StackPanel>
                 <Grid Grid.Row="1" Margin="0,8,0,0" RowDefinitions="24,24,24,24,24,24" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                   <Ellipse Grid.Row="0" Height="8" Width="8" Fill="#F6CD67" />
-                  <TextBlock Grid.Row="0" Grid.Column="1" Text="Critical Perfect" />
-                  <TextBlock Grid.Row="0" Grid.Column="2" x:Name="CriticalPerfectText" Classes="digits" Text="0" />
+                  <TextBlock Grid.Row="0" Grid.Column="1" Text="大P" />
+                  <TextBlock Grid.Row="0" Grid.Column="2" x:Name="BigPText" Classes="digits" Text="0" />
                   <Ellipse Grid.Row="1" Height="8" Width="8" Fill="#FFA375" />
-                  <TextBlock Grid.Row="1" Grid.Column="1" Text="Perfect" />
-                  <TextBlock Grid.Row="1" Grid.Column="2" x:Name="PerfectText" Classes="digits" Text="0" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="小P" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" x:Name="SmallPText" Classes="digits" Text="0" />
                   <Ellipse Grid.Row="2" Height="8" Width="8" Fill="#EB88C3" />
                   <TextBlock Grid.Row="2" Grid.Column="1" Text="Great" />
                   <TextBlock Grid.Row="2" Grid.Column="2" x:Name="GreatText" Classes="digits" Text="0" />
@@ -102,8 +102,8 @@
                 </ComboBox>
               </Grid>
               <Grid x:Name="PlanSummary" IsVisible="False" RowDefinitions="24,24" ColumnDefinitions="*,Auto">
-                <TextBlock Text="整曲 CP" Classes="caption" />
-                <TextBlock x:Name="PlanScore" Grid.Column="1" HorizontalAlignment="Right" />
+                <TextBlock Text="全曲大P" Classes="caption" />
+                <TextBlock x:Name="PlanBigPText" Grid.Column="1" HorizontalAlignment="Right" />
                 <TextBlock Text="未解" Classes="caption" Grid.Row="1" />
                 <TextBlock x:Name="PlanGaps" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Right" />
               </Grid>
@@ -237,8 +237,8 @@
                   <TextBlock x:Name="InputHistoryText" Text="尚无输入" FontFamily="Cascadia Mono, Consolas" FontSize="12" TextWrapping="Wrap" />
                   <TextBlock Text="最近判定" FontWeight="SemiBold" />
                   <TextBlock x:Name="ResultDetails" Text="尚无判定" FontSize="12" TextWrapping="Wrap" />
-                  <TextBlock Text="最近 Slide 进度" FontWeight="SemiBold" />
-                  <TextBlock x:Name="SlideProgressText" Text="尚无 Slide 进度" FontFamily="Cascadia Mono, Consolas" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Text="最近星星进度" FontWeight="SemiBold" />
+                  <TextBlock x:Name="StarProgressText" Text="尚无星星进度" FontFamily="Cascadia Mono, Consolas" FontSize="12" TextWrapping="Wrap" />
                 </StackPanel>
               </ScrollViewer>
             </TabItem>

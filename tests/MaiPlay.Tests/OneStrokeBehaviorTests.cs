@@ -133,7 +133,7 @@ public sealed class OneStrokeBehaviorTests
 
     private static void AssertPerfectReplay(HandPlan plan)
     {
-        Assert.True(plan.AllCriticalPerfect,
+        Assert.True(plan.IsDxScoreMax,
             string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);
         Assert.True(plan.IsSolved);

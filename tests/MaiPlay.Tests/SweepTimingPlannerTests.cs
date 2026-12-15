@@ -13,7 +13,7 @@ public sealed class SweepTimingPlannerTests
         var model = new HumanMotionModel();
         var plan = HumanPlanner.Plan(chart, new HumanPlannerOptions { MotionModel = model });
 
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);
         Assert.Equal(8, plan.Strokes.Count);
         Assert.Equal(0, model.Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);

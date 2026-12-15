@@ -76,7 +76,7 @@ public sealed class SlideFinishTests
         var chart = SimaiParser.ParseChart($"(150){{1}}{source},E", first: 1);
         var slide = chart.Notes.Single(n => n.Kind == NoteKind.Slide);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect);
+        Assert.True(plan.IsDxScoreMax);
         Assert.True(plan.IsExecutable);
         var stroke = plan.Strokes.Single(s => s.NoteId == slide.Id);
         var frames = plan.Tracks.Single(t => t.Hand == stroke.Hand).Frames;
@@ -120,7 +120,7 @@ public sealed class SlideFinishTests
         var chart = SimaiParser.ParseChart($"(180){{32}}{source},E", first: 1);
         var plan = HumanPlanner.Plan(chart);
         Assert.True(plan.IsExecutable);
-        Assert.True(plan.AllCriticalPerfect);
+        Assert.True(plan.IsDxScoreMax);
         var hold = chart.Notes.Single(n => n.Kind == NoteKind.Hold);
         var anchor = plan.Strokes.Single(s => s.NoteId == hold.Id);
         var arc = plan.Strokes.Where(s => s.Start > hold.Time + .025).ToArray();

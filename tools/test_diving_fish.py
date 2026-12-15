@@ -25,6 +25,16 @@ class UploadTests(unittest.TestCase):
         self.chart["notes"] = 6
         self.assertEqual(0, len(api.prepare(self.report, self.music)[0]))
 
+    def test_ap_and_ap_plus_can_have_less_than_max_dx_score(self):
+        for status, ap_plus, dx, expected in (("partial", False, 14, "ap"),
+                                              ("partial", True, 14, "app"),
+                                              ("dx-score-max", True, 15, "app")):
+            with self.subTest(status=status, ap_plus=ap_plus):
+                self.chart.update(status=status, isAp=True, isApPlus=ap_plus, dxScore=dx,
+                                  achievement=101 if ap_plus else 100.75)
+                records, _ = api.prepare(self.report, self.music)
+                self.assertEqual(expected, records[0]["fc"])
+
     def test_comparison_side_is_explicit(self):
         metrics = dict(self.chart, status="all-cp", achievement=101, dxScore=15)
         self.chart["candidate"] = metrics

@@ -22,7 +22,7 @@ public sealed class PlannerContactFeedbackTests
 
     private static void Verify(HandPlan plan)
     {
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);
         Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
         var session = new PlaybackSession(plan.Chart, PlayMode.Algorithm, plan.Replay.Events);

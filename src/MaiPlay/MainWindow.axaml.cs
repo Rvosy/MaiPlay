@@ -242,7 +242,7 @@ public sealed partial class MainWindow : Window
             ? plan.Gaps.Select(g => new PlanIssue(g.NoteId, g.Time, $"未解 · {g.Reason}"))
                 .Concat(plan.Errors.Where(e => !plan.Gaps.Any(g => g.NoteId == e.Note.Id))
                     .Select(e => new PlanIssue(e.Note.Id, e.Note.Kind == NoteKind.Slide ? e.Note.SlideStartTime : e.Note.Time,
-                        $"{e.Note.Kind} · {JudgementDisplay.Label(e.Grade)}"))).OrderBy(i => i.Time).ToArray()
+                        $"{JudgementDisplay.NoteLabel(e.Note)} · {JudgementDisplay.Label(e.Grade)}"))).OrderBy(i => i.Time).ToArray()
             : [];
         PlanIssuePicker.ItemsSource = issues;
         PlanIssuePicker.SelectedIndex = -1;
@@ -333,13 +333,13 @@ public sealed partial class MainWindow : Window
         RatingText.IsVisible = RatingText.Text != null;
         AchievementText.Text = _session?.Achievement.DisplayText ?? "—";
         PlayfieldTiming.Text = $"FAST {_session?.FastCount ?? 0} · LATE {_session?.LateCount ?? 0}";
-        int Count(string family) => _session is null ? 0 : Enum.GetValues<AchievementGrade>()
+        int Count(JudgementFamily family) => _session is null ? 0 : Enum.GetValues<AchievementGrade>()
             .Where(x => JudgementDisplay.Family(x) == family).Sum(x => _session.GradeCounts[(int)x]);
-        CriticalPerfectText.Text = Count("CP").ToString();
-        PerfectText.Text = Count("PERFECT").ToString();
-        GreatText.Text = Count("GREAT").ToString();
-        GoodText.Text = Count("GOOD").ToString();
-        MissText.Text = Count("MISS").ToString();
+        BigPText.Text = Count(JudgementFamily.BigP).ToString();
+        SmallPText.Text = Count(JudgementFamily.SmallP).ToString();
+        GreatText.Text = Count(JudgementFamily.Great).ToString();
+        GoodText.Text = Count(JudgementFamily.Good).ToString();
+        MissText.Text = Count(JudgementFamily.Miss).ToString();
         var duration = _audioReady ? _audio.Duration : _session?.Chart.Duration ?? 0;
         Progress.SetTime(time);
         TimeText.Text = $"{FormatTime(time, true)} / {FormatTime(duration)}";
@@ -800,7 +800,8 @@ public sealed partial class MainWindow : Window
         PlanSummary.IsVisible = algorithm && GeneratedPlan != null;
         if (GeneratedPlan is { } plan)
         {
-            PlanScore.Text = $"{plan.Results.Count - plan.Errors.Count} / {plan.Chart.Notes.Count}";
+            var rank = plan.IsApPlus ? "AP+  " : plan.IsAp ? "AP  " : "";
+            PlanBigPText.Text = $"{rank}{plan.BigPCount} / {plan.Chart.Notes.Count}";
             PlanGaps.Text = plan.Gaps.Count.ToString();
         }
         var logPath = _inputLog == null ? null : _sessionLogPath ?? _settings.InputLogPath;
@@ -817,15 +818,15 @@ public sealed partial class MainWindow : Window
                 $"{x.Time:F4}s  {x.Channel} {x.Area} {(x.IsDown ? "ON" : "OFF")}  {x.Source}"))
             : "尚无输入";
         ResultDetails.Text = _session?.LastEvent is { } result
-            ? $"#{result.Note.Id} {result.Note.Kind} · {JudgementDisplay.Label(result.Grade)} {JudgementDisplay.Timing(result)}\n" +
+            ? $"#{result.Note.Id} {JudgementDisplay.NoteLabel(result.Note)} · {JudgementDisplay.Label(result.Grade)} {JudgementDisplay.Timing(result)}\n" +
               $"判定 {result.Time:F4}s · {result.TimingKind}" +
               (result.DifferenceSeconds is { } diff ? $" · 偏差 {diff * 1000:+0.00;-0.00;0.00} ms" : "") +
               (string.IsNullOrEmpty(result.Reason) ? "" : $"\n{result.Reason}")
             : "尚无判定";
-        SlideProgressText.Text = _session?.SlideTrace.Count > 0
+        StarProgressText.Text = _session?.SlideTrace.Count > 0
             ? string.Join("\n", _session.SlideTrace.TakeLast(6).Select(x =>
                 $"{x.Time:F4}s #{x.NoteId} 段{x.Segment + 1} 路{x.Branch + 1} 剩余{x.RemainingAreas} {x.Reason}"))
-            : "尚无 Slide 进度";
+            : "尚无星星进度";
     }
 
     private async void OpenFolder_Click(object? sender, RoutedEventArgs e)

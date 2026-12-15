@@ -6,6 +6,16 @@ namespace MaiPlay.Tests;
 
 public sealed class GameplayFeedbackTests
 {
+    [Fact]
+    public void DiagnosticsDistinguishBigPFromSmallPAndStarHeadsFromPaths()
+    {
+        Assert.Equal("大P", JudgementDisplay.Label(AchievementGrade.Perfect));
+        Assert.Equal("小P 2nd", JudgementDisplay.Label(AchievementGrade.LatePerfect2nd));
+        Assert.Equal("小P 3rd", JudgementDisplay.Label(AchievementGrade.FastPerfect3rd));
+        Assert.Equal("星头", JudgementDisplay.NoteLabel(new() { Kind = NoteKind.Tap, IsStar = true }));
+        Assert.Equal("绝赞星星", JudgementDisplay.NoteLabel(new() { Kind = NoteKind.Slide, IsBreak = true }));
+    }
+
     [Theory]
     [InlineData(AchievementGrade.Perfect, "tap_perfect.wav", "judge_text_cPerfect.png")]
     [InlineData(AchievementGrade.FastPerfect3rd, "tap_perfect.wav", "judge_text_perfect.png")]

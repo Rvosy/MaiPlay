@@ -15,7 +15,7 @@ public sealed class HumanWifiSweepTests
         var text = $"({bpm}){{32}}{start}w{Key(4)}[2:1],{string.Join(',', taps)},{start}b,E";
         var chart = SimaiParser.ParseChart(text, first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}:{e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}:{e.Grade}")));
         Assert.Empty(plan.Gaps);
         var tail = chart.Notes.Where(n => n.Kind == NoteKind.Tap).TakeLast(2).ToArray();
         Assert.Contains(plan.Strokes, s => s.NoteId == tail[0].Id && s.Technique == HandTechnique.Rotation);

@@ -41,7 +41,7 @@ public static partial class HumanPlanner
             var travel = RotationAngle(start, point, direction) * CabinetGeometry.ButtonRadius *
                 model.Geometry.JudgementRadiusMillimeters / model.MaxSpeedMillimetersPerSecond;
             var hit = Math.Max(at, prev.Start + travel + Epsilon);
-            if (hit > at + HeadJudgements.TapCriticalWindow) continue;
+            if (hit > at + HeadJudgements.TapBigPWindow) continue;
             var target = new HandFrame(hit, point, Fingers(point, InputChannel.Button));
             var arc = new HandFrame[(int)Math.Ceiling((hit - prev.Start) * PlaybackSession.LogicHz)];
             SweepArc(arc, start, prev.Start, target, direction, InputChannel.Button);

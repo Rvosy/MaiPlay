@@ -233,7 +233,7 @@ public sealed class HandCollisionTests
         HandTrack[] tracks = [new(HandSide.Left, [new(0, default, Button), new(1, default, [])])];
         PlaybackEvent[] results = [new(PlaybackEventKind.Perfect, chart.Notes[0], 0)];
         var plan = new HandPlan(chart, tracks, new HandReplay(tracks), [], results, 101, 3, []);
-        Assert.True(plan.AllCriticalPerfect);
+        Assert.True(plan.IsDxScoreMax);
         Assert.False(plan.IsExecutable);
 
         var metrics = Model().Analyze(tracks);

@@ -62,7 +62,7 @@ public sealed class WifiPalmPlannerTests
     {
         var chart = Parse(start, duration);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source} {e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source} {e.Grade}")));
         Assert.Empty(plan.Gaps);
         var strokes = plan.Strokes.Where(s => s.Technique == HandTechnique.Slide).ToArray();
         Assert.Equal(2, strokes.Length);

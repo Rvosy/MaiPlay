@@ -30,13 +30,13 @@ MP3 的界面时长采用 Windows 解码器报告的 PCM 长度，可能包含�
 | --- | --- |
 | 普通 Tap / 星头 | Perfect 各档 `tap_perfect.wav`，Great 各档 `tap_great.wav`，Good `tap_good.wav` |
 | EX Tap / Hold 头 | `tap_ex.wav` |
-| Break Tap / Hold 头 | `break_tap.wav`，仅 CP 叠加 `break.wav`（Break 优先于 EX） |
+| Break Tap / Hold 头 | `break_tap.wav`，仅大P叠加 `break.wav`（Break 优先于 EX） |
 | Hold 头 / 尾 | 头按上述标记；尾按最终等级的普通 Tap 声音，不重放 Break/EX 头音 |
 | 普通 Touch | `touch.wav`；Break Touch 按 Break Tap |
 | TouchHold 头 / 持续 / 尾 | 真实头判只启动 riser；尾按最终等级的普通 Tap 声音。理想 Auto Play 保留上游头部 Tap 声音 |
 | Firework Touch / TouchHold 的成功判定 | 额外 `touch_hanabi.wav`；真实 TouchHold 在尾判触发；理想 Auto Play 按上游调用在头尾触发 |
 | Slide / Wifi 实际首次推进（Auto 为开始移动） | `slide.wav`；Break 轨迹使用 `slide_break_start.wav` |
-| Break Slide / Wifi 完成 | 仅 CP 播放 `slide_break_slide.wav` + `break.wav` |
+| Break Slide / Wifi 完成 | 仅大P播放 `slide_break_slide.wav` + `break.wav` |
 | 普通 Slide / Wifi 完成 | 没有额外音效 |
 | Great / Good / Miss | 判定时播放 1.5 秒短笑声。Great 和 Good 保留原击打声，Miss 不播放击打声 |
 

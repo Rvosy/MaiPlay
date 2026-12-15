@@ -327,7 +327,7 @@ public sealed class HumanRepetitionPlanningTests
 
     private static void Verify(HandPlan plan)
     {
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade} ({e.DifferenceSeconds:F4})")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade} ({e.DifferenceSeconds:F4})")));
         Assert.Empty(plan.Gaps);
         Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
         var session = new PlaybackSession(plan.Chart, PlayMode.Algorithm, plan.Replay.Events);

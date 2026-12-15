@@ -25,7 +25,7 @@ public sealed class SweepRelayTailTests
         var chart = SimaiParser.ParseChart("(102){#" + interval.ToString("R", CultureInfo.InvariantCulture) + "}" +
             string.Join(',', buttons) + ",E", first: 23.921568627461006);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Id}/{e.Note.Source}: {e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Id}/{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);
         Assert.Equal(count, plan.Results.Count);
         Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
@@ -37,7 +37,7 @@ public sealed class SweepRelayTailTests
         var chart = SimaiParser.ParseChart("(102){96}1,2,3,4,5,6,7,8,1b,E", first: 23.921568627461006);
         var model = new HumanMotionModel(maxSpeedMillimetersPerSecond: 1500, preferredSpeedMillimetersPerSecond: 1000);
         var plan = HumanPlanner.Plan(chart, new HumanPlannerOptions { MotionModel = model });
-        Assert.False(plan.AllCriticalPerfect);
+        Assert.False(plan.IsDxScoreMax);
         Assert.NotEmpty(plan.Gaps);
         Assert.Equal(0, model.Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
     }

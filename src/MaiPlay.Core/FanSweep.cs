@@ -103,7 +103,7 @@ internal static class FanSweep
         token.ThrowIfCancellationRequested();
         if (plan.Diagnostics is null) return plan;
         plan = ShareAdjacentTails(plan, model, token);
-        if (plan.AllCriticalPerfect) return plan;
+        if (plan.IsDxScoreMax) return plan;
         var linked = plan.Diagnostics!.SlideConnections.SelectMany(c => new[] { c.PreviousId, c.NextId }).ToHashSet();
         var groups = plan.Chart.Notes.Where(n => n.Kind == NoteKind.Slide)
             .GroupBy(n => Math.Round(n.SlideStartTime, 7)).OrderBy(g => g.Key)
@@ -122,9 +122,9 @@ internal static class FanSweep
             if (improved == plan) continue;
             plan = improved;
             linked.Add(b.Id);
-            if (plan.AllCriticalPerfect) break;
+            if (plan.IsDxScoreMax) break;
         }
-        return plan.AllCriticalPerfect ? plan : AlternateEntries(plan, model, token);
+        return plan.IsDxScoreMax ? plan : AlternateEntries(plan, model, token);
     }
 
     private static HandPlan TrySweep(HandPlan plan, ChartNote a, ChartNote b, HumanMotionModel model,
@@ -146,7 +146,7 @@ internal static class FanSweep
         if (old.Any(s => s.Hand != hand)) return plan;
 
         // 只有这两轨自身未解，或实际的 A 区触摸抢走了另一手的复打，才值得改变正攻手顺。
-        // A 区也可能在 CP 窗内抢先消耗一拍，让原外键提前触发再下一拍。
+        // A 区也可能在大P判定窗内抢先消耗一拍，让原外键提前触发再下一拍。
         var repeated = plan.Results.Where(e => buttons.Any(s => s.NoteId == e.Note.Id)).ToArray();
         if (!plan.Errors.Any(e => Slide(e.Note.Id)) && repeated.All(e => e.Grade == AchievementGrade.Perfect))
             return plan;

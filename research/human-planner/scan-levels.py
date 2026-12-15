@@ -73,8 +73,9 @@ def summarize(chart, manifest, directory, process_record):
         require(note['kind'] == location['kind'] and abs(note['time'] - location['time']) <= 1e-9,
                 f'Result note {note_id} kind or onset differs from parsed chart')
     errors = [note for note in result['results'] if note['grade'] != 'Perfect']
-    require(result['allCriticalPerfect'] == (not errors), 'AllCriticalPerfect disagrees with result grades')
-    expected_exit = 0 if result['allCriticalPerfect'] else 2
+    dx_score_max = result.get('isDxScoreMax', result.get('allCriticalPerfect'))
+    require(dx_score_max == (not errors), 'isDxScoreMax disagrees with result grades')
+    expected_exit = 0 if result.get('isSolved', dx_score_max) else 2
     require(process_record['processExitCode'] == expected_exit,
             f'Process exit {process_record["processExitCode"]} disagrees with expected {expected_exit}')
     error_ids = {note['id'] for note in errors}
@@ -241,7 +242,7 @@ def write_markdown(report, directory):
               '排序依次为非 CP 数、错误簇数、谱面路径、难度编号，均升序；进程或校验错误排在最后。'
               '完整排行保留零错误谱面。错误少只是调查顺序，不代表问题容易修复。', '',
               '结果数量、唯一音符编号、音符类型与起始时刻均与冻结解析器导出的谱面记录比对；'
-              '同时检查源谱、Core、原始结果与轨迹 SHA-256，以及进程退出码与 AllCriticalPerfect。'
+              '同时检查源谱、Core、原始结果与轨迹 SHA-256，以及进程退出码、已解状态与 DX 分理论值。'
               '运动诊断保留速度限制违例和逐谱峰值速度；它们按当前输入模型计算，不代表实机人体测量。', '',
               '## 非 CP 类型', '', '| 音符类型 | 数量 |', '|---|---:|']
     lines += [f'| {cell(kind)} | {count} |' for kind, count in summary['errorKinds'].items()]

@@ -19,7 +19,7 @@ public sealed class SweepMaskedButtonTests
             : $"(158){{8}}{Key(1)}{Key(2)},{Pair(3)},{Pair(5)},{Pair(7)},E";
         var chart = SimaiParser.ParseChart(text, first: first);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}/{e.Reason}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}/{e.Reason}")));
         Assert.Empty(plan.Gaps);
         Assert.Equal(0, new HumanMotionModel().Analyze(plan.Tracks, plan.Strokes).SpeedLimitViolations);
 

@@ -9,7 +9,7 @@ public sealed class ContactProfilePlannerTests
     {
         var chart = SimaiParser.ParseChart("(120)C,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         var pose = ContactPose(plan, Assert.Single(plan.Strokes));
         Assert.Equal(4, pose.Contacts.Count);
         Assert.All(pose.Contacts, contact =>
@@ -28,7 +28,7 @@ public sealed class ContactProfilePlannerTests
     {
         var chart = SimaiParser.ParseChart($"(120){{#0.1}}{touch},{{#1}}{next},C,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         Assert.Empty(plan.Gaps);
         var hit = Assert.Single(plan.Results, e => e.IsFinal && e.Note.Source == next);
         Assert.Equal(AchievementGrade.Perfect, hit.Grade);
@@ -43,7 +43,7 @@ public sealed class ContactProfilePlannerTests
     {
         var chart = SimaiParser.ParseChart("(120)1/2,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, Explain(plan));
+        Assert.True(plan.IsDxScoreMax, Explain(plan));
         Assert.Equal(2, plan.Strokes.Select(s => s.Hand).Distinct().Count());
         foreach (var stroke in plan.Strokes)
         {

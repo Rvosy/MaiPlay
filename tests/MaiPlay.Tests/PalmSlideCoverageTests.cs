@@ -10,7 +10,7 @@ public sealed class PalmSlideCoverageTests
         var touches = string.Join('/', Enumerable.Range(1, 8).SelectMany(i => new[] { $"B{i}", $"E{i}" }));
         var chart = SimaiParser.ParseChart($"(120){{#0.333333333333}}1w5[0.333333333333##0.166666666667],{{#0.003472222222}}1b/{touches},Cf,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);
         var wifi = chart.Notes.Single(n => n.Kind == NoteKind.Slide);
         Assert.Equal(2, plan.Strokes.Where(s => s.NoteId == wifi.Id).Select(s => s.Hand).Distinct().Count());
@@ -28,7 +28,7 @@ public sealed class PalmSlideCoverageTests
         var slides = reverse ? "7-2[0.5##0.4]/3-6[0.5##0.4]" : "2-7[0.5##0.4]/6-3[0.5##0.4]";
         var chart = SimaiParser.ParseChart($"(120){{#0.7}}{slides},C,E", first: 1);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.Empty(plan.Gaps);
         var touch = chart.Notes.Single(n => n.Kind == NoteKind.Touch);
         var judged = plan.Results.Single(e => e.Note.Id == touch.Id);
@@ -54,7 +54,7 @@ public sealed class PalmSlideCoverageTests
     {
         var chart = SimaiParser.ParseChart("(120){#0.7}1?-5[0.5##0.4]/1?-5[0.52##0.4]/8h[#1.5],C,E", first: 1.003);
         var plan = HumanPlanner.Plan(chart);
-        Assert.True(plan.AllCriticalPerfect, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
+        Assert.True(plan.IsDxScoreMax, string.Join("; ", plan.Errors.Select(e => $"{e.Note.Source}: {e.Grade}")));
         Assert.True(plan.IsSolved);
         Assert.Contains(plan.Strokes, s => s.Technique == HandTechnique.Slide);
         var coveredSlides = chart.Notes.Where(n => n.Kind == NoteKind.Slide &&
