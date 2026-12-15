@@ -231,7 +231,7 @@ public sealed class CameraTests
             var front = Draw("front-play");
             Assert.False(front.SequenceEqual(overShoulder));
             field.Layout = ViewLayout.Flat;
-            Assert.True(flat.SequenceEqual(Draw("returned")));
+            AssertSameScene(flat, Draw("returned"), 868, exact: true);
             Assert.Equal(before, (session.Time, session.Completed, session.Missed, session.DXScore, session.InputHistory.Count));
             field.Layout = ViewLayout.ThirdPerson;
             field.Session = new PlaybackSession(chart, PlayMode.AutoPlay);

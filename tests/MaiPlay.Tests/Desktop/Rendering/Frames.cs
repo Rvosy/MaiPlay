@@ -10,7 +10,7 @@ internal static class Frames
     public static bool Export => !string.IsNullOrWhiteSpace(Output);
 
     // ANGLE 在相同场景的重复绘制中偶尔会出现一个色阶的舍入差异。
-    internal static void AssertSameScene(byte[] expected, byte[] actual, int? width = null)
+    internal static void AssertSameScene(byte[] expected, byte[] actual, int? width = null, bool exact = false)
     {
         Assert.Equal(expected.Length, actual.Length);
         var count = 0;
@@ -23,7 +23,7 @@ internal static class Frames
         for (var i = 0; i < expected.Length; i++)
         {
             var difference = Math.Abs(expected[i] - actual[i]);
-            if (difference <= 1) continue;
+            if (difference == 0 || !exact && difference == 1) continue;
             count++;
             if (difference > peak) (peak, maxAt) = (difference, i);
             if (width is not { } w) continue;
@@ -35,7 +35,7 @@ internal static class Frames
         }
         if (count == 0) return;
         var bounds = width == null ? "" : $"，范围 ({xMin},{yMin})–({xMax},{yMax})";
-        Assert.Fail($"{count} 个通道差异超过 1 个色阶{bounds}，最大差异 {peak}，" +
+        Assert.Fail($"{count} 个通道差异超过 {(exact ? 0 : 1)} 个色阶{bounds}，最大差异 {peak}，" +
             $"字节 {maxAt} 由 {expected[maxAt]} 变为 {actual[maxAt]}。");
     }
 

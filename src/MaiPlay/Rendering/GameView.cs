@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using MaiPlay.Core;
 using MaiPlay.Skins;
 
@@ -74,6 +75,7 @@ public sealed partial class GameView : Control
     private Func<double, PlayerPose>? _motion;
     private readonly ReplayScene _scene = new();
     private readonly List<ChartNote> _visible = [];
+    private readonly TextLayout?[] _arenaLabels = new TextLayout?[9];
     private double[] _deadlines = [];
     private readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromSeconds(1d / 24) };
     private readonly System.Diagnostics.Stopwatch _idleClock = new();
@@ -229,6 +231,8 @@ public sealed partial class GameView : Control
         _idle.Stop();
         _idleClock.Reset();
         _scene.Dispose();
+        foreach (var label in _arenaLabels) label?.Dispose();
+        Array.Clear(_arenaLabels);
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -289,7 +293,7 @@ public sealed partial class GameView : Control
         if (Chart is null) return;
 
         // Tracks and guide rings sit behind note bodies; judgements sit above them.
-        Text(context, "达成率", new Point(0, -.32), .20, MutedBrush);
+        DrawArenaLabel(context, 0, new Point(0, -.32));
         Text(context, Session?.Achievement.DisplayText ?? "—", new Point(0, .13), .48, Brushes.White);
         _visible.Clear();
         var (first, end) = NoteRange();
@@ -337,7 +341,7 @@ public sealed partial class GameView : Control
         for (var i = 1; i <= 8; i++)
         {
             if (flat)
-                Text(context, i.ToString(), RingPosition(i, 5.34), .2, MutedBrush);
+                DrawArenaLabel(context, i, RingPosition(i, 5.34));
             var a = RingPosition(i, 4.67); var b = RingPosition(i, 4.91);
             context.DrawLine(TickPen, a, b);
         }
@@ -351,9 +355,18 @@ public sealed partial class GameView : Control
     }
     private static double Angle(int button) => Math.PI / 8 + (button - 1) * Math.PI / 4;
     private static Point World(ChartPoint p) => new(p.X * NoteMotion.RingRadius, p.Y * NoteMotion.RingRadius);
+    private static readonly Typeface PlayfieldTypeface = new("Segoe UI, Microsoft YaHei UI, PingFang SC, Heiti SC");
+
+    // 固定文字共用已排版的字形，切换视角和逐帧绘制时不必再次选择回退字体。
+    private void DrawArenaLabel(DrawingContext context, int button, Point center)
+    {
+        var label = _arenaLabels[button] ??= new TextLayout(button == 0 ? "达成率" : button.ToString(),
+            PlayfieldTypeface, .20, MutedBrush);
+        label.Draw(context, new Point(center.X - label.Width / 2, center.Y - label.Height / 2));
+    }
+
     private static FormattedText Label(string value, double size, IBrush brush) =>
-        new(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI, Microsoft YaHei UI, PingFang SC, Heiti SC"), size, brush);
+        new(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, PlayfieldTypeface, size, brush);
     private static void Text(DrawingContext context, string value, Point center, double size, IBrush brush) =>
         Text(context, Label(value, size, brush), center);
     private static void Text(DrawingContext context, FormattedText text, Point center) =>
