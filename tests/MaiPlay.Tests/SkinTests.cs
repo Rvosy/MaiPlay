@@ -590,7 +590,7 @@ public sealed class SkinTests
         var host = new Window { Width = 960, Height = 720, Background = window.Background, SystemDecorations = SystemDecorations.None };
         try
         {
-            var folder = profile.CreateSubdirectory("011663_Tempo");
+            var folder = profile.CreateSubdirectory("Tempo");
             File.WriteAllText(Path.Combine(folder.FullName, "maidata.txt"), """
                 &title=Tempo
                 &artist=MaiPlay
@@ -611,7 +611,6 @@ public sealed class SkinTests
             var field = window.FindControl<GameView>("Playfield")!;
             var cover = Assert.IsType<Bitmap>(image.Source);
             Assert.Same(cover, field.Cover);
-            Assert.Equal("11663", Text("SongIdText"));
             Assert.Equal("BEYOND THE MEMORiES", Text("DesignerText"));
             Assert.Equal("88.8–180", Text("BpmText"));
             foreach (var view in new[] { "DualButton", "FlatButton", "ThirdPersonButton", "FirstPersonButton" })
@@ -641,7 +640,6 @@ public sealed class SkinTests
             Assert.Null(field.Cover);
             Assert.True(window.FindControl<PathIcon>("CoverPlaceholder")!.IsVisible);
             Assert.Equal("—", Text("DesignerText"));
-            Assert.Equal("—", Text("SongIdText"));
             Assert.Equal("160", Text("BpmText"));
         }
         finally

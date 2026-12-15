@@ -84,23 +84,7 @@ public static class SimaiParser
             audio = audioFiles.FirstOrDefault(p => Path.GetFileNameWithoutExtension(p).Equals("track", StringComparison.OrdinalIgnoreCase));
             if (audio == null && audioFiles.Length == 1) audio = audioFiles[0];
         }
-        return new(directory, chartPath, audio, title, artist, charts.OrderBy(c => c.Difficulty).ToArray())
-        {
-            SongId = ReadSongId(fields, directory)
-        };
-    }
-
-    private static string? ReadSongId(Dictionary<string, string> fields, string directory)
-    {
-        foreach (var key in new[] { "songid", "song_id", "id" })
-            if (fields.TryGetValue(key, out var id) && id.Length > 0) return id;
-
-        // 转换曲库使用「编号_曲名」，原始曲目目录使用 music 加编号。
-        var folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
-        var match = Regex.Match(folder, @"^(?:music([0-9]+)$|([0-9]+)_)", RegexOptions.IgnoreCase);
-        if (!match.Success) return null;
-        var number = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
-        return number.TrimStart('0') is { Length: > 0 } digits ? digits : "0";
+        return new(directory, chartPath, audio, title, artist, charts.OrderBy(c => c.Difficulty).ToArray());
     }
 
     public static Chart ParseChart(string text, double first = 0, string title = "Untitled", string artist = "",

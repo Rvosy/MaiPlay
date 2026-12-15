@@ -52,10 +52,7 @@ public sealed record Chart(string Title, string Artist, string Designer, int Dif
 }
 
 public sealed record Song(string Directory, string ChartPath, string? AudioPath, string Title,
-    string Artist, IReadOnlyList<Chart> Charts)
-{
-    public string? SongId { get; init; }
-}
+    string Artist, IReadOnlyList<Chart> Charts);
 
 public sealed record PlaybackEvent(PlaybackEventKind Kind, ChartNote Note, double Time)
 {

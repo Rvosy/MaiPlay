@@ -212,7 +212,6 @@ public sealed partial class MainWindow : Window
             if (_closed) return;
             _musicPath = song.AudioPath;
             SetCover(LoadCover(song.Directory));
-            ShowMetadata(SongIdText, song.SongId);
             SongTitle.Text = song.Title;
             SongSubtitle.Text = song.Artist;
             ToolTip.SetTip(SongTitle, song.ChartPath);

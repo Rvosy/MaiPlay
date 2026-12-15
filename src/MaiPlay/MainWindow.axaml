@@ -62,22 +62,13 @@
                       <TextBlock x:Name="SideSongTitle" Classes="section" Text="{Binding #SongTitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongTitle.Text}" />
                       <TextBlock Classes="caption" Text="{Binding #SongSubtitle.Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SongSubtitle.Text}" />
                     </StackPanel>
-                    <StackPanel x:Name="SongMetadata" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,3,0,0" VerticalAlignment="Center">
-                      <Grid ColumnDefinitions="26,*" Height="20" ColumnSpacing="6">
-                        <TextBlock Text="谱师" Classes="caption" />
-                        <TextBlock x:Name="DesignerText" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
-                      </Grid>
-                      <WrapPanel ItemWidth="100" ItemHeight="20">
-                        <Grid ColumnDefinitions="26,*" ColumnSpacing="6">
-                          <TextBlock Text="BPM" Classes="caption" />
-                          <TextBlock x:Name="BpmText" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
-                        </Grid>
-                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-                          <TextBlock Text="歌曲 ID" Classes="caption" />
-                          <TextBlock x:Name="SongIdText" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
-                        </Grid>
-                      </WrapPanel>
-                    </StackPanel>
+                    <Grid x:Name="SongMetadata" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,3,0,0" VerticalAlignment="Center"
+                          ColumnDefinitions="26,*" RowDefinitions="20,20" ColumnSpacing="6">
+                      <TextBlock Text="谱师" Classes="caption" />
+                      <TextBlock x:Name="DesignerText" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
+                      <TextBlock Grid.Row="1" Text="BPM" Classes="caption" />
+                      <TextBlock x:Name="BpmText" Grid.Row="1" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Text="—" />
+                    </Grid>
                   </Grid>
                   <Border Height="1" Background="{StaticResource Line}" Margin="0,0,0,3" />
                   <Grid ColumnDefinitions="*,Auto">

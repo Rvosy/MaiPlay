@@ -145,8 +145,7 @@ def main():
         version_id=root.findtext('AddVersion/id');version_name=versions[version_id]
         directory=song_directory(songid,root.findtext('name/str',''),version_id,version_name)
         dest=args.output/directory;dest.mkdir(parents=True,exist_ok=True)
-        fields=['&title='+root.findtext('name/str',''),'&artist='+root.findtext('artistName/str',''),
-                '&songid='+str(int(songid)),'&first=0']
+        fields=['&title='+root.findtext('name/str',''),'&artist='+root.findtext('artistName/str',''),'&first=0']
         record={'id':songid,'directory':directory,'versionId':version_id,'version':version_name,'title':root.findtext('name/str'),'source':str(xml),'cue':root.findtext('cueName/id'),'charts':[],'errors':[]}
         for i,entry in enumerate(root.findall('notesData/Notes')):
             name=entry.findtext('file/path',''); ma=xml.parent/name
