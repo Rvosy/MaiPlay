@@ -27,7 +27,8 @@ public sealed partial class MainWindow
 
     private async Task GeneratePlanAsync()
     {
-        if (_session is null || _planning != null || _loading) return;
+        if (_session is null || _planning != null || _loading ||
+            DifficultyPicker.SelectedItem is not DifficultyChoice choice) return;
         Pause();
         var chart = _session.Chart;
         using var cancellation = new CancellationTokenSource();
@@ -36,7 +37,9 @@ public sealed partial class MainWindow
         ClearError();
         try
         {
-            var generated = await Task.Run(() =>
+            // 只在切回同一份谱面后点击「计算手顺」时复用。重新计算始终运行求解器。
+            var cached = _generated == null && _inputLog == null ? choice.Plans.GetValueOrDefault(chart) : null;
+            var generated = cached ?? await Task.Run(() =>
             {
                 var result = HumanPlanner.Plan(chart, cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
@@ -47,6 +50,7 @@ public sealed partial class MainWindow
             }, cancellation.Token);
             if (_closed || _planning != cancellation || cancellation.IsCancellationRequested || _session?.Chart != chart) return;
             _planning = null;
+            choice.Plans[chart] = generated;
             _generated = generated;
             var plan = generated.Plan;
             _inputLog = null;
@@ -116,6 +120,8 @@ public sealed partial class MainWindow
 
     private void ClearInputLog_Click(object? sender, RoutedEventArgs e)
     {
+        if (_session != null && DifficultyPicker.SelectedItem is DifficultyChoice choice)
+            choice.Plans.Remove(_session.Chart);
         _generated = null;
         _inputLog = null;
         _settings.InputLogPath = null;

@@ -217,18 +217,15 @@ public sealed partial class MainWindow
     private sealed class DifficultyChoice(Chart chart)
     {
         public Chart Chart { get; } = chart;
-        private ChartMirror _mirror;
-        private Chart _active = chart;
+        private readonly Dictionary<ChartMirror, Chart> _charts = new();
+        public Dictionary<Chart, GeneratedPlayback> Plans { get; } = new(ReferenceEqualityComparer.Instance);
 
         // 切换模式或应用计算结果会重新配置会话，须复用计算手顺时的谱面实例。
         public Chart ForMirror(ChartMirror mirror)
         {
-            if (mirror != _mirror)
-            {
-                _active = Chart.Mirror(mirror);
-                _mirror = mirror;
-            }
-            return _active;
+            if (!_charts.TryGetValue(mirror, out var active))
+                _charts.Add(mirror, active = Chart.Mirror(mirror));
+            return active;
         }
 
         public override string ToString() => $"{Chart.DifficultyName}  ·  {Chart.Level}";

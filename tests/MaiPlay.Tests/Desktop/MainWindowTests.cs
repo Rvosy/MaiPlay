@@ -327,6 +327,7 @@ public sealed class MainWindowTests
         Assert.Equal("AP+", window.FindControl<TextBlock>("PlanApText")!.Text);
         Assert.Equal("2 / 2", window.FindControl<TextBlock>("PlanCriticalPerfectText")!.Text);
         Assert.Contains(field.HandReplay!.Events, e => e.IsDown && e.Area == "4" && e.Channel == InputChannel.Button);
+        var verticalReplay = field.HandReplay;
         picker.SelectedIndex = 2;
         Assert.False(field.HasHandMotion);
         Assert.Equal("计算手顺", calculate.Content);
@@ -338,6 +339,18 @@ public sealed class MainWindowTests
         window.FindControl<ComboBox>("DifficultyPicker")!.SelectedIndex = 0;
         picker.SelectedIndex = 0;
         Assert.Same(original, field.Chart);
+        picker.SelectedIndex = 1;
+        Assert.False(field.HasHandMotion);
+        await CalculateAsync(calculate);
+        Assert.Same(verticalReplay, field.HandReplay);
+        await CalculateAsync(calculate);
+        Assert.NotSame(verticalReplay, field.HandReplay);
+        var recalculated = field.HandReplay;
+        window.FindControl<Button>("ClearInputButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.False(field.HasHandMotion);
+        await CalculateAsync(calculate);
+        Assert.NotNull(field.HandReplay);
+        Assert.NotSame(recalculated, field.HandReplay);
     }
 
     [AvaloniaFact]
