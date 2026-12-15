@@ -8,7 +8,7 @@
 - [MajdataPlay-Skins](https://github.com/TeamMajdata/MajdataPlay-Skins)，commit `f1ea03c5ea785719c83351c64141ce379c48f5d5`。
 - 资源加载：`CustomSkin.cs`、`SkinManager.cs`；组合/状态：`TapDrop`、`HoldDrop`、`TouchDrop`、`TouchHoldDrop`、`SlideDrop`、`WifiDrop`、`SlideOK`、`TouchBorder`；坐标和对象变换：`NoteHelper` 及 `Assets/Prefabs/Game`。
 
-## 已实现的资源行为
+## 资源加载与显示
 
 | 资源 | 播放时的组合与状态 |
 | --- | --- |
@@ -40,7 +40,7 @@ dotnet test tests/MaiPlay.Tests -c Release --filter FullyQualifiedName~SkinTests
 
 存在参考目录时，测试在 `artifacts/gameplay-validation/skins` 输出两个模式的 40 张组合帧；`motion` 输出流速 3 / 7.5 / 12 的 15 张出现阶段帧。若本地还有用户提供的 `.reference/acceptance`，另对 Mutation、パラマウント☆ショータイム！！、Blew Moon、System “Z” 四首 Master × 五包生成 20 张代表性帧。0.2.0 新增手写输入在矢量与五套皮肤下的过程/判定帧，输出至 `artifacts/gameplay-validation/input-feedback`。实际检查范围见[0.2.0 验收记录](GAMEPLAY-VALIDATION.md)，旧版图像仍保留在原目录。额外的四套参考皮肤和验收歌曲不进入源码或发布包；没有参考目录时，相关分支不执行。截图测试验证可解码、可组合、可实际绘制，不是与 Unity 的逐像素回归比较。
 
-## 仍然存在的差异
+## 兼容性差异
 
 Avalonia 使用原素材合成，不运行 Unity Shader、Animator、ParticleSystem。Break 的 GPU 发光/闪烁、判定动画曲线和原粒子并未逐像素复刻，打击反馈使用简洁的圆环/烟花。普通 Slide 的星星和轨道共用上游 prefab 采样折线；箭头显示间距与旋转仍由本项目绘制，详见 [Slide 沿轨速度与采样](CHART-COMPATIBILITY.md#slide-沿轨速度与采样)。
 

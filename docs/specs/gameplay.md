@@ -6,7 +6,7 @@
 
 MaiPlay 是本地 Simai 游玩器。实际游玩的输入由程序提供，判定、音符状态、成绩、画面和音效按输入结果运行。手顺求解器输出双手轨迹，经接触映射进入同一判定器。
 
-现代 DX 规则覆盖 Tap、Hold、Touch、TouchHold、标准 Slide、Wifi、连接与同头分叉 Slide，以及适用的 Break、EX、EACH、TouchGroup 和烟花行为。支持的组合见[谱面兼容范围](../CHART-COMPATIBILITY.md#可读取的谱面)。
+现代 DX 规则覆盖 Tap、Hold、Touch、TouchHold、标准 Slide、Wifi、连接与同头分叉 Slide，以及适用的 Break、EX、EACH、TouchGroup 和烟花行为。支持的组合见[谱面兼容范围](../CHART-COMPATIBILITY.md#谱面语法)。
 
 播放器不支持 Classic 规则、Mine、自定义轨迹、真人设备输入或曲库管理。未支持的语法须明确报错。
 

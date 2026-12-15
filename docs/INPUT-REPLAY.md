@@ -1,18 +1,20 @@
 # 输入日志回放
 
-先打开匹配的歌曲，选择难度和镜像，再到「设置 → 判定与诊断 → 加载输入日志」选 JSON 文件。关闭设置后按空格播放。想改看新生成的动作，直接点「计算手顺」。加载日志只复现操作，右侧的整曲统计和问题列表要重新计算手顺才会出现。
+打开与日志对应的歌曲，选好难度和镜像。在「设置 → 判定与诊断 → 加载输入日志」中选择 JSON 文件，关闭设置后按空格播放。
 
-| 文件 | 能看到什么 |
+播放器会按日志中的操作重新判定。右侧的整曲统计和问题列表只在计算手顺后显示。点「计算手顺」可将回放切换到新生成的手顺。
+
+| 示例文件 | 回放内容 |
 | --- | --- |
 | [hands.json](../samples/HandReplay/hands.json) | 手位、动作、触区和判定。配套歌曲为 [HandReplay](../samples/HandReplay) |
 | [inputs.json](../samples/Gameplay/inputs.json) | 外键和触区的按下、释放，包含有意打错的操作。配套歌曲为 [Gameplay](../samples/Gameplay) |
 | [contacts.json](../samples/Gameplay/contacts.json) | 接触位置、半径和多来源重叠，配合 Gameplay 使用 |
 
-只有 `hands` 记录左右手。单纯的触区输入无法还原手势。导入离线求解结果时请选择 `hands.json`，求解报告 `results.json` 不能当作输入。生成文件和定点预览见[开发指南](guide/development.md#生成并复查一份手顺)。
+只有 `hands` 记录左右手。单纯的触区输入无法还原手势。导入离线求解结果时请选择 `hands.json`，求解报告 `results.json` 不能当作输入。生成文件和定点预览见[开发指南](guide/development.md#手顺导出与复查)。
 
-## 运行样例
+## 判定示例
 
-从仓库根目录启动：
+从源码运行时，在仓库根目录执行以下命令。
 
 ```powershell
 dotnet run --project src/MaiPlay -- samples/Gameplay/maidata.txt --input samples/Gameplay/inputs.json
@@ -24,7 +26,7 @@ dotnet run --project src/MaiPlay -- samples/Gameplay/maidata.txt --input samples
 .\MaiPlay.exe app/samples/Gameplay/maidata.txt --input app/samples/Gameplay/inputs.json
 ```
 
-`--input` 自动选择算法游玩。点击播放后，样例包含下列操作；时间为音乐秒：
+`--input` 会自动切换到算法游玩模式。表中时间从音乐起点算起，单位为秒。
 
 | 时间 | 操作与预期行为 |
 |---|---|
@@ -47,7 +49,7 @@ dotnet run --project src/MaiPlay -- samples/Gameplay/maidata.txt --input samples
 
 设置 → 判定与诊断可以加载或清空 JSON，并查看最近输入、最终判定和 Slide 剩余区。加载和清空都会重新开始。打开设置先暂停，关闭后继续保持暂停。开启传感区显示可检查按钮和各 Touch 区的 ON/OFF。
 
-整首样例应有 18 个成功判定、3 个 Miss、0 个剩余音符，达成率 81.0441%，DX 44/63。可用下方的[离线验证](#离线验证和结果)核对。
+整首样例应有 18 个成功判定、3 个 Miss、0 个剩余音符，达成率 81.0441%，DX 44/63。详见[离线验证结果](#离线验证结果)。
 
 ## 双手回放示例
 
@@ -99,7 +101,7 @@ dotnet run --project src/MaiPlay -- samples/HandReplay/maidata.txt --input sampl
 
 ## 手部轨迹格式
 
-`hands` 使用以下结构；定义见 `src/MaiPlay.Core/HandReplay.cs`。以下是特殊技巧的格式示例：一只左手在 1～2 秒覆盖 A7、A8、D8、E8 的圆形掌面近似。
+`hands` 的定义见 `src/MaiPlay.Core/HandReplay.cs`。示例用一个圆近似左手掌面，在第 1～2 秒同时覆盖 A7、A8、D8、E8。
 
 ```json
 {
@@ -128,7 +130,7 @@ dotnet run --project src/MaiPlay -- samples/HandReplay/maidata.txt --input sampl
 
 输入文件大小限制仍由 `InputLog.Load` 持有；展开采样数量由 `HandReplay.MaximumSamples` 限制，避免极长的稀疏轨迹使导入无界展开。手部显示和接触模型没有毫米、腕部姿态或人体碰撞标定，不将回放通过等同于真人可执行。
 
-## 重建示例
+## 示例生成
 
 以下命令会写入示例谱面、配乐和日志，请使用单独的输出目录。它还会在同级目录生成 `HandTechniques`。
 
@@ -138,12 +140,12 @@ dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --hand-samples 
 
 核验结果写入 `artifacts/human-planner-validation/sample-results.json`。可在命令末尾附加本机歌曲目录，生成该曲 Expert 的 `official-expert-hands.json` 和对应的 `.results.json`。
 
-## 离线验证和结果
+## 离线验证结果
 
 ```powershell
 dotnet run --project tests/MaiPlay.GameplayHarness -- samples/Gameplay/maidata.txt samples/Gameplay/inputs.json artifacts/gameplay-validation/sample-results.json
 ```
 
-省略输入文件时运行无输入。Harness 对谱面内每个难度输出最终成绩、全部过程/判定事件和 Slide 区推进轨迹。结果的 `TimingKind` 区分头判、长音符头判、组继承和 Slide 尾判。长音符最终偏差沿用头判记录；`Reason=head-timeout` 时的 0.15 / 0.3 秒是上游的头判超时标记，不是实测输入偏差。组继承复用成功成员的偏差。Slide 超时无一次可测的尾输入时，偏差为 null，保留失败原因和剩余区数。
+省略输入文件时，程序按全程无操作处理。Harness 对谱面内每个难度输出最终成绩、全部过程/判定事件和 Slide 区推进轨迹。结果的 `TimingKind` 区分头判、长音符头判、组继承和 Slide 尾判。长音符最终偏差沿用头判记录；`Reason=head-timeout` 时的 0.15 / 0.3 秒是上游的头判超时标记，不是实测输入偏差。组继承复用成功成员的偏差。Slide 超时无一次可测的尾输入时，偏差为 null，保留失败原因和剩余区数。
 
 达成率沿用[现有契约](specs/achievement.md)。DX 分数 CP/P/G/Good-Miss 分别为 3/2/1/0；Combo 在成功判定增长，Miss/TooFast 清零。Fast/Late 显示与计数采用上游 `BelowCP`：CP 不显示，其他成功判定按方向统计，零偏差降级和超时 Good 归 Late。每个音符只结算一次。

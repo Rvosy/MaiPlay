@@ -1,6 +1,6 @@
 # 官方谱面转换与验收
 
-MaiPlay 使用 Simai 歌曲目录：`maidata.txt` 保存各难度，`track.ogg` 保存音乐。官方 MA2 先通过本地工具转换，播放器不直接读取游戏资源包。
+MaiPlay 读取 Simai 歌曲目录，其中 `maidata.txt` 保存各难度的谱面，`track.ogg` 保存音乐。播放器无法直接读取游戏资源包，官方 MA2 谱面需先用本地工具转换。
 
 ## 转换后的目录结构
 
@@ -25,7 +25,7 @@ dotnet run --project src/MaiPlay -- ".reference/charts/game-extracted/24_PRiSMPL
 
 MA2 的 CN 连接段按顺序拼成一条轨迹，只在末尾写一次等待与总移动时长。播放器按整条轨迹的采样间隔分配时间。自行编写的 Simai 逐段时长仍然生效。已有的逐段转换文件需要从原始 MA2 重新转换，更新前保留手改谱面。
 
-## 从游戏文件转换
+## MA2 转换
 
 输入目录为本地的 `Sinmai_Data/StreamingAssets`。`A000/music/musicXXXXXX` 下的 `Music.xml` 描述歌曲和难度，同目录的 `.ma2` 保存音符；`A003` 是另一个资源层。音乐在资源层的 `SoundData` 中，通过 `Music.xml` 的 `cueName/id` 关联。不能直接用 DX 谱的歌曲编号猜音乐编号。
 
@@ -44,7 +44,7 @@ python tools/convert_official_charts.py `
 
 音乐从 AWB 解码后转为 OGG，并完整解码检查。相同音乐只转换一次；歌曲目录中的 `track.ogg` 与 `audio/` 缓存使用本地硬链接，共享磁盘内容。单独复制歌曲目录时，它仍是一份普通音频文件。
 
-## 已验证的范围
+## 验收范围
 
 历史验收使用本地 `SDEZ166_nobga` 数据，共 27 个版本、1,512 个普通歌曲条目。转换的 6,190 个难度、2,812,385 个音符全部通过 MaiPlay 加载、Auto Play 完整结算及无输入完整 Miss 结算。未逐首人工检查音画，也未证明全部谱面上的任意输入都与机台判定逐帧一致。
 
