@@ -20,6 +20,10 @@ internal static class GameplayHarness
             return args switch
             {
                 ["--plan" or "--plan-human", var path, var output, ..] => Plan(path, output, args.ElementAtOrDefault(3)),
+                ["--baseline", var suite, var root, var output] => HandRegression.Record(suite, root, output),
+                ["--regress", var baseline] => HandRegression.Compare(baseline),
+                ["--regress", var baseline, var output] => HandRegression.Compare(baseline, output),
+                ["--regress", var baseline, var output, var suite, var root] => HandRegression.Compare(baseline, output, suite, root),
                 ["--batch" or "--batch-human", var level, var root, var output, ..] =>
                     BatchEvaluation.Run(root, output, Difficulty(level), args.ElementAtOrDefault(4)),
                 ["--batch-expert", var root, var output, ..] => BatchEvaluation.Run(root, output, 4, args.ElementAtOrDefault(3)),
@@ -42,6 +46,8 @@ internal static class GameplayHarness
             dotnet run --project tests/MaiPlay.GameplayHarness -- <命令或谱面路径>
               谱面路径 [输入日志.json] [结果.json]
               --plan 谱面路径 输出目录 [难度编号]
+              --baseline 清单.json 曲库目录 新基线目录
+              --regress 基线目录 [新结果目录 [清单.json 曲库目录]]
               --batch 难度编号 曲库目录 输出目录 [上次的 summary.json]
               --hand-samples 输出目录 [附加歌曲路径]
             """);

@@ -20,7 +20,7 @@
 ## 开发与验证
 
 - [开发指南](guide/development.md) · [构建与测试](guide/development.md#构建与测试) · [Windows 便携包](guide/development.md#windows-便携包)
-- [手顺导出与复查](guide/development.md#手顺导出与复查) · [输入格式与采样](INPUT-REPLAY.md#区域日志) · [批量评估](guide/development.md#批量评估)
+- [手顺导出与复查](guide/development.md#手顺导出与复查) · [手顺回归](guide/development.md#手顺回归) · [输入格式与采样](INPUT-REPLAY.md#区域日志) · [批量评估](guide/development.md#批量评估)
 - [Simai 谱面兼容性](CHART-COMPATIBILITY.md) · [皮肤与素材](SKIN-COMPATIBILITY.md) · [音频与音效](AUDIO.md)
 - [MA2 转换与整库验收](OFFICIAL-CHARTS.md) · [水鱼查分器成绩上传](DIVING-FISH.md)
 

@@ -41,6 +41,62 @@ dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- samples/HandRep
 dotnet run --project src/MaiPlay -c Release -- samples/HandReplay --difficulty 4 --input artifacts/hand-demo/hands.json --preview-at 8.245 --preview-name "补星尾"
 ```
 
+## 手顺回归
+
+改动 `HumanPlanner` 时，先跑配置测试，再对照经过复核的整曲手顺。已有本机基线时，从仓库根目录运行以下命令。
+
+```sh
+dotnet test tests/MaiPlay.Tests -c Release
+dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --regress artifacts/regression/high
+```
+
+第二条命令重新求解清单里的每张谱，包含上次已经解出的谱面。终端打印本次结果目录，默认在 `artifacts/regression/` 下按时间新建。先看 `report.md` 中的回退和变化段，再看对应的两版回放。逐谱先导出 `hands.json`，由播放器的输入日志入口重新读回，整曲重判并核对所有最终判定和成绩。即使整曲未解也会保留逐音结果。
+
+### 首次建立基线
+
+在要保留的版本上运行 `--baseline 清单 曲库 新目录`。基线只记录实际结果，允许存在已知失分。外部曲库使用[转换后的歌曲目录](../OFFICIAL-CHARTS.md)，只有内置示例时可以单独执行前两行。
+
+```sh
+dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/samples.json samples artifacts/regression/samples
+dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --regress artifacts/regression/samples
+dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/high.json .reference/charts/game-extracted artifacts/regression/high
+dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/holdout.json .reference/charts/game-extracted artifacts/regression/holdout
+```
+
+| 清单 | 何时运行 | 覆盖范围 |
+|---|---|---|
+| [samples.json](../../tests/HandRegression/samples.json) | 日常测试 | 5 张内置谱面。测试自动核对导出、重判、已解和慢星换手。跨版本对照用保存的基线。 |
+| [high.json](../../tests/HandRegression/high.json) | 每次改手顺 | [高难实谱研究](../../reports/technique-study/alternation.md)的 110 张谱。另检查逐音交互、四键如龙扫和对拍。 |
+| [holdout.json](../../tests/HandRegression/holdout.json) | 阶段验收、发布前 | 12 首独立选曲，覆盖 Basic 至 Master，与高难组无同曲。用 `--regress artifacts/regression/holdout` 单独报告。 |
+
+留出组用于观察改动能否迁移。选曲避开高难组和已有手元研究中的案例，历史扫描可能已经接触这些谱面。若根据某张留出谱调整算法，把它移入回归集，另选未用于调试的谱面补位。小样本不能代表整库。
+
+### 怎样读报告
+
+- `report.md` 按音符编号列出谱面时间、键位、原手顺、当前手顺和判定。相邻编号的打法变化合为一处。分手、外键与内屏、扫键前驱、接触段中点手型、接触覆盖和一笔画接缝分别比较。起止时刻移动至少一个 240 Hz 采样时单列时机变化。扫键带判、对拍第二音和 Touch 组判可能没有独立动作，缺口以回放和求解诊断为准。
+- 变化谱面和有失分的谱面附带定点预览命令。在两个终端分别设置 `at` 并运行各自的预览命令，复看前后衔接。路程、峰速、单手每秒动作峰值、反转次数、交叉时长和三维姿势重叠用于筛选可疑段落。三维重叠列给出采样数和首次出现的秒数，反映近似姿势，不能当作网格相交次数或人体极限。并行耗时仅供参考。
+- `report.json` 供程序读取，逐谱有前后指标、各音变化、现存失分和失败原因。`谱号-难度/snapshot.json` 保存完整动作和逐音判定。原始判定枚举 `Perfect` 对应界面的 Critical Perfect，详见[判定与计分](../specs/achievement.md)。`run.json` 记录路径、清单、规则、运动参数和程序集指纹。谱面正文、手部日志和含本机路径的报告留在本机。
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 运行完整，未检出回退或指定打法失效。仍可能有已知失分和需要复看的打法变化。 |
+| 1 | 运行不完整或基线不可比。如缺谱、重名、源文件变化、音符身份变化、规则或运动尺度不一致、回放异常。逐谱异常不会阻止其他谱面运行。 |
+| 2 | 判定降级、出现新缺口、已解或可执行状态丢失、DX 分或达成率下降、碰撞次数或时长增加、超速段增多，或指定打法检查失败。不同位置的改善与回退分别列出。 |
+
+### 维护清单和基线
+
+清单是 JSON 数组。`song` 填歌曲目录名，转换曲库的 `六位谱号_曲名` 目录填六位谱号。每项指定一个 `difficulty`。例如以下条目要求这一段逐音交替，允许交换起手。
+
+```json
+[
+  {"song": "000803", "difficulty": 6, "checks": [{"kind": "Alternating", "first": 476, "last": 488}]}
+]
+```
+
+`checks` 可省略。编号从 0 开始，含首尾，整段须保持 Critical Perfect。`Alternating` 检查独立击打交互，`PalmPairs` 检查两音一掌且逐掌换手，`FourKeySweeps` 检查两手各扫四键并在中间双押交接，`SlideHandoff` 检查同一条 Slide 离屏后由另一手收尾。只保护经过复核的行为，其他打法保留变化明细。谱号、编号和检查项只在离线工具中使用。
+
+对照命令支持 `--regress 基线目录 新结果目录 清单.json 曲库目录`，可用于另一工作树或曲库迁移。省略最后两项时沿用基线记录的位置。原始目录不会被覆盖。复核通过后可直接将本次结果目录作为下次基线。增删曲目或移除保护项时，先用原清单完成对照，再在认可的版本上为新清单建立新基线。不要在修改后用同一版本临时生成的基线判断改动是否退步。
+
 ## 批量评估
 
 `--batch` 后依次传入难度编号（1～7）、曲库根目录、输出目录。以下命令用内置示例生成报告，再复查其中未完成或出错的谱面。

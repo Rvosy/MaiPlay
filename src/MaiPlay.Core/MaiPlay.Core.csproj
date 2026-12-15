@@ -2,6 +2,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="MaiPlay" />
     <InternalsVisibleTo Include="ArmProbe" />
+    <InternalsVisibleTo Include="MaiPlay.GameplayHarness" />
     <InternalsVisibleTo Include="MaiPlay.Tests" />
   </ItemGroup>
 </Project>

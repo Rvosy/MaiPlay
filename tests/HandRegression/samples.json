@@ -1,0 +1,7 @@
+[
+  {"song": "HandReplay", "difficulty": 4, "checks": [{"kind": "SlideHandoff", "first": 9, "last": 9}]},
+  {"song": "HandTechniques", "difficulty": 4},
+  {"song": "Gameplay", "difficulty": 5},
+  {"song": "Demo", "difficulty": 2},
+  {"song": "Demo", "difficulty": 5}
+]
