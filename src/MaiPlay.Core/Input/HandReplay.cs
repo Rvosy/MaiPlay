@@ -27,7 +27,7 @@ public sealed class HandReplay
     public const int MaximumSamples = 1_000_000;
     private readonly Dictionary<HandSide, HandTrack> _tracks;
     private readonly Dictionary<string, HandSide> _sourceHands = new(StringComparer.Ordinal);
-    private readonly Dictionary<(HandSide Hand, string Part), string> _sources = new();
+    private readonly Dictionary<(HandSide Hand, string Part), (string Name, int Slot, double Delay)> _sources = new();
     public IReadOnlyList<HandSide> Hands { get; }
     public IReadOnlyList<InputEvent> Events { get; }
 
@@ -38,27 +38,9 @@ public sealed class HandReplay
     // 规划器拼接动作时保留未改动的帧对象。外部回放仍从完整轨迹生成输入。
     internal HandReplay(IReadOnlyList<HandTrack> tracks, HandReplay? baseline)
     {
-        Validate(tracks);
+        var delays = ValidateAndIndex(tracks);
         _tracks = tracks.ToDictionary(t => t.Hand);
         Hands = _tracks.Keys.Order().ToArray();
-        var delays = new Dictionary<string, double>();
-        foreach (var track in tracks)
-            foreach (var part in track.Frames.SelectMany(f => f.Contacts))
-            {
-                var key = (track.Hand, part.Id);
-                if (_sources.TryGetValue(key, out var existing))
-                {
-                    if (delays.GetValueOrDefault(existing) != part.DelaySeconds)
-                        throw new InvalidDataException("同一只手的同名触点须使用一致的输入延迟。");
-                    continue;
-                }
-                var source = Source(track.Hand, part.Id);
-                if (!double.IsFinite(part.DelaySeconds) || part.DelaySeconds < 0)
-                    throw new InvalidDataException("触点输入延迟必须为有限非负秒数。");
-                if (part.DelaySeconds > 0) delays.Add(source, part.DelaySeconds);
-                _sources.Add(key, source);
-                _sourceHands[source] = track.Hand;
-            }
         _rawEvents = baseline == null ? GenerateInputs() : UpdateEvents(baseline);
         Events = delays.Count == 0 ? _rawEvents : _rawEvents.Select(e => delays.TryGetValue(e.Source, out var delay)
             ? e with { Time = e.Time + delay } : e).OrderBy(e => e.Time).ToArray();
@@ -199,7 +181,7 @@ public sealed class HandReplay
         return result;
     }
 
-    private readonly record struct Sample(ChartPoint Position, double Radius, ulong Areas, ulong PreviousAreas);
+    private readonly record struct Sample(string? Source, InputChannel Channel, ChartPoint Position, double Radius, ulong Areas);
 
     private List<InputEvent> GenerateInputs(double from = double.NegativeInfinity, double until = double.PositiveInfinity)
     {
@@ -211,8 +193,12 @@ public sealed class HandReplay
         var moving = false;
         var time = double.NegativeInfinity;
         var result = new List<InputEvent>();
-        var previous = new Dictionary<(string Source, InputChannel Channel), Sample>();
-        var current = new Dictionary<(string Source, InputChannel Channel), Sample>();
+        // 同一只手的触点 id 在一帧内唯一。槽位用于查找，边沿仍按各帧的接触顺序生成。
+        var previous = new Sample[_sources.Count];
+        var current = new Sample[_sources.Count];
+        var previousOrder = new int[_sources.Count];
+        var currentOrder = new int[_sources.Count];
+        var previousCount = 0;
         while (true)
         {
             var nextTime = double.PositiveInfinity;
@@ -232,6 +218,7 @@ public sealed class HandReplay
             }
             time = nextTime;
             moving = false;
+            var count = 0;
             for (var h = 0; h < tracks.Length; h++)
             {
                 var hand = tracks[h].Hand;
@@ -251,22 +238,34 @@ public sealed class HandReplay
                     var part = before.Contacts[i];
                     if (before.ButtonGlide && part.Channel == InputChannel.Button) continue;
                     var source = _sources[(hand, part.Id)];
-                    var key = (source, part.Channel);
+                    var slot = source.Slot;
                     var (offset, radius) = after is null ? (part.Offset, part.Radius) : ContactGeometryAt(part, before, after, t);
                     var centre = new ChartPoint(position.X + offset.X, position.Y + offset.Y);
                     if (!Finite(centre) || !double.IsFinite(radius) || radius < 0)
                         throw new InvalidDataException("插值后的接触位置和半径必须有限且半径非负。");
                     // 直接保留触区，避免每个逻辑帧为每根手指构造一次中间接触事件。
-                    var areas = previous.TryGetValue(key, out var old) && old.Position == centre && old.Radius == radius
+                    ref readonly var old = ref previous[slot];
+                    var areas = old.Source != null && old.Channel == part.Channel && old.Position == centre && old.Radius == radius
                         ? old.Areas : ContactMapper.AreaMaskAt(part.Channel, centre, radius);
-                    current[key] = new(centre, radius, areas, old.Areas);
+                    current[slot] = new(source.Name, part.Channel, centre, radius, areas);
+                    currentOrder[count++] = slot;
                 }
             }
-            foreach (var (key, old) in previous)
-                if (!current.ContainsKey(key)) ContactMapper.AppendChanges(result, time, key.Source, key.Channel, old.Areas, 0);
-            foreach (var (key, contact) in current)
-                ContactMapper.AppendChanges(result, time, key.Source, key.Channel, contact.PreviousAreas, contact.Areas);
-            previous.Clear();
+            foreach (var slot in previousOrder.AsSpan(0, previousCount))
+            {
+                ref readonly var old = ref previous[slot];
+                if (current[slot].Source == null || current[slot].Channel != old.Channel)
+                    ContactMapper.AppendChanges(result, time, old.Source!, old.Channel, old.Areas, 0);
+            }
+            foreach (var slot in currentOrder.AsSpan(0, count))
+            {
+                ref readonly var contact = ref current[slot];
+                var before = previous[slot].Channel == contact.Channel ? previous[slot].Areas : 0;
+                ContactMapper.AppendChanges(result, time, contact.Source!, contact.Channel, before, contact.Areas);
+            }
+            foreach (var slot in previousOrder.AsSpan(0, previousCount)) previous[slot] = default;
+            previousCount = count;
+            (previousOrder, currentOrder) = (currentOrder, previousOrder);
             (previous, current) = (current, previous);
         }
         return result;
@@ -274,8 +273,9 @@ public sealed class HandReplay
 
     private static string Source(HandSide hand, string part) => $"hand/{hand}/{part}";
 
-    private static void Validate(IReadOnlyList<HandTrack> tracks)
+    private Dictionary<string, double> ValidateAndIndex(IReadOnlyList<HandTrack> tracks)
     {
+        var delays = new Dictionary<string, double>();
         var hands = new HashSet<HandSide>();
         double samples = 0;
         var parts = new HashSet<string>(StringComparer.Ordinal);
@@ -293,11 +293,27 @@ public sealed class HandReplay
                     throw new InvalidDataException("手部帧需要严格递增的有限时间戳和有限坐标。");
                 if (frame.Contacts is null) throw new InvalidDataException("手部帧的 contacts 不能为 null；离屏使用空数组。");
                 parts.Clear();
-                foreach (var part in frame.Contacts)
+                for (var i = 0; i < frame.Contacts.Count; i++)
+                {
+                    var part = frame.Contacts[i];
                     if (part is null || string.IsNullOrWhiteSpace(part.Id) || !parts.Add(part.Id) ||
                         !Enum.IsDefined(part.Channel) || !Finite(part.Offset) || !double.IsFinite(part.Radius) || part.Radius < 0 ||
                         !double.IsFinite(frame.Position.X + part.Offset.X) || !double.IsFinite(frame.Position.Y + part.Offset.Y))
                         throw new InvalidDataException("接触部位需要唯一 id、有效通道、有限偏移和非负半径。");
+                    var key = (track.Hand, part.Id);
+                    if (_sources.TryGetValue(key, out var existing))
+                    {
+                        if (existing.Delay != part.DelaySeconds)
+                            throw new InvalidDataException("同一只手的同名触点须使用一致的输入延迟。");
+                        continue;
+                    }
+                    var source = Source(track.Hand, part.Id);
+                    if (!double.IsFinite(part.DelaySeconds) || part.DelaySeconds < 0)
+                        throw new InvalidDataException("触点输入延迟必须为有限非负秒数。");
+                    if (part.DelaySeconds > 0) delays.Add(source, part.DelaySeconds);
+                    _sources.Add(key, (source, _sources.Count, part.DelaySeconds));
+                    _sourceHands[source] = track.Hand;
+                }
                 previous = frame.Time;
             }
             if (track.Frames[^1].Contacts.Count != 0)
@@ -305,6 +321,7 @@ public sealed class HandReplay
             samples += (track.Frames[^1].Time - track.Frames[0].Time) * PlaybackSession.LogicHz + track.Frames.Count + 1;
             if (samples > MaximumSamples) throw new InvalidDataException("手部轨迹展开后的采样数量过多，请缩短回放范围。");
         }
+        return delays;
     }
 
     private static bool Finite(ChartPoint p) => double.IsFinite(p.X) && double.IsFinite(p.Y);

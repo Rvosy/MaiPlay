@@ -91,7 +91,8 @@ public static partial class HumanPlanner
             !(before.Note.Kind == NoteKind.Touch && demand.Note.Kind == NoteKind.Touch && other is not null &&
               other.Start < demand.Start - .15 && other.End > demand.Start + .15)) return null;
         // 同一模板的时移与分手、前驱状态无关，整轮搜索只生成一次。
-        if (!prepared.ShiftedContacts.TryGetValue((contactFrames, shift), out var contact))
+        var contact = contactFrames;
+        if (shift != 0 && !prepared.ShiftedContacts.TryGetValue((contactFrames, shift), out contact))
         {
             contact = new HandFrame[contactFrames.Length];
             for (var i = 0; i < contact.Length; i++)

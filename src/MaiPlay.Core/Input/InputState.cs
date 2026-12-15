@@ -35,8 +35,11 @@ public sealed class InputState
     public bool TryUseSensorClick(SensorArea area) => TryUse(8 + (int)area);
     public bool TryUseSensorClick(string area) => TryUseSensorClick(Enum.Parse<SensorArea>(area));
 
-    internal void Sample(IEnumerable<InputEvent> changes)
+    internal void Sample(IEnumerable<InputEvent> changes) => SampleFrame(changes.ToArray());
+
+    internal void SampleFrame(ReadOnlySpan<InputEvent> changes)
     {
+        if (changes.IsEmpty && _lastChanges == 0) return;
         // 同帧按下再抬起要保持一帧。下一帧再同步该区，其他稳定区域不必重复合并来源集合。
         var refresh = _lastChanges;
         _lastChanges = 0;

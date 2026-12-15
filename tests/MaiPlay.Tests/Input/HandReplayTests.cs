@@ -8,6 +8,23 @@ public sealed class HandReplayTests
     private static Chart EmptyChart => SimaiParser.ParseChart("(120)E");
 
     [Fact]
+    public void ChangingChannelsReleasesInOldOrderBeforePressingInNewOrder()
+    {
+        var thumb = Finger with { Id = "thumb" };
+        var key = SlidePath.ButtonPosition(3, CabinetGeometry.ButtonRadius);
+        var touch = Finger with { Offset = new(-key.X, -key.Y) };
+        var replay = new HandReplay([new(HandSide.Left,
+        [
+            new(0, key, [touch, thumb with { Offset = touch.Offset }]),
+            new(1, key, [thumb with { Channel = InputChannel.Button }, Finger with { Channel = InputChannel.Button }]),
+            new(2, key, [])
+        ])]);
+        Assert.Equal(
+            [("hand/Left/fingers", false), ("hand/Left/thumb", false), ("hand/Left/thumb", true), ("hand/Left/fingers", true)],
+            replay.Events.Where(e => e.Time == 1).Select(e => (e.Source, e.IsDown)));
+    }
+
+    [Fact]
     public void SampledInputsMatchContactEventsAcrossSensorAndChannelChanges()
     {
         var key = SlidePath.ButtonPosition(3, CabinetGeometry.ButtonRadius);

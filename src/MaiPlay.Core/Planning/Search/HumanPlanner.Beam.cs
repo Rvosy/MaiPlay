@@ -90,8 +90,15 @@ public static partial class HumanPlanner
                 cancellationToken.ThrowIfCancellationRequested();
                 if (strikeOnly is not null && pattern.Demands.Where((d, i) => strikeOnly.Contains(d.Id) &&
                         (technique.SweepDirections?[i] ?? technique.SweepDirection) != 0).Any()) continue;
-                var local = beam.Where(s => !technique.RequiresSweepContinuation || CanContinueTechnique(s, pattern, technique, shiftHints))
-                    .Select(s => s with { Cost = s.Cost + technique.PreferenceCost * pattern.Demands.Count }).ToList();
+                var local = beam;
+                if (technique.RequiresSweepContinuation || technique.PreferenceCost != 0)
+                {
+                    local = new(beam.Count);
+                    var cost = technique.PreferenceCost * pattern.Demands.Count;
+                    foreach (var state in beam)
+                        if (!technique.RequiresSweepContinuation || CanContinueTechnique(state, pattern, technique, shiftHints))
+                            local.Add(cost == 0 ? state : state with { Cost = state.Cost + cost });
+                }
                 if (local.Count == 0) continue;
                 for (var i = 0; i < (technique.DemandOrder?.Count ?? pattern.Demands.Count); i++)
                 {
@@ -146,8 +153,8 @@ public static partial class HumanPlanner
                 motionVariants = [[fullSlide], .. motionVariants];
             if (prepared.ExtraMotions.TryGetValue(demand.Id, out var extra))
                 motionVariants = motionVariants.Concat(extra.Select(m => new[] { m })).ToArray();
-            var next = new List<State>();
-            var hands = technique.Hands[index] is { } required ? new[] { required } : [HandSide.Left, HandSide.Right];
+            var next = new List<State>(local.Count);
+            ReadOnlySpan<HandSide> hands = technique.Hands[index] is { } required ? [required] : [HandSide.Left, HandSide.Right];
             foreach (var state in local)
             {
                 var assigned = false;
@@ -206,15 +213,31 @@ public static partial class HumanPlanner
             bool Competes(Action? active) => active?.Note is { Kind: NoteKind.Touch } touch &&
                 Math.Abs(touch.Time - demand.Start) < Epsilon && touch.TouchArea == "A" + demand.Target;
             if (left is null && right is null) return Skip(state, demand, actions);
-            var key = (new ActionKey(left), new ActionKey(right));
-            if (!_coverageCache.TryGetValue(key, out var coverage))
+            // 单手独立落下时，离屏起点不产生输入，也没有另一只手需要在该时刻采样。
+            // 相同接触模板可以跨配置和重搜轮次复用。双手和连扫仍保留完整的接近轨迹。
+            var single = left is null ? right : right is null ? left : null;
+            (IReadOnlyList<InputEvent> Inputs, Dictionary<int, bool> Results) coverage;
+            if (single is { Continues: false })
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var tracks = new List<HandTrack>();
-                if (left is not null) tracks.Add(new(HandSide.Left, left.Frames));
-                if (right is not null) tracks.Add(new(HandSide.Right, right.Frames));
-                coverage = (new HandReplay(tracks).Events, new());
-                _coverageCache.Add(key, coverage);
+                if (!prepared.SingleCoverage.TryGetValue(single.Contact, out coverage))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    coverage = (new HandReplay([new(single.Hand, single.Frames)]).Events, new());
+                    prepared.SingleCoverage.Add(single.Contact, coverage);
+                }
+            }
+            else
+            {
+                var key = (new ActionKey(left), new ActionKey(right));
+                if (!_coverageCache.TryGetValue(key, out coverage))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var tracks = new List<HandTrack>();
+                    if (left is not null) tracks.Add(new(HandSide.Left, left.Frames));
+                    if (right is not null) tracks.Add(new(HandSide.Right, right.Frames));
+                    coverage = (new HandReplay(tracks).Events, new());
+                    _coverageCache.Add(key, coverage);
+                }
             }
             if (!coverage.Results.TryGetValue(demand.Id, out var covered))
             {

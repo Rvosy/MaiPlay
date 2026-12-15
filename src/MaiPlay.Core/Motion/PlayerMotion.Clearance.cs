@@ -52,7 +52,7 @@ internal sealed partial class PlayerMotion
                     if (right.X - left.X >= 2 * (PalmLength + ArmPose.FingerLength + WristWidth)) continue;
                     var focus = FocusAt(time);
                     var pose = Apply(Attach(Pose(focus.Center, left, right, lb, rb), focus, time), default);
-                    risk[i] = Clearance(pose.Left, pose.Right) < .06f;
+                    risk[i] = CloserThan(pose, .06f);
                 }
             });
             var first = -1;
@@ -93,7 +93,7 @@ internal sealed partial class PlayerMotion
                     for (var k = 1; k < angles.Length - 1; k++)
                     {
                         var pose = Apply(samples[k], angles[k]);
-                        if (Clearance(pose.Left, pose.Right) >= .01f) continue;
+                        if (!CloserThan(pose, .01f)) continue;
                         var leftEdge = Math.Max(0, k - padding - 1);
                         var rightEdge = Math.Min(angles.Length - 1, k + 2 * padding);
                         Fit(samples, angles, leftEdge, rightEdge, padding);
@@ -171,7 +171,7 @@ internal sealed partial class PlayerMotion
             if (angle == default && right.X - left.X > 1.3f) continue;
             var focus = FocusAt(time);
             var pose = Apply(Attach(Pose(focus.Center, left, right, lb, rb), focus, time), angle);
-            if (Clearance(pose.Left, pose.Right) < .035f) { pending = true; break; }
+            if (CloserThan(pose, .035f)) { pending = true; break; }
         }
         if (!pending) return;
 
@@ -217,7 +217,7 @@ internal sealed partial class PlayerMotion
         for (var i = 1; i < angles.Length - 1; i++)
         {
             var pose = Apply(samples[i], angles[i]);
-            if (Clearance(pose.Left, pose.Right) >= .035f) continue;
+            if (!CloserThan(pose, .035f)) continue;
             var peak = i;
             var margin = .035f;
             for (var j = i; j < Math.Min(i + radius, angles.Length - 1); j++)
@@ -354,23 +354,42 @@ internal sealed partial class PlayerMotion
         return arm with { Shoulder = shoulder, Palm = palm, Wrist = wrist, Elbow = elbow };
     }
 
-    internal static bool Overlap(PlayerPose pose) => Clearance(pose.Left, pose.Right) < 0;
+    internal static bool Overlap(PlayerPose pose) => CloserThan(pose, 0);
+
+    private static bool CloserThan(PlayerPose pose, float threshold) =>
+        Clearance(pose.Left, pose.Right, threshold) < threshold;
 
     // 用前臂、腕、掌缘、指尖和拇指的截面估算 DrawArm 的实体间距，最后由独立探针检查三角面。
-    private static float Clearance(ArmPose a, ArmPose b)
+    private static float Clearance(ArmPose a, ArmPose b, float stopBelow = float.NegativeInfinity)
     {
         Span<Vector4> left = stackalloc Vector4[18], right = stackalloc Vector4[18];
         Points(a, -1, left);
         Points(b, 1, right);
+        // 用右臂全部截面球的包围盒排除相距较远的左臂截面。边界留出浮点舍入余量，
+        // 可能接近的截面仍按原顺序逐对计算，保留相交时的负间距。
+        var min = new Vector3(float.PositiveInfinity);
+        var max = new Vector3(float.NegativeInfinity);
+        foreach (var r in right)
+        {
+            min = Vector3.Min(min, r.AsVector3() - new Vector3(r.W));
+            max = Vector3.Max(max, r.AsVector3() + new Vector3(r.W));
+        }
         var margin = .1f;
         foreach (var l in left)
+        {
+            var outside = Vector3.Max(min - l.AsVector3(), l.AsVector3() - max);
+            if (Vector3.GreaterThanAny(outside, new Vector3(l.W + .1f + 1e-5f))) continue;
             foreach (var r in right)
             {
                 var radii = l.W + r.W;
                 var dd = Vector3.DistanceSquared(l.AsVector3(), r.AsVector3());
                 if (dd < (radii + margin) * (radii + margin))
+                {
                     margin = Math.Min(margin, MathF.Sqrt(dd) - radii);
+                    if (margin < stopBelow) return margin;
+                }
             }
+        }
         return margin;
 
         static void Points(ArmPose arm, int side, Span<Vector4> points)

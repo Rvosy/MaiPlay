@@ -6,7 +6,6 @@ public sealed class PlaybackSession
     public const int LogicHz = 240;
     public const double LogicStep = 1d / LogicHz;
     private readonly InputEvent[] _input;
-    private readonly List<InputEvent> _sample = [];
     private readonly List<InputEvent> _inputHistory = [];
     private readonly PlaybackEvent[] _autoTimeline;
     private readonly PlaybackEvent?[] _results;
@@ -109,14 +108,10 @@ public sealed class PlaybackSession
             while (_nextTick <= lastTick)
             {
                 var now = _nextTick++ / (double)LogicHz;
-                _sample.Clear();
+                var first = _inputCursor;
                 while (_inputCursor < _input.Length && _input[_inputCursor].Time <= now + 1e-12)
-                {
-                    var change = _input[_inputCursor++];
-                    _sample.Add(change);
-                    _inputHistory.Add(change);
-                }
-                Inputs.Sample(_sample);
+                    _inputHistory.Add(_input[_inputCursor++]);
+                Inputs.SampleFrame(_input.AsSpan(first, _inputCursor - first));
                 _heads.ProcessTaps(now, Inputs, output);
                 _heads.ProcessHolds(now, LogicStep, Inputs, output);
                 _slides.Process(now, Inputs, output);

@@ -90,6 +90,7 @@ public static partial class HumanPlanner
         public Dictionary<(HandFrame[] From, HandFrame[] To), bool> SweepInterference { get; } = new();
         public Dictionary<SweepKey, HandFrame[]> SweepCache { get; } = new();
         public Dictionary<(HandFrame[] Frames, double Shift), HandFrame[]> ShiftedContacts { get; } = new();
+        public Dictionary<HandFrame[], (IReadOnlyList<InputEvent> Inputs, Dictionary<int, bool> Results)> SingleCoverage { get; } = new();
         public Dictionary<int, Motion> FullSlides { get; init; } = new();
         public Dictionary<int, int> PreviousSlide { get; init; } = new();
         public Dictionary<int, ChartNote> ChainTails { get; init; } = new();
