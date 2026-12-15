@@ -15,7 +15,7 @@ dotnet build research/planner-performance -t:Rebuild -c Release --artifacts-path
 dotnet artifacts/perf-before-runner/bin/PlannerPerformance/release/PlannerPerformance.dll .reference/charts/game-extracted research/planner-performance/cases.json artifacts/perf-before.json 3
 ```
 
-最后一个可选参数为 `human` 或 `normal`，默认 `human`。两个版本使用同一清单、求解器、运行时和默认求解参数。测量时尽量避免同时运行其他重任务；需要比较负载波动下的结果时，可将清单拆成单谱，在两版之间交替运行，并分别汇总每张谱面的多次记录。
+当前测量程序只支持 `human`。两个版本使用同一清单、求解器、运行时和默认求解参数。测量时尽量避免同时运行其他重任务。需要比较负载波动下的结果时，可将清单拆成单谱，在两版之间交替运行，并分别汇总每张谱面的多次记录。
 
 比较原始报告：
 
@@ -25,4 +25,10 @@ python research/planner-performance/compare.py artifacts/perf-before.json artifa
 
 比较脚本先检查程序集指纹、谱面哈希与完整输出指纹，再计算每张谱面的耗时中位数。汇总提速是两版各谱面中位数之和的比值。分配量不等同于峰值内存；单谱与整库的提速也不能相互替代。
 
-已保存的测量与适用范围见[第一版报告](../../reports/planner-performance/2026-10-08/README.md)和[第二版 Panopticon 对照](../../reports/planner-performance/2026-10-08-v2/README.md)。
+纯性能改动还要核对[手顺回归](../../docs/guide/development.md#手顺回归)产生的两份目录。下列命令逐字节比较每张谱的 `hands.json`，再比较只剔除耗时的 `snapshot.json`，可以发现判定相同但轨迹变化的情况。
+
+```powershell
+python research/planner-performance/verify_regression.py artifacts/regression/high artifacts/regression/high-after
+```
+
+已保存的测量与适用范围见[九谱对照](../../reports/planner-performance/2026-12-16/README.md)、[第一版报告](../../reports/planner-performance/2026-10-08/README.md)和[第二版 Panopticon 对照](../../reports/planner-performance/2026-10-08-v2/README.md)。
