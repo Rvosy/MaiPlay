@@ -1,49 +1,45 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using MaiPlay.Core;
 
 internal static class HandReplaySamples
 {
-    private static readonly JsonSerializerOptions Json = new()
+    public static int Write(string output, string? officialSong, string artifacts = "artifacts")
     {
-        WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter() }
-    };
-
-    public static int Write(string output, string? officialSong)
-    {
-        Directory.CreateDirectory(output);
-        File.WriteAllText(Path.Combine(output, "maidata.txt"), """
-            &title=手顺求解示例
-            &artist=MaiPlay
-            &des=MaiPlay
-            &first=1
-            &lv_4=双押与换手
-            &inote_4=(120){#1}7,2,78,2/B7,{#0.15}7,7,{#0.7},{#1}8-3[0.3##2.4],8$,8$,,6,2,E
-            """);
-        WriteClockAudio(Path.Combine(output, "track.wav"));
-        var chart = SimaiParser.LoadSong(output).Charts.Single();
+        var parent = new DirectoryInfo(output).Parent
+            ?? throw new ArgumentException($"示例需要同级目录，不能写入根目录 {output}。");
+        var chart = WriteChart(output, "手顺求解示例", "双押与换手", "B7");
         var plan = HumanPlanner.Plan(chart);
         if (!plan.IsDxScoreMax) throw new InvalidDataException("求解示例未通过整首判定核验。");
-        File.WriteAllText(Path.Combine(output, "hands.json"), JsonSerializer.Serialize(new InputLog { Hands = plan.Tracks }, Json));
-        var reports = Path.Combine("artifacts", "human-planner-validation");
-        Directory.CreateDirectory(reports);
-        Verify(chart, Path.Combine(output, "hands.json"), Path.Combine(reports, "sample-results.json"), 12);
-        WriteTechniques(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, "HandTechniques"));
+        var reports = Directory.CreateDirectory(Path.Combine(artifacts, "human-planner-validation"));
+        SaveAndVerify(chart, plan.Tracks, Path.Combine(output, "hands.json"), Path.Combine(reports.FullName, "sample-results.json"), 12);
+        WriteTechniques(Path.Combine(parent.FullName, "HandTechniques"), artifacts);
         if (officialSong is not null)
         {
             var official = SimaiParser.LoadSong(officialSong).Charts.Single(c => c.Difficulty == 4);
-            var officialPlan = HumanPlanner.Plan(official);
-            var path = Path.Combine(reports, "official-expert-hands.json");
-            File.WriteAllText(path, JsonSerializer.Serialize(new InputLog { Hands = officialPlan.Tracks }, Json));
-            Verify(official, path, Path.ChangeExtension(path, ".results.json"), official.Duration + 2);
+            var path = Path.Combine(reports.FullName, "official-expert-hands.json");
+            SaveAndVerify(official, HumanPlanner.Plan(official).Tracks, path, Path.ChangeExtension(path, ".results.json"), official.Duration + 2);
         }
         return 0;
     }
 
-    private static void WriteTechniques(string output)
+    private static Chart WriteChart(string output, string title, string level, string touch)
     {
         Directory.CreateDirectory(output);
+        File.WriteAllText(Path.Combine(output, "maidata.txt"), $$"""
+            &title={{title}}
+            &artist=MaiPlay
+            &des=MaiPlay
+            &first=1
+            &lv_4={{level}}
+            &inote_4=(120){#1}7,2,78,2/{{touch}},{#0.15}7,7,{#0.7},{#1}8-3[0.3##2.4],8$,8$,,6,2,E
+            """);
+        WriteClockAudio(Path.Combine(output, "track.wav"));
+        return SimaiParser.LoadSong(output).Charts.Single();
+    }
+
+    private static void WriteTechniques(string output, string artifacts)
+    {
+        var chart = WriteChart(output, "特殊技巧接触测试", "手顺与触区", "A2");
         var sample = new Builder();
         sample.Hit(HandSide.Left, 1, 1.08, 7);
         sample.Hit(HandSide.Right, 2, 2.08, 2);
@@ -59,28 +55,17 @@ internal static class HandReplaySamples
         sample.Hit(HandSide.Left, 6, 6.055, 8, InputChannel.Button);
         sample.Hit(HandSide.Left, 7, 7.055, 8, InputChannel.Button);
         sample.Hit(HandSide.Left, 8, 8.055, 8, InputChannel.Button);
-        var chart = SimaiParser.ParseChart("(120){#1}7,2,78,2/A2,{#0.15}7,7,{#0.7},{#1}8-3[0.3##2.4],8$,8$,,6,2,E", first: 1);
         sample.Slide(HandSide.Right, chart.Notes.Single(n => n.Kind == NoteKind.Slide));
         sample.Hit(HandSide.Left, 10, 10.08, 6);
         sample.Hit(HandSide.Left, 11, 11.08, 2);
         var logPath = Path.Combine(output, "hands.json");
-        sample.Save(logPath, 12);
-        File.WriteAllText(Path.Combine(output, "maidata.txt"), """
-            &title=特殊技巧接触测试
-            &artist=MaiPlay
-            &des=MaiPlay
-            &first=1
-            &lv_4=手顺与触区
-            &inote_4=(120){#1}7,2,78,2/A2,{#0.15}7,7,{#0.7},{#1}8-3[0.3##2.4],8$,8$,,6,2,E
-            """);
-        WriteClockAudio(Path.Combine(output, "track.wav"));
-        var reports = Path.Combine("artifacts", "hand-techniques-validation");
-        Directory.CreateDirectory(reports);
-        Verify(SimaiParser.LoadSong(output).Charts.Single(), logPath, Path.Combine(reports, "sample-results.json"), 12);
+        var reports = Directory.CreateDirectory(Path.Combine(artifacts, "hand-techniques-validation"));
+        SaveAndVerify(chart, sample.Build(12), logPath, Path.Combine(reports.FullName, "sample-results.json"), 12);
     }
 
-    private static void Verify(Chart chart, string path, string report, double end)
+    private static void SaveAndVerify(Chart chart, IReadOnlyList<HandTrack> tracks, string path, string report, double end)
     {
+        File.WriteAllText(path, JsonSerializer.Serialize(new InputLog { Hands = tracks }, GameplayHarness.ReportJson));
         var log = InputLog.Load(path);
         var session = new PlaybackSession(chart, PlayMode.Algorithm, log.Events);
         var results = session.Advance(end).Where(e => e.IsFinal).ToArray();
@@ -91,7 +76,7 @@ internal static class HandReplaySamples
             missed = results.Count(e => e.Kind == PlaybackEventKind.Miss),
             results = results.Select(e => new { e.Note.Id, e.Note.Kind, e.Note.Time, e.Grade, e.DifferenceSeconds })
         };
-        File.WriteAllText(report, JsonSerializer.Serialize(payload, Json));
+        File.WriteAllText(report, JsonSerializer.Serialize(payload, GameplayHarness.ReportJson));
         Console.WriteLine($"{chart.Title}: {results.Length} 个判定，Miss {payload.missed}；{Path.GetFullPath(path)}");
     }
 
@@ -144,11 +129,10 @@ internal static class HandReplaySamples
             list.Add(frame);
         }
 
-        public void Save(string path, double end)
+        public HandTrack[] Build(double end)
         {
             foreach (var (hand, frames) in _frames) Add(hand, new(end, frames[^1].Position, []));
-            var log = new InputLog { Hands = _frames.Select(p => new HandTrack(p.Key, p.Value)).ToArray() };
-            File.WriteAllText(path, JsonSerializer.Serialize(log, Json));
+            return _frames.Select(p => new HandTrack(p.Key, p.Value)).ToArray();
         }
     }
 

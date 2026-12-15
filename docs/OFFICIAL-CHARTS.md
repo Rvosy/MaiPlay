@@ -29,7 +29,7 @@ MA2 的 CN 连接段按顺序拼成一条轨迹，只在末尾写一次等待与
 
 输入目录为本地的 `Sinmai_Data/StreamingAssets`。`A000/music/musicXXXXXX` 下的 `Music.xml` 描述歌曲和难度，同目录的 `.ma2` 保存音符；`A003` 是另一个资源层。音乐在资源层的 `SoundData` 中，通过 `Music.xml` 的 `cueName/id` 关联。不能直接用 DX 谱的歌曲编号猜音乐编号。
 
-转换需要 Python 3.11 或更高版本、PATH 中的 FFmpeg，以及单独下载的 [vgmstream CLI](https://github.com/vgmstream/vgmstream/releases)。工具不修改游戏源文件。
+谱面转换需要 Python 3.11 或更高版本。[曲库转换工具](../tools/convert_official_charts.py)负责目录和报告，[MA2 解析器](../tools/ma2.py)负责变速、音符和连接 Slide。要同时[转换音乐](../tools/decode_official_audio.py)，需要在 PATH 中提供带 `libvorbis` 编码器的 FFmpeg，并下载 [vgmstream CLI](https://github.com/vgmstream/vgmstream/releases)。工具不修改游戏源文件。
 
 ```powershell
 python tools/convert_official_charts.py `
@@ -46,11 +46,13 @@ python tools/convert_official_charts.py `
 
 音乐从 AWB 解码后转为 OGG，并完整解码检查。相同音乐只转换一次；歌曲目录中的 `track.ogg` 与 `audio/` 缓存使用本地硬链接，共享磁盘内容。单独复制歌曲目录时，它仍是一份普通音频文件。
 
+重复运行会复用指向同一缓存文件的链接。若 `track.ogg` 已存在且指向其他文件，工具保留该文件并继续处理其他歌曲。链接失败的歌曲列入 `audio-report.json` 的 `unavailableSongs`，具体路径和原因见 `linkErrors`。有歌曲无法关联音乐时命令返回 1。
+
 ## 验收范围
 
 历史验收使用本地 `SDEZ166_nobga` 数据，共 27 个版本、1,512 个普通歌曲条目。转换的 6,190 个难度、2,812,385 个音符全部通过 MaiPlay 加载、Auto Play 完整结算及无输入完整 Miss 结算。未逐首人工检查音画，也未证明全部谱面上的任意输入都与机台判定逐帧一致。
 
-`Xaleid◆scopiX` 的 Re:Master 有 46 个 Touch Hold，其中 44 个位于非中心区域：A 区 4 个、B 区 26 个、D 区 4 个、E 区 10 个。当前 Simai 解析、绘制和判定已经保留这些位置。`OfficialChartTests` 覆盖全部 32 个非中心位置的正确区域输入、误触中心、提前松开及重新按住；`SkinTests.NonCentralTouchHoldsRenderWithBuiltinAndAvailableSkins` 提供内置外观及本地可用皮肤的渲染检查。
+`Xaleid◆scopiX` 的 Re:Master 有 46 个 Touch Hold，其中 44 个位于非中心区域：A 区 4 个、B 区 26 个、D 区 4 个、E 区 10 个。当前 Simai 解析、绘制和判定已经保留这些位置。[Touch Hold 判定测试](../tests/MaiPlay.Tests/Gameplay/HeadJudgementTests.cs)覆盖全部 32 个非中心位置的正确区域输入、误触中心、提前松开及重新按住；[默认皮肤渲染](../tests/MaiPlay.Tests/Desktop/Rendering/PlayfieldRenderingTests.cs)和[五套参考皮肤验收](../tests/MaiPlay.Tests/Acceptance/ReferenceSkinTests.cs)共用同一组非中心 Touch Hold。
 
 整库验收需显式指定本地转换目录：
 

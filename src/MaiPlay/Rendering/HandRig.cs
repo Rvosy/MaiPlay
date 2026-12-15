@@ -26,7 +26,7 @@ internal readonly record struct HandRig(Vector3 Shoulder, Vector3 Elbow, Vector3
         var lift = ArmPose.Lift(Vector3.Dot(arm.Palm, n) - arm.Button * ArmPose.ButtonLift);
         var relax = arm.Relaxation * (1 - spread) * (1 - pinch);
         // 以圆屏贴图中的实际判定半径投影触点。键帽仍使用机台坐标。
-        Vector3 Screen(Vector3 p) => p + (ReplayScene.ScreenScale - 1) * (p - n * Vector3.Dot(p, n));
+        Vector3 Screen(Vector3 p) => p + (CabinetModel.ScreenScale - 1) * (p - n * Vector3.Dot(p, n));
         var indexGoal = Screen(targets.Index.AsVector3());
         var middleGoal = Screen(targets.Middle.AsVector3());
         var thumbTarget = Screen(targets.Thumb.AsVector3());
@@ -97,7 +97,7 @@ internal readonly record struct HandRig(Vector3 Shoulder, Vector3 Elbow, Vector3
                 // 掌缘和指腹分落在接触长轴两端。按机台模型折算手长约 185 mm，掌宽约 83 mm。
                 var axis = Vector3.Normalize(arm.PalmAxis);
                 fingers = Vector3.Normalize(Vector3.Lerp(fingers, axis, spread));
-                wrist = Vector3.Lerp(wrist, next - axis * (.185f / CabinetAsset.Radius - .38f) + .024f * n, spread);
+                wrist = Vector3.Lerp(wrist, next - axis * (.185f / CabinetModel.MetersPerUnit - .38f) + .024f * n, spread);
             }
             palm = next;
         }

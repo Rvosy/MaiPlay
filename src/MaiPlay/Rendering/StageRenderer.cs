@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.OpenGL;
 using Avalonia.Platform;
 using static Avalonia.OpenGL.GlConsts;
+using MaiPlay.Core;
 
 namespace MaiPlay.Rendering;
 

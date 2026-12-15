@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Avalonia.Media.Imaging;
+using MaiPlay.Core;
 
 namespace MaiPlay.Rendering;
 
@@ -32,7 +33,6 @@ internal sealed class CabinetAsset
     public int IdleSubScreen { get; private set; }
 
     // 以左侧玻璃面为原点，保留 Core 的判定半径和机身垂直方向。
-    public const float Radius = .316f / (float)CabinetModel.ButtonRadius;
     public static readonly Matrix4x4 Panel = Matrix4x4.CreateRotationX(-19 * MathF.PI / 180);
     private static readonly Vector3 Normal = Vector3.TransformNormal(Vector3.UnitZ, Panel);
     private static readonly Vector3 Glass = new Vector3(-.516f, 1.273f, .545f) + Vector3.Transform(new Vector3(0, 0, .0155f), Panel);
@@ -76,7 +76,7 @@ internal sealed class CabinetAsset
             texture(id++, bitmap);
         }
 
-        var world = Matrix4x4.CreateTranslation(-Glass) * Matrix4x4.CreateScale(1 / Radius);
+        var world = Matrix4x4.CreateTranslation(-Glass) * Matrix4x4.CreateScale(1 / CabinetModel.MetersPerUnit);
         foreach (var root in data.GetProperty("scenes")[0].GetProperty("nodes").EnumerateArray())
             Visit(root.GetInt32(), world, -1);
 

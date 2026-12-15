@@ -21,7 +21,7 @@
 
 ### 双键交互与同键纵连要分开处理
 
-[HumanPlanner.Assign](../../src/MaiPlay.Core/HumanPlanner.cs#L561) 只在同手连续打**同一键**时调用 [RepetitionCost](../../src/MaiPlay.Core/HumanMotionModel.cs#L56)。偏好间隔为 125 ms，低于它时成本突增。对 60 ms 一次的 1、8 交互，固定分工时每只手每 120 ms 敲一次，要承担 3.125 的重复成本。让同一只手 60 ms 内从一个键冲到另一个键，重复成本反而为零，只付移动等其他成本。
+[HumanPlanner.Assign](https://github.com/Rvosy/MaiPlay/blob/f699db944862a5f727b57ce07dbcabd5b27a05ef/src/MaiPlay.Core/HumanPlanner.cs#L561) 只在同手连续打**同一键**时调用 [RepetitionCost](https://github.com/Rvosy/MaiPlay/blob/f699db944862a5f727b57ce07dbcabd5b27a05ef/src/MaiPlay.Core/HumanMotionModel.cs#L56)。偏好间隔为 125 ms，低于它时成本突增。对 60 ms 一次的 1、8 交互，固定分工时每只手每 120 ms 敲一次，要承担 3.125 的重复成本。让同一只手 60 ms 内从一个键冲到另一个键，重复成本反而为零，只付移动等其他成本。
 
 这个错误可以用速度单独触发。对 13 个相邻键交互、8 个起键和两个方向，60 ms 时现行方案 0/16 固定分工，62.5 ms 时 16/16 固定分工。两档都全 CP。31.25、37.5、50、60 ms 四档合看，平均双手二维路程从现行的 2,592 mm 降到实验的 531 mm，包含进场。固定键位没有消除极快节奏本身的难度。
 
@@ -29,11 +29,11 @@
 
 ### 单手转圈的价值在于连续接触
 
-[PatternAnalyzer](../../src/MaiPlay.Core/PatternAnalyzer.cs#L251) 按走过八格才标记 Rotation。八个按键覆盖整圈时实际只有七步，通常标记 Stair。两者都提供单手扫、半圈接力、点按和自由分手，[TechniqueCandidates](../../src/MaiPlay.Core/TechniqueCandidates.cs#L100) 给快速接力的额外成本只有每个需求 0.1。主要问题在后续定价。
+[PatternAnalyzer](https://github.com/Rvosy/MaiPlay/blob/f699db944862a5f727b57ce07dbcabd5b27a05ef/src/MaiPlay.Core/PatternAnalyzer.cs#L251) 按走过八格才标记 Rotation。八个按键覆盖整圈时实际只有七步，通常标记 Stair。两者都提供单手扫、半圈接力、点按和自由分手，[TechniqueCandidates](https://github.com/Rvosy/MaiPlay/blob/f699db944862a5f727b57ce07dbcabd5b27a05ef/src/MaiPlay.Core/TechniqueCandidates.cs#L100) 给快速接力的额外成本只有每个需求 0.1。主要问题在后续定价。
 
 1. 每一步都算弧长、速度、偏侧和左右投影反序。空闲手停在上次离开的位置，或者还在模型待机位，也会产生投影罚分。切换到另一手能够省掉一段高速弧。连续运动的收益没有单独表达。
-2. [续扫判断](../../src/MaiPlay.Core/HumanPlanner.cs#L479) 在同段同方向时直接允许续接。前四键由右手打、后四键由左手打，右手回来时可能尝试从 4 持续扫到 1。碰撞检查有时会迫使它抬手，有时会使这条路线失去竞争力。接力应按实际前驱检查。
-3. [已有测试](../../tests/MaiPlay.Tests/HumanSweepPlanningTests.cs) 的整圈案例只要求至少一键为 Rotation，旧的[压力样本统计](../../research/human-planner/Program.cs#L181)按全段 CP 记录完整旋转。两者都能放过中途换手和断触。
+2. [续扫判断](https://github.com/Rvosy/MaiPlay/blob/f699db944862a5f727b57ce07dbcabd5b27a05ef/src/MaiPlay.Core/HumanPlanner.cs#L479) 在同段同方向时直接允许续接。前四键由右手打、后四键由左手打，右手回来时可能尝试从 4 持续扫到 1。碰撞检查有时会迫使它抬手，有时会使这条路线失去竞争力。接力应按实际前驱检查。
+3. [已有测试](https://github.com/Rvosy/MaiPlay/blob/f699db944862a5f727b57ce07dbcabd5b27a05ef/tests/MaiPlay.Tests/HumanSweepPlanningTests.cs) 的整圈案例只要求至少一键为 Rotation，旧的[压力样本统计](https://github.com/Rvosy/MaiPlay/blob/f699db944862a5f727b57ce07dbcabd5b27a05ef/research/human-planner/Program.cs#L181)按全段 CP 记录完整旋转。两者都能放过中途换手和断触。
 
 [转圈实验](../../research/technique-study/circle.patch) 只处理至少八键、逐步相邻且每步不超过 100 ms 的 Stair 或 Rotation。续扫要求同手刚处理了本段的直接前驱。连续扫动时，另一手已释放则不计它的投影阻挡。断扫重新接入要承担一次按相邻间隔计算的击打成本。仍保留同手偏侧、真实弧长、速度、碰撞和接力路线。三项一起调整，不能把全部收益归给其中一项。
 
@@ -43,7 +43,7 @@
 
 [ADR-0002](../../docs/adr/0002-pattern-human-planner.md) 把候选生成和搜索分开，让长按、星头和滑动占手能跨段保留。这项选择值得延续。旧版 `6ac9da1` 的 `NormalHandPlanner` 用 `RotationPreviousId` 检查扫键前驱，并额外跑整曲保手路线。可以借回前驱语义，继续在一次搜索里比较段落组合。
 
-现行搜索默认宽度为 64。[剪枝](../../src/MaiPlay.Core/HumanPlanner.cs#L656) 优先保留布局、早释放和局部低成本状态，[整曲核验](../../src/MaiPlay.Core/HumanPlanner.cs#L374) 只看最后排在前面的四个。它们可能是同一手法的几个微小时移。专门看后续两组输入的逻辑只用于独立 Slide 链。普通圈尾的双押、反向扫和星头主要靠前面留下的状态衔接。
+现行搜索默认宽度为 64。[剪枝](https://github.com/Rvosy/MaiPlay/blob/f699db944862a5f727b57ce07dbcabd5b27a05ef/src/MaiPlay.Core/HumanPlanner.cs#L656) 优先保留布局、早释放和局部低成本状态，[整曲核验](https://github.com/Rvosy/MaiPlay/blob/f699db944862a5f727b57ce07dbcabd5b27a05ef/src/MaiPlay.Core/HumanPlanner.cs#L374) 只看最后排在前面的四个。它们可能是同一手法的几个微小时移。专门看后续两组输入的逻辑只用于独立 Slide 链。普通圈尾的双押、反向扫和星头主要靠前面留下的状态衔接。
 
 对《BIRTH》《Oshama Scramble!》《QZKago Requiem》和《宛城、炎上！！》分别运行只改交互、只改转圈、两者一起改和原版。单改转圈就复现前三张的判定变化，单改交互在这四张没有改变判定。《宛城、炎上！！》中两项各自只修正对应例子的手序。这里能定位到策略组，尚未追踪到某一轮剪枝丢弃了哪一个状态。
 
@@ -84,7 +84,7 @@
 
 ## 第三人称的两类问题
 
-[Core 的碰撞检查](../../src/MaiPlay.Core/HandCollisionAnalyzer.cs)只管双方同时接触平面时的手部圆。[3D 探针](../../research/technique-study/arms/CharacterMesh.cs)取实际模型的左右臂、掌和手指截面，在世界坐标逐三角面检查。左手按 2、右手按 7 的镜像交叉双押，二维没有碰撞，模型肘和前臂却相交。左 1 右 5、左 2 右 6 也投影反序，但网格没相交。全面禁止交叉会删掉可用打法。
+[Core 的碰撞检查](https://github.com/Rvosy/MaiPlay/blob/f699db944862a5f727b57ce07dbcabd5b27a05ef/src/MaiPlay.Core/HandCollisionAnalyzer.cs)只管双方同时接触平面时的手部圆。[3D 探针](https://github.com/Rvosy/MaiPlay/blob/e3f00e5e6815a7df7aefedea9a586bb1b1d70582/research/technique-study/arms/CharacterMesh.cs)取实际模型的左右臂、掌和手指截面，在世界坐标逐三角面检查。左手按 2、右手按 7 的镜像交叉双押，二维没有碰撞，模型肘和前臂却相交。左 1 右 5、左 2 右 6 也投影反序，但网格没相交。全面禁止交叉会删掉可用打法。
 
 ### 空闲手悬在对方路线里
 
@@ -96,7 +96,7 @@
 
 《系ぎて》红谱开头是两条方向相反的长弧。原方案整首全 CP，6.7125–11.2083 秒却连续检出 1,079 个相交采样，其中 721 个双手接触。双掌在 6.8917 秒附近横向换位，后半段两臂长期交叉。仅让闲手回收解决不了这部分。
 
-[双轨实验](../../research/technique-study/probe/Handoff.cs)让双手在交会前抬起，各自沿本侧绕行，落在对方轨道上，最后从交换后的实际出口进下一组。每个方案都重建输入并回放整首。表中相交数为开头 12 秒内的 240 Hz 采样。
+[双轨实验](https://github.com/Rvosy/MaiPlay/blob/e3f00e5e6815a7df7aefedea9a586bb1b1d70582/research/technique-study/probe/Handoff.cs)让双手在交会前抬起，各自沿本侧绕行，落在对方轨道上，最后从交换后的实际出口进下一组。每个方案都重建输入并回放整首。表中相交数为开头 12 秒内的 240 Hz 采样。
 
 | 交接离屏间隔 | 开头相交采样 | 整曲相交采样 | 整曲 CP |
 |---|---:|---:|---:|

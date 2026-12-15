@@ -1,5 +1,6 @@
 using System.Numerics;
 using Avalonia;
+using MaiPlay.Core;
 
 namespace MaiPlay.Rendering;
 

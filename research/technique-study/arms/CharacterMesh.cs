@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Reflection;
+using MaiPlay.Core;
 
 namespace MaiPlay.Rendering;
 
@@ -127,13 +128,17 @@ internal sealed class CharacterMesh
         DrawArm(this, arm, side);
     }
 
+    // 第一人称的键程和手臂缩放只影响着色器，世界坐标下的三角面保持原样。
+    internal void BeginArm(Vector3 palm, int side) { }
+    internal void BeginFingers(float keyLift) { }
+
     public void Surface(ReadOnlySpan<Ring> controls, int sides, int steps,
         Func<float, Vector2, Vector3, (Vector3 Color, float Mask)>? paint = null,
         Vector3 overlay = default, int blendRoot = 0)
     {
         // DrawArm 先绘制肩、肘、腕、掌的连续曲面，再依次绘制各指。
         var main = _index == 0;
-        if (main && controls.Length is not (18 or 19))
+        if (main && controls.Length is not (18 or 19 or 20))
             throw new InvalidOperationException("请按当前 DrawArm 的关节截面更新部位划分。");
         var total = (controls.Length - 1) * steps;
         if (_surfaces.Count == _index) _surfaces.Add(new(total, sides));

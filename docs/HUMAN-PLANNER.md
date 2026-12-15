@@ -34,14 +34,14 @@ MaiPlay 根据音符的位置和时间安排双手动作，再把动作转换成
 
 | 层 | 入口 | 职责 |
 |---|---|---|
-| 谱面需求 | [`GameplayDemandCompiler`](../src/MaiPlay.Core/GameplayDemand.cs) | 保留音符、通道、目标区域和谱面要求的时间；星头与滑动轨道分别进入规划 |
-| 配置识别 | [`PatternAnalyzer`](../src/MaiPlay.Core/PatternAnalyzer.cs) | 将需求切为单击、双押、双押流、纵连、交互、轴、楼梯、转圈、散点、长按、Slide、Wifi 和 Touch 等段落 |
-| 独立 Slide 连接 | [`SlideConnections`](../src/MaiPlay.Core/SlideConnections.cs) | 识别名义时刻及端点一致的独立轨道，测量连续接缝与接力结果 |
-| 打法候选 | [`TechniqueCandidates`](../src/MaiPlay.Core/TechniqueCandidates.cs) | 为当前段提供同手、交互、单手扫键、左右接力、双手并扫等适用候选，并保留自由分手候选 |
-| 轨迹与接触 | [`ContactTrajectoryCompiler`](../src/MaiPlay.Core/ContactTrajectoryCompiler.cs) | 掌面与四指接触、触区中心、Slide 校准和 Wifi 双手轨迹 |
-| 搜索与运动约束 | [`HumanPlanner`](../src/MaiPlay.Core/HumanPlanner.cs)、[`HumanMotionModel`](../src/MaiPlay.Core/HumanMotionModel.cs) | 连接各段动作，检查占手、速度及手部圆碰撞，计算移动、偏侧、投影交叉及时机调整成本 |
-| 既有接触覆盖 | [`DemandCoverageProbe`](../src/MaiPlay.Core/DemandCoverageProbe.cs) | 用单音符真实回放确认已有接触能否直接打到 Tap、Touch 或 Slide，为搜索排序提供依据 |
-| 整曲核验 | [`HandReplay`](../src/MaiPlay.Core/HandReplay.cs)、[`PlaybackSession`](../src/MaiPlay.Core/PlaybackSession.cs) | 把轨迹转换为真实输入，再确定判定、成绩及失败位置 |
+| 谱面需求 | [`GameplayDemandCompiler`](../src/MaiPlay.Core/Planning/GameplayDemand.cs) | 保留音符、通道、目标区域和谱面要求的时间；星头与滑动轨道分别进入规划 |
+| 配置识别 | [`PatternAnalyzer`](../src/MaiPlay.Core/Planning/PatternAnalyzer.cs) | 将需求切为单击、双押、双押流、纵连、交互、轴、楼梯、转圈、散点、长按、Slide、Wifi 和 Touch 等段落 |
+| 独立 Slide 连接 | [`SlideConnections`](../src/MaiPlay.Core/Planning/SlideConnections.cs) | 识别名义时刻及端点一致的独立轨道，测量连续接缝与接力结果 |
+| 打法候选 | [`TechniqueCandidates`](../src/MaiPlay.Core/Planning/TechniqueCandidates.cs) | 为当前段提供同手、交互、单手扫键、左右接力、双手并扫等适用候选，并保留自由分手候选 |
+| 轨迹与接触 | [`ContactTrajectoryCompiler`](../src/MaiPlay.Core/Planning/ContactTrajectoryCompiler.cs) | 掌面与四指接触、触区中心、Slide 校准和 Wifi 双手轨迹 |
+| 搜索与运动约束 | [束搜索](../src/MaiPlay.Core/Planning/Search/HumanPlanner.Beam.cs)、[分手](../src/MaiPlay.Core/Planning/Search/HumanPlanner.Assignment.cs)、[`HumanMotionModel`](../src/MaiPlay.Core/Motion/HumanMotionModel.cs) | 连接各段动作，检查占手、速度及手部圆碰撞，计算移动、偏侧、投影交叉及时机调整成本 |
+| 既有接触覆盖 | [`DemandCoverageProbe`](../src/MaiPlay.Core/Planning/Search/DemandCoverageProbe.cs) | 用单音符真实回放确认已有接触能否直接打到 Tap、Touch 或 Slide，为搜索排序提供依据 |
+| 整曲核验 | [`HandReplay`](../src/MaiPlay.Core/Input/HandReplay.cs)、[`PlaybackSession`](../src/MaiPlay.Core/Gameplay/PlaybackSession.cs) | 把轨迹转换为真实输入，再确定判定、成绩及失败位置 |
 
 ## 候选排序与剪枝
 
@@ -61,7 +61,7 @@ Wifi 初始搜索使用双手并拢的横掌动作。每手由三个重叠接触
 
 ## 搜索范围与局部重排
 
-[搜索入口](../src/MaiPlay.Core/HumanPlanner.Repair.cs)在音符数超过搜索宽度且宽度大于 12 时先用 12 个状态、每轮一个整曲核验候选试算。短谱和显式设置的小宽度直接按传入参数求解。[剪枝](../src/MaiPlay.Core/HumanPlanner.Pruning.cs)先为缺口最少的候选计算前瞻，保留不同手位和各手最早释放的时机。还有名额时才计算其余候选。
+[搜索入口](../src/MaiPlay.Core/Planning/Search/HumanPlanner.Repair.cs)在音符数超过搜索宽度且宽度大于 12 时先用 12 个状态、每轮一个整曲核验候选试算。短谱和显式设置的小宽度直接按传入参数求解。[剪枝](../src/MaiPlay.Core/Planning/Search/HumanPlanner.Pruning.cs)先为缺口最少的候选计算前瞻，保留不同手位和各手最早释放的时机。还有名额时才计算其余候选。
 
 初解仍有失误时，将谱面时段、实际动作、扫键前驱和接触覆盖关系合并，只在两手均能赶到下一落点的空档切分。相邻失误合并处理。局部搜索使用完整宽度，拼回原音符编号和双手轨迹后，重新核验整首的速度、手距和逐音判定。接缝无法通过时向两端扩展。局部重搜累计达到一首的音符量时转入完整整曲搜索，保留初解和已通过核验的改进参与比较。
 
@@ -101,7 +101,7 @@ Hold 和 TouchHold 通过 `HumanPlanner.MotionVariants` 同时保留原尾部与
 
 计划中的外键击打因持续占键而头判超时时，反馈通过 `InputState.Sample` 重放该键的输入，检查实际击打前后的全区状态，再追踪阻挡来源所属的扫键段。多个手指或双手无缝续压仍属于持续 ON，不能仅靠某个接触部位的松开判断按键已释放。提前误触约束和加入占键修复的约束分别生成候选，并从同一个原始方案开始核验；新增约束不能阻止原有可行方案参与整曲比较。
 
-整曲核验发现 Slide 提前结束，或触摸轨迹提前触发 Tap、Hold 时，[`PlannerTimingFeedback`](../src/MaiPlay.Core/PlannerTimingFeedback.cs) 从实际提前量计算接触延后提示。Hold 的反馈回到头判时刻归因，不使用尾部结算时刻。每条恢复路线最多进行两轮接触反馈，每轮分别核验恢复原始时机、提前离开干扰区和按提前量延后的候选，只有比较结果改善才保留调整。提前方案复用已有 Slide 时机范围，不扩大判定窗口。被反馈调整的接触动作只要存在可行分配就优先保留；全部候选都无法衔接时才允许留下该动作的缺口。反馈复用同一搜索、占手约束和判定流程，不修改判定窗口，也不直接改写成绩。
+整曲核验发现 Slide 提前结束，或触摸轨迹提前触发 Tap、Hold 时，[`PlannerTimingFeedback`](../src/MaiPlay.Core/Planning/Search/PlannerTimingFeedback.cs) 从实际提前量计算接触延后提示。Hold 的反馈回到头判时刻归因，不使用尾部结算时刻。每条恢复路线最多进行两轮接触反馈，每轮分别核验恢复原始时机、提前离开干扰区和按提前量延后的候选，只有比较结果改善才保留调整。提前方案复用已有 Slide 时机范围，不扩大判定窗口。被反馈调整的接触动作只要存在可行分配就优先保留；全部候选都无法衔接时才允许留下该动作的缺口。反馈复用同一搜索、占手约束和判定流程，不修改判定窗口，也不直接改写成绩。
 
 Slide 提前结束时，反馈按尾区完成前一采样的实际输入源寻找干扰动作，不假定一定是该 Slide 自己的轨迹。延后量由原判定器的 Critical Perfect 判定窗口计算，避免把前一条轨道整体拖到下一条的目标时刻。若 Touch 或 TouchHold 因另一掌面从早窗之前持续压住同一区、遮住计划输入的上升沿而头判超时，也会对这个实际阻挡动作尝试小手。TouchHold 可能在尾部结算为 Good，因此按头判超时原因归因，不只检查最终 Miss。
 
@@ -117,7 +117,7 @@ Slide 提前结束时，反馈按尾区完成前一采样的实际输入源寻�
 
 ## 运动模型的范围
 
-[`CabinetGeometry.Approximate43Inch`](../src/MaiPlay.Core/CabinetGeometry.cs) 为现有归一化坐标提供估算的毫米尺度。`ChartPoint` 以判定圈半径为单位；源传感画布和外键近似尚未独立对齐到实物尺寸。该尺度没有经过机台测量，不能把屏幕圆孔、判定圈、传感边界和外键视为同一物理半径。
+[`CabinetGeometry.Approximate43Inch`](../src/MaiPlay.Core/Motion/CabinetGeometry.cs) 为现有归一化坐标提供估算的毫米尺度。`ChartPoint` 以判定圈半径为单位；源传感画布和外键近似尚未独立对齐到实物尺寸。该尺度没有经过机台测量，不能把屏幕圆孔、判定圈、传感边界和外键视为同一物理半径。
 
 速度上限、偏好速度和单手偏好击打间隔由 `HumanMotionModel` 构造参数持有，都是可配置的搜索假设，尚未经过人体标定。默认速度上限由 `HumanMotionModel` 构造函数按每秒 30 个判定半径换算，统一用于所有移动。它提供搜索范围，不能视为一般玩家的能力标准。搜索成本混合了距离、速度、偏侧、交叉、重复击打、打法偏好和时机调整，只用于方案排序，不表示能量消耗或体力负荷。
 
@@ -127,17 +127,21 @@ Slide 提前结束时，反馈按尾区完成前一采样的实际输入源寻�
 
 这项检查只近似手心周围的平面占用。任一手离屏后，其高度未知，重叠投影不作为硬碰撞。部分动作另用三维姿势检查干涉，仍无法覆盖完整腕姿、手指、前臂和疲劳限制。轨迹仍由线段连接，出段反向成本和接缝速度差是诊断与排序依据，没有为全部拐点建立有限加速度约束。
 
-初始搜索用掌面圆近似 Touch、TouchHold 和 Slide，半径由 `ContactTrajectoryCompiler.PalmRadius` 持有，当前比例下直径约 89.4 mm。按钮继续使用原四指接触。掌面是固定估算，不会在搜索中不断放大。整曲回放确认提前误触后，`PlannerTimingFeedback.FingertipCandidates` 找出相关触摸动作，规划器尝试把这些动作改成四指小手，其余动作继续使用掌面。缩小后的 Slide 会按相同接触形状重新校准；误触修复按实际成绩择优，时机调整仍是另一条可选修复路径。收尾时，独立的普通 Touch 尝试改用四指点按，已移时的点按在手路允许时回到原拍。成组落掌、带判和连续扫动保留需要的接触面。普通星星按实际接触区间尝试[双指划动](../src/MaiPlay.Core/SlideFingers.cs)，包含移时起滑和双星各自的独立轨道。整曲回放时先还原掉判的轨道，再检查邻近输入。宽覆盖、共划和接力保留原手型。
+初始搜索用掌面圆近似 Touch、TouchHold 和 Slide，半径由 `ContactTrajectoryCompiler.PalmRadius` 持有，当前比例下直径约 89.4 mm。按钮继续使用原四指接触。掌面是固定估算，不会在搜索中不断放大。整曲回放确认提前误触后，`PlannerTimingFeedback.FingertipCandidates` 找出相关触摸动作，规划器尝试把这些动作改成四指小手，其余动作继续使用掌面。缩小后的 Slide 会按相同接触形状重新校准；误触修复按实际成绩择优，时机调整仍是另一条可选修复路径。收尾时，独立的普通 Touch 尝试改用四指点按，已移时的点按在手路允许时回到原拍。成组落掌、带判和连续扫动保留需要的接触面。普通星星按实际接触区间尝试[双指划动](../src/MaiPlay.Core/Planning/Slides/SlideFingers.cs)，包含移时起滑和双星各自的独立轨道。整曲回放时先还原掉判的轨道，再检查邻近输入。宽覆盖、共划和接力保留原手型。
 
 2D 中的圆点显示手位，触区高亮显示判定器收到的输入。接触圆用于计算覆盖范围，手部圆用于检查碰撞，两者都不等同于渲染出来的三维手形。
 
 ## 验证入口
 
-配置识别、实际输入回放和运动约束的回归用例分别位于 [`GameplayDemandTests`](../tests/MaiPlay.Tests/GameplayDemandTests.cs)、[`HumanPlannerTests`](../tests/MaiPlay.Tests/HumanPlannerTests.cs) 和 [`HumanMotionModelTests`](../tests/MaiPlay.Tests/HumanMotionModelTests.cs)。Touch 长按衔接与密集同刻输入另有 [`HumanTouchSchedulingTests`](../tests/MaiPlay.Tests/HumanTouchSchedulingTests.cs) 和 [`HumanTouchCoverageTests`](../tests/MaiPlay.Tests/HumanTouchCoverageTests.cs)。[`HumanSweepPlanningTests`](../tests/MaiPlay.Tests/HumanSweepPlanningTests.cs) 覆盖不同速度、方向和起键的转圈及单扫接双扫；[`HumanRepetitionPlanningTests`](../tests/MaiPlay.Tests/HumanRepetitionPlanningTests.cs) 覆盖快慢纵连和另一手被长按占用的情况。这些用例均通过独立回放核对实际输入。
-
-[`HandCollisionTests`](../tests/MaiPlay.Tests/HandCollisionTests.cs) 覆盖关键帧之间的碰撞、不同步关键帧、离屏与贴边、被后续轨迹替换的尾部、Wifi，以及两颗都要拿到 Critical Perfect 且双手不能相撞的对向双星。[双轨测试](../tests/MaiPlay.Tests/PairedSlideTests.cs)、[替代接触测试](../tests/MaiPlay.Tests/AlternativeContactTests.cs)、[横扫测试](../tests/MaiPlay.Tests/FanSweepTests.cs)和[扫键干扰测试](../tests/MaiPlay.Tests/SweepInterferenceTests.cs)分别核对前后衔接、手部输入和真实回放。[`PlannerComparisonTests`](../tests/MaiPlay.Tests/PlannerComparisonTests.cs) 核验成绩不变时仍报告动作退步，并区分连续划动与接力的中性变化。旧报告未包含这些检查，其中 DX 分达到理论值的谱面在新模型下仍需检查动作是否可行。
-
-扫尾交接、Slide 提前离区、Touch 与 EX 外键争用输入，分别由 [`SweepRelayTailTests`](../tests/MaiPlay.Tests/SweepRelayTailTests.cs)、[`SlideTailContactFeedbackTests`](../tests/MaiPlay.Tests/SlideTailContactFeedbackTests.cs) 和 [`TouchClickFeedbackTests`](../tests/MaiPlay.Tests/TouchClickFeedbackTests.cs) 覆盖不同方向、起键或采样相位。完整反馈路线的保留由 [`CompleteFeedbackRouteTests`](../tests/MaiPlay.Tests/CompleteFeedbackRouteTests.cs) 核验，不依赖本地曲库。
+| 关注点 | 验证入口 |
+| --- | --- |
+| 配置识别与分手 | [动作需求](../tests/MaiPlay.Tests/Planning/GameplayDemandTests.cs)和[整谱求解](../tests/MaiPlay.Tests/Planning/HumanPlannerTests.cs) |
+| 实际输入与成绩 | [回放断言](../tests/MaiPlay.Tests/Planning/PlanAssert.cs)从轨迹重建输入，按 29 Hz 推进，逐音核对判定和时间，并复查达成率与 DX 分 |
+| 运动约束 | [运动与碰撞测试](../tests/MaiPlay.Tests/Motion)覆盖关键帧之间的碰撞、贴边、离屏、接缝和双手避让 |
+| 扫键和纵连 | [扫键测试](../tests/MaiPlay.Tests/Planning/Sweeps)检查转圈、接力和长按落点。[击打测试](../tests/MaiPlay.Tests/Planning/Strikes)覆盖快慢纵连、掐键和占手 |
+| 星星与触摸 | [Slide 测试](../tests/MaiPlay.Tests/Planning/Slides)检查预处理、换手和共划。[Touch 测试](../tests/MaiPlay.Tests/Planning/Touches)检查长按衔接与密集同刻输入 |
+| 反馈修复 | [接触反馈测试](../tests/MaiPlay.Tests/Planning/Search/PlannerContactFeedbackTests.cs)覆盖 Slide 提前离区、Touch 与 EX 外键争用输入、Wi-Fi 和完整反馈路线 |
+| 导出和批量评估 | [离线报告测试](../tests/MaiPlay.Tests/Harness/GameplayHarnessTests.cs)分别检查 DX 分、运动约束、已解状态和失败重试 |
 
 已保存的分级对照见[紫谱 11+](../reports/human-planner/master-11-plus/comparison.md)和[红谱 12+](../reports/human-planner/expert-12-plus/comparison.md)。每份报告列出自身的验证范围、改善和退步；批量复验命令见[批量评估](guide/development.md#批量评估)。
 

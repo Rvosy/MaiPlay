@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MaiPlay.Rendering.ScorePanel">
+  <Grid RowDefinitions="Auto,Auto,Auto">
+    <StackPanel Spacing="4">
+      <TextBlock x:Name="AchievementText" Text="—" FontWeight="SemiBold" FontSize="32" />
+      <Grid ColumnDefinitions="*,Auto" RowDefinitions="24,Auto">
+        <TextBlock Text="DX" Classes="caption" />
+        <TextBlock Grid.Column="1" x:Name="DxScoreText" HorizontalAlignment="Right" />
+        <TextBlock Text="Rating" Classes="caption" Grid.Row="1" IsVisible="{Binding #RatingText.IsVisible}" />
+        <TextBlock Grid.Column="1" Grid.Row="1" x:Name="RatingText" HorizontalAlignment="Right" IsVisible="False" />
+      </Grid>
+    </StackPanel>
+    <Grid Grid.Row="1" Margin="0,2,0,0" RowDefinitions="22,22,22,22,22,22" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+      <Ellipse Grid.Row="0" Height="8" Width="8" Fill="#F6CD67" />
+      <TextBlock Grid.Row="0" Grid.Column="1" Text="Critical Perfect" />
+      <TextBlock Grid.Row="0" Grid.Column="2" x:Name="CriticalPerfectText" Classes="digits" Text="0" />
+      <Ellipse Grid.Row="1" Height="8" Width="8" Fill="#FFA375" />
+      <TextBlock Grid.Row="1" Grid.Column="1" Text="Perfect" />
+      <TextBlock Grid.Row="1" Grid.Column="2" x:Name="PerfectText" Classes="digits" Text="0" />
+      <Ellipse Grid.Row="2" Height="8" Width="8" Fill="#EB88C3" />
+      <TextBlock Grid.Row="2" Grid.Column="1" Text="Great" />
+      <TextBlock Grid.Row="2" Grid.Column="2" x:Name="GreatText" Classes="digits" Text="0" />
+      <Ellipse Grid.Row="3" Height="8" Width="8" Fill="#76D4AC" />
+      <TextBlock Grid.Row="3" Grid.Column="1" Text="Good" />
+      <TextBlock Grid.Row="3" Grid.Column="2" x:Name="GoodText" Classes="digits" Text="0" />
+      <Ellipse Grid.Row="4" Height="8" Width="8" Fill="#979FAD" />
+      <TextBlock Grid.Row="4" Grid.Column="1" Text="Miss" />
+      <TextBlock Grid.Row="4" Grid.Column="2" x:Name="MissText" Classes="digits" Text="0" />
+      <TextBlock Grid.Row="5" Grid.ColumnSpan="3" x:Name="PlayfieldTiming" Classes="caption" />
+    </Grid>
+    <StackPanel Grid.Row="2" Margin="0,3,0,0" Spacing="4">
+      <TextBlock x:Name="NoteProgressText" Classes="caption" />
+      <ProgressBar x:Name="NoteProgress" Height="4" Background="{StaticResource Line}" Foreground="{StaticResource Accent}" />
+    </StackPanel>
+  </Grid>
+</UserControl>

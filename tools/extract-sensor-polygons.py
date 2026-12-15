@@ -20,4 +20,4 @@ for area, (x, y, points) in zip(areas, polygons):
     joined = ', '.join(f'P({int(x)+int(px)}, {int(y)+int(py)})' for px, py in coords)
     lines.append(f'        new(SensorArea.{area}, [{joined}]),')
 lines += ['    ];', '', '    private static ChartPoint P(int x, int y) => new((x - 720d) / 720, (y - 720d) / 720);', '}']
-(root / 'src/MaiPlay.Core/SensorPolygons.cs').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+(root / 'src/MaiPlay.Core/Input/SensorPolygons.cs').write_text('\n'.join(lines) + '\n', encoding='utf-8')

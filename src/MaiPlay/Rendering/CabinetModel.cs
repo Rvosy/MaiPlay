@@ -8,13 +8,15 @@ namespace MaiPlay.Rendering;
 /// <summary>机台显示尺寸与曲目副屏贴图。</summary>
 internal static class CabinetModel
 {
-    public const float Center = -2.26f;
     private static readonly IBrush Shell = Brush.Parse("#F1F5FA"), Red = Brush.Parse("#FC4143"),
         Display = Brush.Parse("#12213C"), Cyan = Brush.Parse("#56D8FF"),
         Yellow = Brush.Parse("#FFE366"), Mint = Brush.Parse("#48E4BC");
     // 传感器坐标与机柜造型使用不同的外键半径。发光键帽中心供落指和绘制共用。
     internal const double ButtonRadius = CabinetGeometry.ButtonFaceRadius;
-    internal static readonly Rect ButtonFace = new(-.224, -ButtonRadius - .337 / 2, .448, .337);
+    internal const float MetersPerUnit = .316f / (float)ButtonRadius;
+    // 判定线外留出星头和长条端帽，机台的玻璃网格裁剪圆形边界。手指与画面使用同一投影比例。
+    internal const double DisplayRadius = NoteMotion.RingRadius + .72;
+    internal const float ScreenScale = .261f / MetersPerUnit * (float)(NoteMotion.RingRadius / DisplayRadius);
     private static readonly IBrush[] DifficultyColors = [Cyan, Cyan, Mint, Brush.Parse("#FFAC35"),
         Brush.Parse("#EE436A"), Brush.Parse("#9844D7"), Brush.Parse("#CF91FF"), Red];
 

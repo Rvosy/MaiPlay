@@ -21,7 +21,7 @@
 
 ## 谱面镜像
 
-[ChartMirror](../src/MaiPlay.Core/ChartMirror.cs) 对解析后的原谱执行上下、左右或全反变换。按键和 A/B 区共用位置映射，D/E 区相对按键错开半格，中心 C 不动。反射时交换 p/q、pp/qq 和 s/z，左右镜像及全反还会交换 `<` 与 `>`。起点、途经点和终点一起变换，连接段权重和音乐时间保持原值。
+[ChartMirror](../src/MaiPlay.Core/Charts/ChartMirror.cs) 对解析后的原谱执行上下、左右或全反变换。按键和 A/B 区共用位置映射，D/E 区相对按键错开半格，中心 C 不动。反射时交换 p/q、pp/qq 和 s/z，左右镜像及全反还会交换 `<` 与 `>`。起点、途经点和终点一起变换，连接段权重和音乐时间保持原值。
 
 ## 音符生命周期
 
@@ -97,7 +97,7 @@ Tap 与 Touch 的有效延后窗口闭合于目标后 150 ms 和 300 ms，Slide 
 
 0.2.0 回归仍对每个难度以 73 Hz 调用推进，内部按固定逻辑采样模拟完整两种模式：Auto 全部 Perfect，算法无输入全部 Miss，剩余均为 0。另有 BPM/first、等待与连接时长、E 区与结束符、Break/EX 归属、Touch EACH、未知语法拒绝、所有轨迹连续性、跳帧/暂停/重开，以及上述上游运动公式的针对性测试。随项目附带的原创 Demo 两难度也经过解析检查。
 
-运行 `dotnet test tests/MaiPlay.Tests/MaiPlay.Tests.csproj -c Release --filter FullyQualifiedName~Core`。可选用户验收目录默认为 `.reference/acceptance/{id}/maidata.txt`，也可用 `MAIPLAY_CHART_FIXTURES` 指向同样结构的父目录；不存在该目录时不运行受版权素材的附加检查。
+运行 `dotnet test tests/MaiPlay.Tests/MaiPlay.Tests.csproj -c Release --filter FullyQualifiedName~Core`。可选用户验收目录默认为 `.reference/acceptance/{id}/maidata.txt`，也可用 `MAIPLAY_CHART_FIXTURES` 指向同样结构的父目录；未指定路径且默认目录不存在时，附加检查显示为跳过。显式配置的目录缺少谱面时，测试会报告具体文件。
 
 ## 官方曲库
 

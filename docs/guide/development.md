@@ -58,15 +58,54 @@ dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --batch 4 sampl
 
 ## 构建与测试
 
+安装 .NET 10 SDK 和 Python 3.11 或以上版本。NuGet 版本统一写在 [Directory.Packages.props](../../Directory.Packages.props)，各项目只声明用到的包。Avalonia 桌面端与无头测试共用同一个版本号。
+
 ```powershell
 dotnet build MaiPlay.slnx -c Release
-dotnet test tests/MaiPlay.Tests -c Release
+dotnet test tests/MaiPlay.Tests -c Release --no-build
 python -m unittest discover -s tools -p "test_*.py"
 ```
 
-- [MaiPlay.Core](../../src/MaiPlay.Core) 负责解析、手顺、输入、判定和计分。[MaiPlay](../../src/MaiPlay) 负责 Avalonia 界面、三维渲染和 Windows 音频输出。
-- [行为测试](../../tests/MaiPlay.Tests)使用自带样例。独立的[判定样例](../INPUT-REPLAY.md#判定示例)同时覆盖正确和错误输入。[音频设备检查](../AUDIO.md#验证)需要 Windows 播放设备。
-- 外部参考素材放在 `.reference/`。附加检查见[真实谱面](../CHART-COMPATIBILITY.md#历史谱面验证)、[多套皮肤](../SKIN-COMPATIBILITY.md#验证方式)和[整库验收](../OFFICIAL-CHARTS.md#验收范围)。这些素材和 `artifacts/` 下的本机产物均由 Git 忽略。
+| 改动范围 | 源码入口 | 对应测试 |
+| --- | --- | --- |
+| 谱面解析、路径与镜像 | [Charts](../../src/MaiPlay.Core/Charts) | [Charts](../../tests/MaiPlay.Tests/Charts) |
+| 输入、触区和手部日志 | [Input](../../src/MaiPlay.Core/Input) | [Input](../../tests/MaiPlay.Tests/Input) |
+| 逐音判定、达成率和 Rating | [Gameplay](../../src/MaiPlay.Core/Gameplay) | [Gameplay](../../tests/MaiPlay.Tests/Gameplay) |
+| 机台坐标、手位和运动限制 | [Motion](../../src/MaiPlay.Core/Motion) | [Motion](../../tests/MaiPlay.Tests/Motion) |
+| 手顺求解、搜索和各类打法 | [Planning](../../src/MaiPlay.Core/Planning) | [Planning](../../tests/MaiPlay.Tests/Planning) |
+| 窗口、渲染和音效 | [MaiPlay](../../src/MaiPlay) | [Desktop](../../tests/MaiPlay.Tests/Desktop) |
+| 导出、回放和批量评估 | [GameplayHarness](../../tests/MaiPlay.GameplayHarness) | [Harness](../../tests/MaiPlay.Tests/Harness) |
+
+局部修改可以按测试类或分类复查。桌面测试用 Avalonia Headless 加载真实样式和默认皮肤，硬件输出另按[音频设备检查](../AUDIO.md#验证)在 Windows 上验证。
+
+```powershell
+dotnet test tests/MaiPlay.Tests -c Release --filter FullyQualifiedName~HumanSweepPlanningTests
+dotnet test tests/MaiPlay.Tests -c Release --filter Category=Desktop
+dotnet test tests/MaiPlay.Tests -c Release --filter FullyQualifiedName~GameplayHarnessTests
+```
+
+手顺回归用例从实际轨迹重建输入，逐音核对判定和成绩。新增用例优先保留能复现问题的最短谱面。判定时间窗和标准 Slide 模板按规则逐项验证，整谱求解按速度、方向、起键和采样相位选取代表组合。改动共享行为后运行完整测试，并按[手顺导出与复查](#手顺导出与复查)检查轨迹、运动约束和已解状态。
+
+精简用例时，可在改动前后用相同的素材和构建配置运行 [Coverlet](https://github.com/coverlet-coverage/coverlet/blob/master/Documentation/GlobalTool.md)。先按上面的命令构建 Release，再执行以下命令。工具只需安装一次。
+
+```powershell
+dotnet tool install coverlet.console --version 10.1.1 --tool-path artifacts/coverage-tools
+./artifacts/coverage-tools/coverlet tests/MaiPlay.Tests/bin/Release/net10.0/MaiPlay.Tests.dll `
+  --target dotnet --targetargs "test tests/MaiPlay.Tests -c Release --no-build" `
+  --include '[MaiPlay*]*' --format json --output artifacts/coverage.json
+```
+
+对照两份报告，优先检查原来能执行、现在没有命中的分支。若遗漏了独立的判定边界或打法，补一个能验证结果的代表用例。比较测试耗时时单独运行普通测试，排除覆盖率采集的开销。
+
+### 附加验收
+
+[附加验收](../../tests/MaiPlay.Tests/Acceptance)使用本地素材。未提供素材时，对应测试显示为跳过。显式指定目录时，文件缺失或格式错误会使测试失败。
+
+| 验收内容 | 测试筛选条件 | 素材位置 |
+| --- | --- | --- |
+| [四首真实谱面](../CHART-COMPATIBILITY.md#历史谱面验证) | `Category=ReferenceCharts` | `.reference/acceptance` 或 `MAIPLAY_CHART_FIXTURES` |
+| [五套皮肤](../SKIN-COMPATIBILITY.md#验证方式) | `Category=ReferenceSkins` | `.reference/MajdataPlay-Skins` 或 `MAIPLAY_SKIN_FIXTURES` |
+| [转换后的整库](../OFFICIAL-CHARTS.md#验收范围) | `Category=OfficialLibrary` | `MAIPLAY_OFFICIAL_CHARTS` 指向含 `report.json` 的目录 |
 
 ## Windows 便携包
 

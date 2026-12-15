@@ -1,5 +1,6 @@
 using System.Numerics;
 using Ring = MaiPlay.Rendering.CharacterMesh.Ring;
+using MaiPlay.Core;
 
 namespace MaiPlay.Rendering;
 
@@ -250,7 +251,7 @@ internal static partial class PlayerModel
             new(Carpus(.4f), 9.7f, new(116, 91, 56), .81f, normal),
             new(Carpus(.6f), 9.5f, Cocoa, .72f, normal),
             new(Carpus(.8f), 11.1f, Cocoa, .56f, normal),
-            new(palm, .083f / (2 * CabinetAsset.Radius * Unit), Cocoa, .44f, normal),
+            new(palm, .083f / (2 * CabinetModel.MetersPerUnit * Unit), Cocoa, .44f, normal),
             new(palm + fingers * .057f, 11.2f, Cocoa, .44f, normal),
             new(palm + fingers * .084f, 8, Cocoa, .39f, normal),
             new(palm + fingers * .098f, 0, Dark)

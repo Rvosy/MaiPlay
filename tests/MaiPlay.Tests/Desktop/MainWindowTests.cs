@@ -1,0 +1,364 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
+using MaiPlay.Core;
+using MaiPlay.Rendering;
+
+namespace MaiPlay.Tests;
+
+[Collection(nameof(DesktopApplication))]
+[Trait("Category", "Desktop")]
+public sealed class MainWindowTests
+{
+    [AvaloniaFact]
+    public void KeyboardControlsRespectEditorsAndRestoreWindowState()
+    {
+        using var profile = new DesktopProfile();
+        var window = profile.Window;
+        Assert.Equal("MaiPlay", window.Title);
+        void Press(Key key, InputElement? source = null) => (source ?? window).RaiseEvent(new KeyEventArgs
+        {
+            RoutedEvent = InputElement.KeyDownEvent, Key = key
+        });
+
+        var rate = window.FindControl<ComboBox>("PlaybackRatePicker")!;
+        Press(Key.Up);
+        Assert.Equal(4, rate.SelectedIndex);
+        Press(Key.Down);
+        Assert.Equal(3, rate.SelectedIndex);
+        var editor = new TextBox();
+        window.FindControl<Grid>("MainPage")!.Children.Add(editor);
+        Press(Key.Up, editor);
+        Assert.Equal(3, rate.SelectedIndex);
+        rate.SelectedIndex = rate.ItemCount - 1;
+        Press(Key.Up);
+        Assert.Equal(rate.ItemCount - 1, rate.SelectedIndex);
+        rate.SelectedIndex = 0;
+        Press(Key.Down);
+        Assert.Equal(0, rate.SelectedIndex);
+
+        window.WindowState = WindowState.Maximized;
+        window.FindControl<Button>("FullscreenButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(WindowState.FullScreen, window.WindowState);
+        Press(Key.Escape);
+        Assert.Equal(WindowState.Maximized, window.WindowState);
+        Press(Key.F11);
+        Assert.Equal(WindowState.FullScreen, window.WindowState);
+        Press(Key.F11);
+        Assert.Equal(WindowState.Maximized, window.WindowState);
+    }
+
+    [AvaloniaFact]
+    public void MinimumSizeMainPageAndSettingsPagesRemainUsable()
+    {
+        using var profile = new DesktopProfile();
+        var window = profile.Window;
+        var page = (Control)window.Content!;
+        var main = window.FindControl<Grid>("MainPage")!;
+        var settings = window.FindControl<Border>("SettingsPanel")!;
+        var play = window.FindControl<Button>("PlayButton")!;
+        var field = window.FindControl<GameView>("Playfield")!;
+        var open = window.FindControl<Button>("SettingsButton")!;
+        var close = window.FindControl<Button>("CloseSettingsButton")!;
+        var pageControls = new Control[][]
+        {
+            [window.FindControl<NumericUpDown>("TapSpeedInput")!, window.FindControl<NumericUpDown>("TouchSpeedInput")!,
+                window.FindControl<CheckBox>("SensorToggle")!, window.FindControl<CheckBox>("ContactHighlightToggle")!,
+                window.FindControl<CheckBox>("HandMarkerToggle")!,
+                window.FindControl<CheckBox>("HandTrailToggle")!, window.FindControl<CheckBox>("CelebrationToggle")!],
+            [window.FindControl<Slider>("MusicSlider")!, window.FindControl<Slider>("SoundSlider")!, window.FindControl<CheckBox>("SoundToggle")!,
+                window.FindControl<NumericUpDown>("VisualOffsetInput")!],
+            [window.FindControl<ComboBox>("ModePicker")!, window.FindControl<TextBlock>("InputLogHint")!,
+                window.FindControl<TextBlock>("InputHistoryText")!, window.FindControl<TextBlock>("ResultDetails")!,
+                window.FindControl<TextBlock>("SlideProgressText")!]
+        };
+        var host = profile.ShowPage();
+        void Draw(string name)
+        {
+            host.UpdateLayout();
+            Assert.Equal(new Size(960, 720), page.Bounds.Size);
+            using var bitmap = new RenderTargetBitmap(new PixelSize(960, 720));
+            bitmap.Render(host);
+            Frames.Save(bitmap, "layout/" + name);
+        }
+        void AssertVisible(Control control)
+        {
+            Assert.True(control.IsEffectivelyVisible, $"{control.Name} is not visible.");
+            Assert.InRange(control.Bounds.Width, 1, 960);
+            Assert.InRange(control.Bounds.Height, 1, 720);
+            var start = control.TranslatePoint(default, page)!.Value;
+            var end = control.TranslatePoint(new Point(control.Bounds.Width, control.Bounds.Height), page)!.Value;
+            Assert.InRange(start.X, 0, 959);
+            Assert.InRange(start.Y, 0, 719);
+            Assert.InRange(end.X, 1, 960);
+            Assert.InRange(end.Y, 1, 720);
+        }
+        Draw("main-960x720.png");
+        AssertVisible(play);
+        AssertVisible(window.FindControl<ComboBox>("PlaybackRatePicker")!);
+        AssertVisible(window.FindControl<Button>("PreviousFrameButton")!);
+        AssertVisible(window.FindControl<Button>("NextFrameButton")!);
+        AssertVisible(window.FindControl<TextBlock>("SideSongTitle")!);
+        var score = window.FindControl<ScorePanel>("Score")!;
+        foreach (var name in new[] { "CriticalPerfectText", "PerfectText", "GreatText", "GoodText", "MissText", "NoteProgressText" })
+            AssertVisible(score.FindControl<TextBlock>(name)!);
+        AssertVisible(window.FindControl<Button>("FullscreenButton")!);
+        field.Chart = SimaiParser.ParseChart("(120){4}1,2,E", first: 1);
+        Draw("playback-overlay-960x720.png");
+        var flat = window.FindControl<Button>("FlatButton")!;
+        var thirdPerson = window.FindControl<Button>("ThirdPersonButton")!;
+        AssertVisible(thirdPerson);
+        AssertVisible(window.FindControl<Button>("FirstPersonButton")!);
+        AssertVisible(window.FindControl<Button>("DualButton")!);
+        var replay = InputLog.Load(Path.Combine(TestFiles.Sample("HandReplay"), "hands.json")).HandReplay!;
+        field.HandReplay = replay;
+        field.Session = new PlaybackSession(field.Chart, PlayMode.Algorithm, replay.Events);
+        thirdPerson.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Draw("third-person-960x720.png");
+        AssertVisible(flat);
+        AssertVisible(thirdPerson);
+        Assert.Equal(ViewLayout.ThirdPerson, field.Layout);
+        flat.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(ViewLayout.Flat, field.Layout);
+        AssertVisible(open);
+        AssertVisible(window.FindControl<SplitButton>("OpenChartButton")!);
+        AssertVisible(window.FindControl<ComboBox>("DifficultyPicker")!);
+        Assert.InRange(field.Bounds.Width, 300, 960);
+        Assert.InRange(field.Bounds.Height, 300, 720);
+        open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.True(settings.IsVisible);
+        Assert.False(main.IsEnabled);
+        var tabs = settings.GetVisualDescendants().OfType<TabControl>().Single();
+        Assert.Equal(["显示", "声音", "判定与诊断"], tabs.Items.Cast<TabItem>().Select(t => t.Header));
+        for (var i = 0; i < pageControls.Length; i++)
+        {
+            tabs.SelectedIndex = i;
+            Draw($"settings-{i}-960x720.png");
+            AssertVisible(tabs);
+            AssertVisible(close);
+            foreach (var control in pageControls[i]) AssertVisible(control);
+        }
+        close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.False(settings.IsVisible);
+        Assert.True(main.IsEnabled);
+        Assert.Equal("播放", Avalonia.Automation.AutomationProperties.GetName(play));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PreviewRequiresItsOwnHandLogAndLeavesSavedSettingsAlone(bool available)
+    {
+        using var profile = new DesktopProfile();
+        var window = profile.Window;
+        var sample = TestFiles.Sample("HandReplay");
+        var input = Path.Combine(sample, available ? "hands.json" : "missing.json");
+        await window.InitializeAsync([sample, "--difficulty", "4", "--input", input,
+            "--preview-at", "2.375", "--preview-name", "A 原手顺"]);
+        var field = window.FindControl<GameView>("Playfield")!;
+        Assert.Equal(available, field.HasHandMotion);
+        if (available)
+        {
+            Assert.EndsWith("A 原手顺", window.Title);
+            Assert.Equal(4, field.Chart?.Difficulty);
+            if (window.FindControl<SeekTimeline>("Progress")!.IsEnabled)
+                Assert.Equal(2.375, field.Time, 3);
+        }
+        else
+        {
+            Assert.Null(field.Session);
+            Assert.Contains("输入日志无法读取", window.FindControl<TextBlock>("SettingsStatus")!.Text);
+        }
+        profile.Close();
+        Assert.False(File.Exists(profile.SettingsPath));
+    }
+
+    [AvaloniaFact]
+    public async Task SidebarFollowsDifficultyAndClearsPreviousSongMetadata()
+    {
+        using var profile = new DesktopProfile();
+        var window = profile.Window;
+        var folder = profile.Directory.CreateSubdirectory("Tempo");
+        File.WriteAllText(Path.Combine(folder.FullName, "maidata.txt"), """
+            &title=Tempo
+            &artist=MaiPlay
+            &des=默认谱师
+            &lv_4=12+
+            &lv_5=12.8
+            &inote_4=(120)1,E
+            &des_5=BEYOND THE MEMORiES
+            &inote_5=(88.8)1,(180)2,E
+            """);
+        File.Copy(Path.Combine(AppSettings.DefaultSkinPath, "TapSkins", "tap.png"),
+            Path.Combine(folder.FullName, "jacket.png"));
+        await window.InitializeAsync([folder.FullName]);
+        var host = profile.ShowPage();
+        var rating = window.FindControl<ScorePanel>("Score")!.FindControl<TextBlock>("RatingText")!;
+        string? Text(string name) => window.FindControl<TextBlock>(name)!.Text;
+        var image = window.FindControl<Image>("SongCover")!;
+        var field = window.FindControl<GameView>("Playfield")!;
+        var cover = Assert.IsType<Bitmap>(image.Source);
+        Assert.Same(cover, field.Cover);
+        Assert.Equal("BEYOND THE MEMORiES", Text("DesignerText"));
+        Assert.Equal("88.8–180", Text("BpmText"));
+        Assert.Equal("276 / 288", rating.Text);
+        foreach (var view in new[] { "DualButton", "FlatButton", "ThirdPersonButton", "FirstPersonButton" })
+        {
+            window.FindControl<Button>(view)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            host.UpdateLayout();
+            Assert.True(image.IsEffectivelyVisible);
+            Assert.True(window.FindControl<TextBlock>("BpmText")!.IsEffectivelyVisible);
+            Assert.Same(cover, image.Source);
+        }
+        window.FindControl<ComboBox>("DifficultyPicker")!.SelectedIndex = 0;
+        Assert.Equal("默认谱师", Text("DesignerText"));
+        Assert.False(rating.IsVisible);
+        Assert.Equal("120", Text("BpmText"));
+        Assert.Same(cover, image.Source);
+        var other = Path.Combine(profile.Directory.FullName, "maidata.txt");
+        File.WriteAllText(other, "(160)2,E");
+        await window.InitializeAsync([other]);
+        Assert.Null(image.Source);
+        Assert.Null(field.Cover);
+        Assert.True(window.FindControl<PathIcon>("CoverPlaceholder")!.IsVisible);
+        Assert.Equal("—", Text("DesignerText"));
+        Assert.Equal("160", Text("BpmText"));
+    }
+
+    [AvaloniaFact]
+    public async Task ChartMirrorPickerReplansFromTheOriginalAndClearsOldHands()
+    {
+        using var profile = new DesktopProfile();
+        var window = profile.Window;
+        var path = Path.Combine(profile.Directory.FullName, "maidata.txt");
+        File.WriteAllText(path, "&title=Mirror\n&inote_5=(120)1,2,E\n&inote_6=(120)8,7,E");
+        await window.InitializeAsync([path]);
+        var field = window.FindControl<GameView>("Playfield")!;
+        var picker = window.FindControl<ComboBox>("MirrorPicker")!;
+        var calculate = window.FindControl<Button>("GeneratePlanButton")!;
+        var original = field.Chart;
+        Assert.Equal(0, picker.SelectedIndex);
+        picker.SelectedIndex = 1;
+        var vertical = field.Chart!;
+        Assert.Equal(4, vertical.Notes[0].StartPosition);
+        await CalculateAsync(calculate);
+        Assert.True(field.HasHandMotion);
+        Assert.Same(vertical, field.Session!.Chart);
+        Assert.Equal("AP+", window.FindControl<TextBlock>("PlanApText")!.Text);
+        Assert.Equal("2 / 2", window.FindControl<TextBlock>("PlanCriticalPerfectText")!.Text);
+        Assert.Contains(field.HandReplay!.Events, e => e.IsDown && e.Area == "4" && e.Channel == InputChannel.Button);
+        picker.SelectedIndex = 2;
+        Assert.False(field.HasHandMotion);
+        Assert.Equal("计算手顺", calculate.Content);
+        Assert.Equal(8, field.Session!.Chart.Notes[0].StartPosition);
+        picker.SelectedIndex = 3;
+        Assert.Equal(5, field.Chart!.Notes[0].StartPosition);
+        window.FindControl<ComboBox>("DifficultyPicker")!.SelectedIndex = 1;
+        Assert.Equal(4, field.Chart!.Notes[0].StartPosition);
+        window.FindControl<ComboBox>("DifficultyPicker")!.SelectedIndex = 0;
+        picker.SelectedIndex = 0;
+        Assert.Same(original, field.Chart);
+    }
+
+    [AvaloniaFact]
+    public async Task AlgorithmWorkspaceWaitsForExplicitCalculationAndKeepsItsView()
+    {
+        using var profile = new DesktopProfile();
+        var window = profile.Window;
+        var chart = Environment.GetEnvironmentVariable("MAIPLAY_TEST_CHART");
+        await window.InitializeAsync(chart is null ? [] : [chart]);
+        var host = profile.ShowPage(1220, 820);
+        var field = window.FindControl<GameView>("Playfield")!;
+        Assert.Equal(PlayMode.Algorithm, field.Session?.Mode);
+        Assert.False(field.HasHandMotion);
+        Assert.Equal(ViewLayout.Dual, field.Layout);
+        if (chart is null) Assert.Equal(14, field.Chart?.Notes.Count);
+        else Assert.True(field.Chart?.Notes.Count > 0);
+        Assert.Equal("Light2-星鹿", field.Skin?.Name);
+        Assert.True(window.FindControl<Button>("PreviewSoundButton")!.IsEnabled);
+        var calculate = window.FindControl<Button>("GeneratePlanButton")!;
+        Assert.True(calculate.IsEnabled);
+        Assert.Equal("计算手顺", calculate.Content);
+        Assert.False(window.FindControl<Button>("PlayButton")!.IsEnabled);
+        void Draw(string name)
+        {
+            host.UpdateLayout();
+            using var bitmap = new RenderTargetBitmap(new PixelSize(1220, 820));
+            bitmap.Render(host);
+            Assert.Null(field.RenderFailure);
+            Frames.Save(bitmap, $"third-person/{name}.png");
+        }
+        Draw("idle");
+        Assert.Equal(240, field.Camera.SidebarWidth);
+        Assert.True(window.FindControl<StackPanel>("SideTitle")!.IsVisible);
+        Assert.Equal(window.FindControl<TextBlock>("SongTitle")!.Text, window.FindControl<TextBlock>("SideSongTitle")!.Text);
+        calculate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal("取消计算", calculate.Content);
+        calculate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.False(field.HasHandMotion);
+        Assert.Equal("计算手顺", calculate.Content);
+        await CalculateAsync(calculate);
+        Assert.True(field.HasHandMotion);
+        Assert.Equal("重新计算", calculate.Content);
+        var previousReplay = field.HandReplay;
+        calculate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        calculate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Same(previousReplay, field.HandReplay);
+        Assert.Equal("重新计算", calculate.Content);
+        Assert.Equal(ViewLayout.Dual, field.Layout);
+        var timeline = window.FindControl<SeekTimeline>("Progress")!;
+        if (timeline.IsEnabled)
+        {
+            var point = timeline.TranslatePoint(new Point(8 + (timeline.Bounds.Width - 16) * .49, 16), host)!.Value;
+            host.MouseDown(point, MouseButton.Left);
+            host.MouseUp(point, MouseButton.Left);
+            Assert.True(field.Time > 5);
+        }
+        var preview = chart is null ? "workspace" : "dense";
+        Draw(preview);
+        var insetPortrait = window.FindControl<CheckBox>("InsetPortraitToggle")!;
+        var session = field.Session;
+        var timeBeforeToggle = field.Time;
+        insetPortrait.IsChecked = true;
+        Assert.True(field.Camera.InsetPortrait);
+        Assert.True(AppSettings.Load().Camera.InsetPortrait);
+        Draw(preview + "-portrait");
+        Assert.Same(session, field.Session);
+        Assert.Equal(timeBeforeToggle, field.Time);
+        Assert.Same(previousReplay, field.HandReplay);
+        var issues = window.FindControl<ComboBox>("PlanIssuePicker")!;
+        if (issues.IsVisible)
+        {
+            var time = field.Time;
+            issues.SelectedIndex = 0;
+            Assert.NotEqual(time, field.Time);
+        }
+        window.FindControl<Button>("FlatButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(ViewLayout.Flat, field.Layout);
+        Assert.False(window.FindControl<StackPanel>("SideTitle")!.IsVisible);
+        Draw(preview + "-flat");
+    }
+
+    private static async Task CalculateAsync(Button calculate)
+    {
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChange(object? sender, AvaloniaPropertyChangedEventArgs change)
+        {
+            if (change.Property == ContentControl.ContentProperty && !Equals(calculate.Content, "取消计算"))
+                finished.TrySetResult();
+        }
+
+        calculate.PropertyChanged += OnChange;
+        try
+        {
+            calculate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (Equals(calculate.Content, "取消计算")) await finished.Task;
+        }
+        finally { calculate.PropertyChanged -= OnChange; }
+    }
+}

@@ -54,6 +54,6 @@ lines.extend([f'        ["wifi"] = new({wifi_constant}, [', "            // Bran
 for branch in ("Center", "Right", "Left"):
     lines.extend(["            [", *[f"                {a}," for a in areas(wifi_queues[branch])], "            ],"])
 lines.extend(["        ]),", "    };", "}", ""])
-destination = Path(__file__).resolve().parents[1] / "src/MaiPlay.Core/SlideJudgeTables.cs"
+destination = Path(__file__).resolve().parents[1] / "src/MaiPlay.Core/Gameplay/SlideJudgeTables.cs"
 destination.write_text("\n".join(lines), encoding="utf-8")
 print(f"Extracted {len(tables)} standard tables and 3 modern Wifi queues to {destination}")

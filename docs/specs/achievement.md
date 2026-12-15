@@ -6,7 +6,7 @@
 
 ## 计分
 
-[`AchievementState`](../../src/MaiPlay.Core/AchievementState.cs) 分别累计基础分损失和 Break 额外分损失。Tap、Touch 的基础满分为 500，Hold、TouchHold 为 1000，Slide 为 1500。标记为 Break 的音符优先按 2500 计算，不再叠加原类型的分数。Slide 星头和轨迹已经是独立音符，各自按自己的类型和 Break 标记计分。
+[`AchievementState`](../../src/MaiPlay.Core/Gameplay/AchievementState.cs) 分别累计基础分损失和 Break 额外分损失。Tap、Touch 的基础满分为 500，Hold、TouchHold 为 1000，Slide 为 1500。标记为 Break 的音符优先按 2500 计算，不再叠加原类型的分数。Slide 星头和轨迹已经是独立音符，各自按自己的类型和 Break 标记计分。
 
 全谱基础分满分记为 `B`，基础分损失为 `L`。Break 数量乘以 100 得到额外分满分 `E`，额外分损失为 `X`。达成率为：
 
@@ -41,17 +41,17 @@ Critical Perfect、Perfect、Great 分别计 3、2、1 分，Good 和 Miss 计 0
 
 ## 播放状态
 
-[`PlaybackSession`](../../src/MaiPlay.Core/PlaybackSession.cs) 持有 `Achievement`。每个最终事件只计分一次，`Started` 不计分；Hold、TouchHold 和 Slide 在各自最终事件发生时更新达成率。重复推进同一时间或音频位置短暂回退不会重复扣分。
+[`PlaybackSession`](../../src/MaiPlay.Core/Gameplay/PlaybackSession.cs) 持有 `Achievement`。每个最终事件只计分一次，`Started` 不计分；Hold、TouchHold 和 Slide 在各自最终事件发生时更新达成率。重复推进同一时间或音频位置短暂回退不会重复扣分。
 
 Auto Play 将所有音符判为 Critical Perfect，达成率保持初始值。算法模式接收生成手顺、手部轨迹、区域或接触日志，按真实最终等级扣分；无输入的音符由各自状态机自然 Miss，全谱 Miss 时为 `0.0000%`。重新开始清空损失，恢复满达成率。
 
 `AchievementState.Apply` 的调用约定是每个音符只提交一次最终判定，最终结算由游玩状态机和 `PlaybackSession` 保证。该模块只负责减分，不负责输入匹配和时间判定。
 
-针对性验证位于 [`CoreAchievementTests`](../../tests/MaiPlay.Tests/CoreAchievementTests.cs)：类型权重、Break 优先级和额外 1%、全部 15 个等级、四位截断、空谱面、暂停与重开，以及本地可选的 18 个用户谱面在 Auto 和全 Miss 下的最终达成率。
+针对性验证位于 [`CoreAchievementTests`](../../tests/MaiPlay.Tests/Gameplay/CoreAchievementTests.cs)：类型权重、Break 优先级和额外 1%、全部 15 个等级、四位截断、空谱面、暂停与重开。[可选谱面验收](../../tests/MaiPlay.Tests/Acceptance/CoreAcceptanceTests.cs) 同时检查 18 张谱面在 Auto Play 和全 Miss 下的最终达成率。
 
 ## Rating 与 B50
 
-[`RatingCalculator`](../../src/MaiPlay.Core/RatingCalculator.cs) 将最终达成率与谱面定数换算为整数 Rating：`floor(定数 × min(达成率, 100.5) × 分档系数 / 100)`。达成率先截断到四位小数。分档及 99.9999%、100.4999% 两个特殊边界参考 [PaperPig/MaimaiData 的 ConvertUtils](https://github.com/PaperPig/MaimaiData/blob/30ca1c3cce9069051d7d3a244b6623c0a650aae4/app/src/main/java/com/paperpig/maimaidata/utils/ConvertUtils.kt)，完整系数以代码为准。计算使用 decimal，避免二进制浮点将边界归入相邻档。
+[`RatingCalculator`](../../src/MaiPlay.Core/Gameplay/RatingCalculator.cs) 将最终达成率与谱面定数换算为整数 Rating：`floor(定数 × min(达成率, 100.5) × 分档系数 / 100)`。达成率先截断到四位小数。分档及 99.9999%、100.4999% 两个特殊边界参考 [PaperPig/MaimaiData 的 ConvertUtils](https://github.com/PaperPig/MaimaiData/blob/30ca1c3cce9069051d7d3a244b6623c0a650aae4/app/src/main/java/com/paperpig/maimaidata/utils/ConvertUtils.kt)，完整系数以代码为准。计算使用 decimal，避免二进制浮点将边界归入相邻档。
 
 主界面的 Rating 随当前减分达成率更新，显示当前值和该定数在 100.5% 时的上限。谱面只提供 `12+` 等显示等级、没有数值定数时，不猜测定数或计算 Rating。
 

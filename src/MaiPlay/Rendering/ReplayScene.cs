@@ -9,9 +9,6 @@ namespace MaiPlay.Rendering;
 internal sealed class ReplayScene : IDisposable
 {
     private static readonly PlayerPose Ready = new PlayerMotion(new HandReplay([])).At(0);
-    // 判定线外仍需容纳完整星头和长条端帽。圆形边界由机台的玻璃网格裁剪。
-    internal const double DisplayRadius = 4.8 + .72;
-    internal const float ScreenScale = .261f / CabinetAsset.Radius * (float)(4.8 / DisplayRadius);
     private static readonly IBrush ScreenBackground = Brush.Parse("#101F37");
     private readonly CharacterMesh _mesh = new();
     private (Chart Chart, string Score, int Combo)? _songState;
@@ -116,7 +113,7 @@ internal sealed class ReplayScene : IDisposable
                 void Paint(DrawingContext screen)
                 {
                     screen.FillRectangle(ScreenBackground, new Rect(0, 0, resolution, resolution));
-                    var scale = resolution / 2d / DisplayRadius;
+                    var scale = resolution / 2d / CabinetModel.DisplayRadius;
                     using var chart = screen.PushTransform(Matrix.CreateScale(scale, scale) *
                         Matrix.CreateTranslation(resolution / 2d, resolution / 2d));
                     drawChart(screen);

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using Ring = MaiPlay.Rendering.CharacterMesh.Ring;
 using static System.MathF;
+using MaiPlay.Core;
 
 namespace MaiPlay.Rendering;
 

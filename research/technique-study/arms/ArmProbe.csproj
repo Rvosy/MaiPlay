@@ -2,15 +2,15 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <Rendering>../../../src/MaiPlay/Rendering</Rendering>
-    <Motion Condition="Exists('$(Rendering)/PlayerMotion.cs')">$(Rendering)/PlayerMotion.cs</Motion>
-    <Motion Condition="'$(Motion)' == ''">../../../src/MaiPlay.Core/PlayerMotion.cs</Motion>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/MaiPlay.Core/MaiPlay.Core.csproj" Condition="'$(CoreAssembly)' == ''" />
     <Reference Include="MaiPlay.Core" Condition="'$(CoreAssembly)' != ''">
       <HintPath>$(CoreAssembly)</HintPath>
     </Reference>
-    <PackageReference Include="Avalonia" Version="11.3.22" />
-    <Compile Include="$(Motion);$([System.IO.Path]::GetDirectoryName('$(Motion)'))/PlayerMotion.*.cs;$(Rendering)/PlayerModel.cs;$(Rendering)/SceneCamera.cs;$(Rendering)/CabinetModel.cs" />
+    <PackageReference Include="Avalonia" />
+    <Compile Include="$(Rendering)/PlayerModel.cs;$(Rendering)/CabinetModel.cs" />
+    <Compile Include="$(Rendering)/HandRig.cs;$(Rendering)/FingerChain.cs" Condition="Exists('$(Rendering)/HandRig.cs')" />
+    <Compile Include="$(Rendering)/PlayerMotion*.cs;$(Rendering)/SceneCamera.cs" Condition="Exists('$(Rendering)/PlayerMotion.cs')" />
   </ItemGroup>
 </Project>

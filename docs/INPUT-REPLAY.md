@@ -101,7 +101,7 @@ dotnet run --project src/MaiPlay -- samples/HandReplay/maidata.txt --input sampl
 
 ## 手部轨迹格式
 
-`hands` 的定义见 `src/MaiPlay.Core/HandReplay.cs`。示例用一个圆近似左手掌面，在第 1～2 秒同时覆盖 A7、A8、D8、E8。
+`hands` 的定义见 `src/MaiPlay.Core/Input/HandReplay.cs`。示例用一个圆近似左手掌面，在第 1～2 秒同时覆盖 A7、A8、D8、E8。
 
 ```json
 {

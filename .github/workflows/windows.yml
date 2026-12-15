@@ -18,12 +18,18 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
 
       - name: 编译应用与测试
         run: dotnet build MaiPlay.slnx -c Release
 
-      - name: 运行测试
+      - name: 运行 .NET 测试
         run: dotnet test tests/MaiPlay.Tests -c Release --no-build --blame-hang-timeout 90s --blame-hang-dump-type none
+
+      - name: 验证谱面转换和成绩导出工具
+        run: python -m unittest discover -s tools -p "test_*.py"
 
       - name: 构建 Windows x64 自包含应用
         run: |
@@ -55,6 +61,9 @@ jobs:
           )
           foreach ($file in $required) {
             if (!(Test-Path "$root/$file" -PathType Leaf)) { throw "缺少发布文件 $file" }
+          }
+          foreach ($name in @('docs', 'research', 'reports', '.reference')) {
+            if ((Test-Path "$root/$name") -or (Test-Path "$root/app/$name")) { throw "发布包包含开发目录 $name" }
           }
           [IO.Compression.ZipFile]::CreateFromDirectory($root.Path, "$PWD/MaiPlay-win-x64.zip")
 

@@ -33,12 +33,29 @@
 
 五包均由原仓库取得：Ex Lite-星鹿（166 PNG）、Gamble-classic-Omeanga（170）、Gamble-modern-Omeanga（170）、GeometryCrystal-Omeanga（166）、Light2-星鹿（160）。自动检查覆盖全部 PNG 解码、关键数组尾项、ZIP 与解压目录资源一致性、缺省回退、Break/Each/EX 选图，以及两个模式的组合绘制。另检查 ZIP 越界路径、损坏 PNG 的可读错误。
 
+默认运行[皮肤加载](../tests/MaiPlay.Tests/Desktop/Rendering/SkinTests.cs)和[场地绘制](../tests/MaiPlay.Tests/Desktop/Rendering/PlayfieldRenderingTests.cs)检查。画面在内存中比较。要同时检查五套参考包并导出截图，可在仓库根目录执行以下命令。
+
 ```powershell
-git clone --depth 1 https://github.com/TeamMajdata/MajdataPlay-Skins.git .reference/MajdataPlay-Skins
-dotnet test tests/MaiPlay.Tests -c Release --filter FullyQualifiedName~SkinTests
+git clone https://github.com/TeamMajdata/MajdataPlay-Skins.git .reference/MajdataPlay-Skins
+git -C .reference/MajdataPlay-Skins checkout f1ea03c5ea785719c83351c64141ce379c48f5d5
+$env:MAIPLAY_SCREENSHOTS = "$PWD/artifacts"
+dotnet test tests/MaiPlay.Tests -c Release --filter "FullyQualifiedName~SkinTests|FullyQualifiedName~PlayfieldRenderingTests"
+Remove-Item Env:MAIPLAY_SCREENSHOTS
 ```
 
-存在参考目录时，测试在 `artifacts/gameplay-validation/skins` 输出两个模式的 40 张组合帧；`motion` 输出流速 3 / 7.5 / 12 的 15 张出现阶段帧。若本地还有用户提供的 `.reference/acceptance`，另对 Mutation、パラマウント☆ショータイム！！、Blew Moon、System “Z” 四首 Master × 五包生成 20 张代表性帧。0.2.0 新增手写输入在矢量与五套皮肤下的过程/判定帧，输出至 `artifacts/gameplay-validation/input-feedback`。实际检查范围见[0.2.0 验收记录](GAMEPLAY-VALIDATION.md)，旧版图像仍保留在原目录。额外的四套参考皮肤和验收歌曲不进入源码或发布包；没有参考目录时，相关分支不执行。截图测试验证可解码、可组合、可实际绘制，不是与 Unity 的逐像素回归比较。
+已有参考包时也可以将 `MAIPLAY_SKIN_FIXTURES` 指向存放五个 ZIP 的目录，单独运行 `--filter Category=ReferenceSkins`。没有参考包时，这两项检查显示为跳过。未设置 `MAIPLAY_SCREENSHOTS` 时不会写入截图。
+
+上例将图片写入 `artifacts/gameplay-validation/`。
+
+| 子目录 | 内容 |
+| --- | --- |
+| `skins/` | 五套皮肤在两种模式下的 40 张组合帧和资源清单 |
+| `skins/motion/` | 默认皮肤在流速 3、7.5、12 下的 15 张出现阶段帧 |
+| `skins/acceptance/` | 另有[四首验收谱面](CHART-COMPATIBILITY.md#历史谱面验证)时，每首 Master 在各套皮肤下取同一时刻，共 20 张 |
+| `input-feedback/` | [手写输入](../samples/Gameplay)的长按、星星、实际判定和传感区反馈 |
+| `official-touchholds/` | 非中心 Touch Hold 的出现和长按过程 |
+
+绘制检查比较流速、手位显示和回放状态，未与 Unity 逐像素比对。历史检查范围见[0.2.0 验收记录](GAMEPLAY-VALIDATION.md)。额外参考皮肤和验收谱面不进源码或发布包。
 
 ## 兼容性差异
 

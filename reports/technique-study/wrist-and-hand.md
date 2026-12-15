@@ -20,8 +20,8 @@
 ## 当前动作为什么显得松
 
 1. [PlayerModel.DrawArm](../../src/MaiPlay/Rendering/PlayerModel.cs) 用离面高度驱动放松程度。普通拍键中每次抬手都会缩短前伸距离、加深指尖下垂，小指和无名指尤其明显。即使下一拍仍用同一手型，也会重复收指和伸指。
-2. [SlideFingers](../../src/MaiPlay.Core/SlideFingers.cs) 将食指和中指的两个触点固定在面板的水平轴上。[PlayerMotion](../../src/MaiPlay.Core/PlayerMotion.cs) 根据手臂位置给出腕掌朝向。渲染又调整一次掌心，再让 [FingerChain](../../src/MaiPlay/Rendering/FingerChain.cs) 分别追两个目标。两套方向不一致时，单指只能伸直或弯曲来补差。指骨本身已经定长。
-3. [StrikeRecovery.Spread](../../src/MaiPlay.Core/StrikeRecovery.cs) 按横向位置分配长按，同一音符从头到尾归同一只手。新增接触时会抬掌，但还没有表示两手共守一个区域、再由一手退出的分工。
+2. [SlideFingers](../../src/MaiPlay.Core/Planning/Slides/SlideFingers.cs) 将食指和中指的两个触点固定在面板的水平轴上。[PlayerMotion](../../src/MaiPlay.Core/Motion/PlayerMotion.cs) 根据手臂位置给出腕掌朝向。渲染又调整一次掌心，再让 [FingerChain](../../src/MaiPlay/Rendering/FingerChain.cs) 分别追两个目标。两套方向不一致时，单指只能伸直或弯曲来补差。指骨本身已经定长。
+3. [StrikeRecovery.Spread](../../src/MaiPlay.Core/Planning/Strikes/StrikeRecovery.cs) 按横向位置分配长按，同一音符从头到尾归同一只手。新增接触时会抬掌，但还没有表示两手共守一个区域、再由一手退出的分工。
 
 ### 渲染前的数值检查
 

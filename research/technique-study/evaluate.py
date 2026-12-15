@@ -80,8 +80,11 @@ def evaluate(previous, library, output, charts, jobs):
     prop = '-p:CoreAssembly=' + str(core)
     report = dict(rule=old['rule'], core=dict(baseline=old['core']['baseline'], candidate=sha(core)))
     arm = build(HERE / 'arms', output / 'arms', 'ArmProbe', prop)
-    report['render'] = {f: sha(ROOT / ('src/MaiPlay.Core' if f == 'PlayerMotion.cs' else 'src/MaiPlay/Rendering') / f)
-                        for f in old['render']}
+    rendering = ROOT / 'src/MaiPlay/Rendering'
+    sources = [*sorted((ROOT / 'src/MaiPlay.Core/Motion').glob('PlayerMotion*.cs')),
+               *(rendering / name for name in ('PlayerModel.cs', 'HandRig.cs', 'FingerChain.cs', 'CabinetModel.cs')),
+               HERE / 'arms/CharacterMesh.cs']
+    report['render'] = {source.name: sha(source) for source in sources}
     if not charts:
         probes(report, old, previous, library, output, prop)
 
@@ -129,8 +132,8 @@ def markdown(report):
         windows = [w for r in rows for w in r['windows'] if w['Kind'] == kind]
         if windows:
             counts = [sum(w[v]['stable'] and w[v]['cp'] for w in windows) for v in versions]
-            metric(f'整谱内全 CP 的{label}', [f'{count}/{len(windows)}' for count in counts])
-    for key, label in [('isSolved', '已解谱面'), ('nonCP', '非 CP'), ('gaps', '缺口'),
+            metric(f'整谱内全部打出 Critical Perfect 的{label}', [f'{count}/{len(windows)}' for count in counts])
+    for key, label in [('isSolved', '已解谱面'), ('nonCP', '未达到 Critical Perfect 的音符'), ('gaps', '缺口'),
                        ('collisions', '平面碰撞'), ('speedViolations', '超速段'), ('reversals', '方向反转')]:
         metric(label, [sum(len(r[v][key]) if key == 'nonCP' else r[v][key] for r in rows) for v in versions])
     metric('Miss 或 TooFast', [sum(grade in ('Miss', 'TooFast') for r in rows
@@ -145,7 +148,7 @@ def markdown(report):
     lines += ['', '上表比较旧版和完整实验版。相交按发生重叠的采样时刻计数，每个时刻只计一次。',
               f'快捷方式 A 和 B 都用实验版角色。固定模型后，相交采样从 {control} 变为 {new}，其中 {worse} 张谱面增加。'
               '下表最后一列单独列出这一变化，正数表示相交增多。', '',
-              '| 谱面 | 新增 CP | 丢失 CP | 新增 Miss 或 TooFast | 达成率变化（百分点） | 整版相交变化 | 同模型相交变化 |',
+              '| 谱面 | 新增 Critical Perfect | 丢失 Critical Perfect | 新增 Miss 或 TooFast | 达成率变化（百分点） | 整版相交变化 | 同模型相交变化 |',
               '|---|---:|---:|---:|---:|---:|---:|']
     for r in rows:
         a, b = r['baseline'], r['candidate']
@@ -153,8 +156,8 @@ def markdown(report):
                      f"{len(r['newMiss'])} | {b['achievement'] - a['achievement']:+.5f} | "
                      f"{b['arms']['intersectionTicks'] - a['arms']['intersectionTicks']:+} | "
                      f"{b['arms']['intersectionTicks'] - r['oldHandsNewModel']['intersectionTicks']:+} |")
-    lines += ['', f"总计新增 {sum(len(r['gainedCP']) for r in rows)} 个 CP，"
-              f"丢失 {sum(len(r['lostCP']) for r in rows)} 个 CP，"
+    lines += ['', f"总计新增 {sum(len(r['gainedCP']) for r in rows)} 个 Critical Perfect，"
+              f"丢失 {sum(len(r['lostCP']) for r in rows)} 个 Critical Perfect，"
               f"新增 {sum(len(r['newMiss']) for r in rows)} 个 Miss 或 TooFast。"
               '逐音符变动、手序和运动指标见 [详细结果](report.json)。']
     return '\n'.join(lines) + '\n'
