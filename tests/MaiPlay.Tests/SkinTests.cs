@@ -785,6 +785,16 @@ public sealed class SkinTests
             }
             var preview = chart is null ? "workspace" : "dense";
             Draw(preview);
+            var insetPortrait = window.FindControl<CheckBox>("InsetPortraitToggle")!;
+            var session = field.Session;
+            var timeBeforeToggle = field.Time;
+            insetPortrait.IsChecked = true;
+            Assert.True(field.Camera.InsetPortrait);
+            Assert.True(AppSettings.Load().Camera.InsetPortrait);
+            Draw(preview + "-portrait");
+            Assert.Same(session, field.Session);
+            Assert.Equal(timeBeforeToggle, field.Time);
+            Assert.Same(previousReplay, field.HandReplay);
             var issues = window.FindControl<ComboBox>("PlanIssuePicker")!;
             if (issues.IsVisible)
             {
@@ -839,6 +849,8 @@ public sealed class SkinTests
             var migrated = AppSettings.Load();
             Assert.Equal(ViewLayout.ThirdPerson, migrated.Layout);
             migrated.Layout = ViewLayout.Dual;
+            Assert.False(migrated.Camera.InsetPortrait);
+            migrated.Camera.InsetPortrait = true;
             migrated.Camera.Portrait = false;
             migrated.Camera.Yaw = .8f;
             migrated.Save();
@@ -846,6 +858,7 @@ public sealed class SkinTests
             Assert.Equal(ViewLayout.Dual, restored.Layout);
             Assert.Equal(.8f, restored.Camera.Yaw);
             Assert.False(restored.Camera.Portrait);
+            Assert.True(restored.Camera.InsetPortrait);
             Assert.DoesNotContain("ThirdPerson", File.ReadAllText(file));
         }
         finally
@@ -1177,6 +1190,30 @@ public sealed class SkinTests
         finally { host.Close(); }
     }
 
+    [Theory]
+    [InlineData(720, 524)]
+    [InlineData(1280, 720)]
+    [InlineData(720, 1440)]
+    public void PortraitInsetKeepsItsAspectAndStaysInsideThePlayfield(double width, double height)
+    {
+        var size = new Size(width, height);
+        var camera = new CameraSettings { InsetPortrait = true, InsetX = .25, InsetY = .2 };
+        var original = camera.Inset(size);
+        camera.ResizeInset(size, original, new Vector(0, -30));
+        var smaller = camera.Inset(size);
+        Assert.True(smaller.Height < original.Height);
+        Assert.Equal(original.Left, smaller.Left, 6);
+        Assert.Equal(original.Top, smaller.Top, 6);
+        camera.MoveInset(size, smaller, new Vector(width, height));
+        var moved = camera.Inset(size);
+        Assert.Equal(width - 10, moved.Right, 6);
+        Assert.Equal(height - 10, moved.Bottom, 6);
+        camera.ResizeInset(size, moved, new Vector(width, height));
+        var resized = camera.Inset(size);
+        Assert.Equal(9d / 16, resized.Width / resized.Height, 6);
+        Assert.True(new Rect(size).Contains(resized));
+    }
+
     [Fact]
     public void ThirdPersonCameraChangesOnlyTheImageDuringPlayback()
     {
@@ -1229,6 +1266,18 @@ public sealed class SkinTests
             Assert.False(dual.SequenceEqual(first));
             Assert.False(first.SequenceEqual(overShoulder));
             var inset = field.Camera.Inset(field.Bounds.Size);
+            field.Camera.InsetPortrait = true;
+            var vertical = field.Camera.Inset(field.Bounds.Size);
+            Assert.Equal(9d / 16, vertical.Width / vertical.Height, 6);
+            Assert.False(dual.SequenceEqual(Draw("dual-portrait")));
+            var corner = vertical.BottomRight - new Vector(8, 8);
+            host.MouseDown(corner, MouseButton.Left);
+            host.MouseMove(corner + new Vector(30, 60));
+            host.MouseUp(corner + new Vector(30, 60), MouseButton.Left);
+            Assert.True(field.Camera.Inset(field.Bounds.Size).Height > vertical.Height);
+            Draw("dual-portrait-large");
+            field.Camera.InsetPortrait = false;
+            Assert.Equal(inset, field.Camera.Inset(field.Bounds.Size));
             var originalDistance = field.Camera.Distance;
             host.MouseWheel(new Point(field.Bounds.Width / 2, 180), new Vector(0, 1));
             Assert.True(field.Camera.EyeDistance < CameraSettings.DefaultEyeDistance);

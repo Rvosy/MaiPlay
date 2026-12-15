@@ -248,7 +248,8 @@ internal sealed unsafe class StageRenderer : IDisposable
             int w = Math.Max(1, (int)rect.Width), h = Math.Max(1, (int)rect.Height);
             gl.Viewport((int)rect.X, (int)rect.Y, w, h);
             var shift = first && !portrait ? (float)(sidebar / w) : 0;
-            var projection = camera.Projection(first, (float)w / h, pose, portrait, shift);
+            var vertical = first ? portrait : layout == ViewLayout.Dual && camera.InsetPortrait;
+            var projection = camera.Projection(first, (float)w / h, pose, vertical, shift);
             gl.UniformMatrix4fv(_projection, 1, false, &projection);
             var identity = Matrix4x4.Identity;
             gl.UniformMatrix4fv(_transform, 1, false, &identity);

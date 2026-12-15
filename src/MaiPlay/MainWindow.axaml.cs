@@ -50,6 +50,7 @@ public sealed partial class MainWindow : Window
         Playfield.CameraChanged += SaveSettings;
         FollowPicker.SelectedIndex = (int)Playfield.Camera.Follow;
         PortraitToggle.IsChecked = Playfield.Camera.Portrait;
+        InsetPortraitToggle.IsChecked = Playfield.Camera.InsetPortrait;
         HideCabinetToggle.IsChecked = Playfield.Camera.HideCabinet;
         RefreshView();
         MainPage.AddHandler(DragDrop.DragOverEvent, (_, e) =>
@@ -675,6 +676,7 @@ public sealed partial class MainWindow : Window
         if (!_ready) return;
         Playfield.Camera.Follow = (HeadFollow)FollowPicker.SelectedIndex;
         Playfield.Camera.Portrait = PortraitToggle.IsChecked == true;
+        Playfield.Camera.InsetPortrait = InsetPortraitToggle.IsChecked == true;
         Playfield.Camera.HideCabinet = HideCabinetToggle.IsChecked == true;
         Playfield.InvalidateVisual();
         SaveSettings();

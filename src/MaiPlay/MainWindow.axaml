@@ -33,7 +33,7 @@
               <Button x:Name="FlatButton" Classes="quiet segment" Content="2D" Click="Flat_Click" />
               <Button x:Name="FirstPersonButton" Classes="quiet segment" Width="76" Content="第一人称" ToolTip.Tip="滚轮调节距离，双击复位" Click="FirstPerson_Click" />
               <Button x:Name="ThirdPersonButton" Classes="quiet segment" Width="76" Content="第三人称" ToolTip.Tip="左键环绕，右键平移，滚轮调距，双击复位" Click="ThirdPerson_Click" />
-              <Button x:Name="DualButton" Classes="quiet segment" Width="64" Content="双视角" ToolTip.Tip="拖动小窗顶边移动，右下角缩放，双击放大或还原" Click="Dual_Click" />
+              <Button x:Name="DualButton" Classes="quiet segment" Width="64" Content="双视角" ToolTip.Tip="拖动小窗顶边移动，右下角缩放，双击放大或还原。可在设置的显示页切换小窗横竖屏" Click="Dual_Click" />
             </StackPanel>
           </Border>
           <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4">
@@ -204,6 +204,7 @@
                     </ComboBox>
                   </Grid>
                   <CheckBox x:Name="PortraitToggle" Content="单独显示第一人称时使用竖屏（9∶16）" IsCheckedChanged="Camera_Changed" />
+                  <CheckBox x:Name="InsetPortraitToggle" Content="双视角的第三人称小窗使用竖屏（9∶16）" IsCheckedChanged="Camera_Changed" />
                   <CheckBox x:Name="HideCabinetToggle" Content="第三人称隐藏机台" IsCheckedChanged="Camera_Changed" />
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button Content="左肩近景" Click="Shoulder_Click" />

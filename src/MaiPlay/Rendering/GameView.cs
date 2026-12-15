@@ -149,14 +149,13 @@ public sealed class GameView : Control
                 Camera.Pitch = Math.Clamp(Camera.Pitch + (float)delta.Y * .007f, -.55f, 1.54f);
                 break;
             case Gesture.Pan:
-                Camera.Pan(delta, rect.Height);
+                Camera.Pan(delta, rect.Size, ShowInset && Camera.InsetPortrait);
                 break;
             case Gesture.Move:
-                Camera.InsetX = Math.Clamp(Camera.InsetX + delta.X / Math.Max(1, Bounds.Width - rect.Width - 20), 0, 1);
-                Camera.InsetY = Math.Clamp(Camera.InsetY + delta.Y / Math.Max(1, Bounds.Height - rect.Height - 20), 0, 1);
+                Camera.MoveInset(Bounds.Size, rect, delta);
                 break;
             case Gesture.Resize:
-                Camera.InsetWidth = Math.Clamp((rect.Width + delta.X) / Bounds.Width, .20, .56);
+                Camera.ResizeInset(Bounds.Size, rect, delta);
                 break;
         }
         _drag = (drag.Mode, point);
