@@ -198,7 +198,7 @@ public sealed class CameraTests
                 field.Cover = cover;
                 Assert.False(wide.SequenceEqual(Draw("cover")));
                 field.Cover = null;
-                AssertSameScene(wide, Draw("no-cover"));
+                AssertSameScene(wide, Draw("no-cover"), 868);
             }
             field.Camera.Reset();
             field.Time = session.FinishTime;

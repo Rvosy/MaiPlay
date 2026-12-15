@@ -10,11 +10,33 @@ internal static class Frames
     public static bool Export => !string.IsNullOrWhiteSpace(Output);
 
     // ANGLE 在相同场景的重复绘制中偶尔会出现一个色阶的舍入差异。
-    internal static void AssertSameScene(byte[] expected, byte[] actual)
+    internal static void AssertSameScene(byte[] expected, byte[] actual, int? width = null)
     {
         Assert.Equal(expected.Length, actual.Length);
+        var count = 0;
+        var peak = 0;
+        var maxAt = 0;
+        var xMin = int.MaxValue;
+        var yMin = int.MaxValue;
+        var xMax = 0;
+        var yMax = 0;
         for (var i = 0; i < expected.Length; i++)
-            if (expected[i] != actual[i]) Assert.InRange(Math.Abs(expected[i] - actual[i]), 0, 1);
+        {
+            var difference = Math.Abs(expected[i] - actual[i]);
+            if (difference <= 1) continue;
+            count++;
+            if (difference > peak) (peak, maxAt) = (difference, i);
+            if (width is not { } w) continue;
+            var (y, x) = Math.DivRem(i / 4, w);
+            xMin = Math.Min(xMin, x);
+            xMax = Math.Max(xMax, x);
+            yMin = Math.Min(yMin, y);
+            yMax = Math.Max(yMax, y);
+        }
+        if (count == 0) return;
+        var bounds = width == null ? "" : $"，范围 ({xMin},{yMin})–({xMax},{yMax})";
+        Assert.Fail($"{count} 个通道差异超过 1 个色阶{bounds}，最大差异 {peak}，" +
+            $"字节 {maxAt} 由 {expected[maxAt]} 变为 {actual[maxAt]}。");
     }
 
     public static void Save(Bitmap image, string path)
