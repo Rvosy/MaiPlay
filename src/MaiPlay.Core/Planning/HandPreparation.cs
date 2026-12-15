@@ -5,8 +5,10 @@ internal static class HandPreparation
 {
     private sealed record Change(HandSide Hand, int Release, int Next, double Start, double End, HandFrame[] Air, bool Detour = false);
 
-    internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token,
+        (double Start, double End)? contact = null)
     {
+        var before = plan.Tracks.Count == 2 ? PlayerMotion.ForReplay(plan.Replay) : null;
         var changes = new List<Change>();
         foreach (var track in plan.Tracks)
         {
@@ -17,13 +19,15 @@ internal static class HandPreparation
                 if (frames[i].Contacts.Count != 0 || frames[i - 1].Contacts.Count == 0) continue;
                 var next = i + 1;
                 while (next < frames.Count && frames[next].Contacts.Count == 0) next++;
-                if (Prepare(track, i, next, model, plan.Tracks.Count == 2) is { } change) changes.Add(change);
+                // 局部换轨时只重接新动作前后的离屏段，保留其余已经核验的回位。
+                if ((contact is null || frames[i].Time == contact.Value.End ||
+                     next < frames.Count && frames[next].Time == contact.Value.Start) &&
+                    Prepare(track, i, next, model, before) is { } change) changes.Add(change);
                 i = next - 1;
             }
         }
         if (changes.Count == 0) return plan;
 
-        var before = plan.Tracks.Count == 2 ? PlayerMotion.ForReplay(plan.Replay) : null;
         while (changes.Count > 0)
         {
             token.ThrowIfCancellationRequested();
@@ -46,7 +50,7 @@ internal static class HandPreparation
                     if (!conflicts[i]) continue;
                     var c = changes[i];
                     // 绕行不合适时仍可按原计划直达下一拍。
-                    if (c.Detour && Prepare(plan.Replay.TrackFor(c.Hand)!, c.Release, c.Next, model, false) is { } direct)
+                    if (c.Detour && Prepare(plan.Replay.TrackFor(c.Hand)!, c.Release, c.Next, model) is { } direct)
                         changes[i] = direct;
                     else
                         changes.RemoveAt(i);
@@ -75,6 +79,17 @@ internal static class HandPreparation
         }
     }
 
+    private static bool HitsSlide(PlayerMotion motion, HandSide hand, double start, double end)
+    {
+        for (var tick = (long)Math.Ceiling(start * PlaybackSession.LogicHz); tick < end * PlaybackSession.LogicHz; tick++)
+        {
+            var pose = motion.At(tick * PlaybackSession.LogicStep);
+            var other = hand == HandSide.Left ? pose.Right : pose.Left;
+            if (other.Targets.Slide == 1 && PlayerMotion.Overlap(pose)) return true;
+        }
+        return false;
+    }
+
     private static bool Interferes(Change c, PlayerMotion before, PlayerMotion after)
     {
         // 绕行也会影响前后几拍的转身。
@@ -95,9 +110,9 @@ internal static class HandPreparation
     // 在两次已知接触之间插入动作时，仅重建这一段离屏的加减速和回位。
     internal static HandFrame[] Flight(HandSide hand, HandFrame last, HandFrame release,
         IReadOnlyList<HandFrame> destination, int next, HumanMotionModel model) =>
-        Prepare(new(hand, [last, release, .. destination.Skip(next).Take(2)]), 1, 2, model, false)?.Air ?? [];
+        Prepare(new(hand, [last, release, .. destination.Skip(next).Take(2)]), 1, 2, model)?.Air ?? [];
 
-    private static Change? Prepare(HandTrack track, int i, int next, HumanMotionModel model, bool tryDetour)
+    private static Change? Prepare(HandTrack track, int i, int next, HumanMotionModel model, PlayerMotion? before = null)
     {
         var frames = track.Frames;
         var release = frames[i];
@@ -141,7 +156,7 @@ internal static class HandPreparation
         var depart = end - (entry == default ? cadence : 0) - prepare;
         // 跨到另一侧划完后，空档足够时试从身体同侧下方回手，绕开另一只正在横划的手。
         var detour = false;
-        if (tryDetour && !home && from.X * rest.X < 0 && gap >= 2 * cadence && landing != null)
+        if (before != null && !home && from.X * rest.X < 0 && gap >= 2 * cadence && landing != null)
         {
             var via = new ChartPoint(rest.X, 1);
             var distance = Math.Max(from.DistanceTo(via), via.DistanceTo(to));
@@ -153,14 +168,21 @@ internal static class HandPreparation
                 depart = start + travel;
             }
         }
+        // 空手跨到对侧按键，若途中撞上正在划星的前臂，从下方绕过一只手长。
+        // 用足离屏时间，弧线两端的偏移和速度均为零。
+        var dip = before != null && !home && from.X * rest.X > 0 && to.X * rest.X < 0 &&
+            frames[i - 1].Contacts[0].Channel == InputChannel.Button && landing!.Contacts[0].Channel == InputChannel.Button &&
+            HitsSlide(before, track.Hand, start, end);
+        if (dip) travel = gap;
         // 快速换位也要加减速。速度余量不足以走完整条三次曲线时，只缩短两端的加减速段。
-        var ramp = detour ? .5 : Math.Min(.5, 1.5 * (1 - speedRatio));
+        var ramp = detour || dip ? .5 : Math.Min(.5, 1.5 * (1 - speedRatio));
         Sample(start, travel);
         if (prepare > 0) Sample(depart, prepare);
         var air = new HandFrame[times.Count];
         // 滑条末端沿原切线抬手，接下一条扫线时也提前转向。先保留完整切向速度，
         // 在关键帧上逐段核对速度上限，余量不足才减小惯性。
         var carry = exit == default && entry == default ? 0d : 1d;
+        var shorterRamp = false;
         while (true)
         {
             var previous = release;
@@ -169,7 +191,13 @@ internal static class HandPreparation
             {
                 var p = prepare > 0 && time >= depart
                     ? ChartPoint.Lerp(rest, landing!.Position, PlayerMotion.Ease((time - depart) / prepare, .5))
-                    : ChartPoint.Lerp(from, target, PlayerMotion.Ease((time - start) / travel, ramp));
+                    : ChartPoint.Lerp(from, target, PlayerMotion.Ease((time - start) / travel, shorterRamp ? ramp / 2 : ramp));
+                if (dip)
+                {
+                    var u = (time - start) / gap;
+                    var weight = 4 * u * (1 - u);
+                    p = new(p.X, p.Y + (PlayerMotion.PalmLength + ArmPose.FingerLength) * weight * weight);
+                }
                 if (carry > 0)
                 {
                     p = Glide(p, exit, time - start, travel);
@@ -180,8 +208,17 @@ internal static class HandPreparation
                 air[index++] = previous = frame;
             }
             if (index == air.Length && (landing == null || Reachable(previous, landing)))
-                return new(track.Hand, i, next, start, end, air, detour);
-            if (carry == 0) return null;
+                return new(track.Hand, i, next, start, end, air, detour || dip);
+            if (carry == 0) return dip ? Prepare(track, i, next, model) : null;
+            // 贴边短扫回位时，收势和下一次起扫的切向速度可能叠在回程峰速上。
+            // 缩短加减速段、降低回程峰速，尽量保留抬手时的切向移动。
+            if (carry < 1 && !shorterRamp && frames[i - 1].Contacts is [{ Channel: InputChannel.Touch, RigidGroup: "fingers" }, ..] &&
+                landing?.Contacts is [{ Channel: InputChannel.Touch, RigidGroup: "fingers" }, ..])
+            {
+                shorterRamp = true;
+                continue;
+            }
+            shorterRamp = false;
             carry = carry == 1 ? .5 : 0;
         }
 

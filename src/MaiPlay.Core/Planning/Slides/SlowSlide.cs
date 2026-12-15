@@ -3,7 +3,7 @@ using static MaiPlay.Core.ContactTrajectoryCompiler;
 namespace MaiPlay.Core;
 
 /// <summary>按可腾出的时间、实际消区和中间要接的音，比较连续划、延后整划与预划补尾。</summary>
-internal static class SlowSlide
+internal static partial class SlowSlide
 {
     private const double Step = PlaybackSession.LogicStep;
     private sealed record Split(HandFrame[] Prefix, HandFrame[] Tail)
@@ -24,7 +24,7 @@ internal static class SlowSlide
         }
     }
 
-    internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    private static HashSet<int> LinkedSlides(HandPlan plan)
     {
         var linked = plan.Diagnostics!.SlideConnections.Where(c => c.PreviousHand.HasValue && c.NextHand.HasValue)
             .SelectMany(c => new[] { c.PreviousId, c.NextId }).ToHashSet();
@@ -33,6 +33,12 @@ internal static class SlowSlide
             linked.Add(c.DemandId);
             if (plan.Chart.Notes[c.DemandId].Kind == NoteKind.Slide) linked.UnionWith(c.ActionDemandIds);
         }
+        return linked;
+    }
+
+    internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        var linked = LinkedSlides(plan);
         var slides = plan.Chart.Notes.Where(n => n.Kind == NoteKind.Slide).ToArray();
         var natural = model.Geometry.JudgementRadiusMillimeters / model.PreferredSpeedMillimetersPerSecond;
         var radiusTime = model.Geometry.JudgementRadiusMillimeters / model.PreparationSpeed;

@@ -36,16 +36,26 @@ public static partial class HumanPlanner
         plan = StrikeAlternation.Improve(plan, options.MotionModel, cancellationToken);
         plan = SlidePickup.FromHold(plan, options.MotionModel, cancellationToken);
         plan = SlideFinish.AlignStarts(plan, options.MotionModel, cancellationToken);
+        plan = SlideExchange.KeepRepeatedStarts(plan, options.MotionModel, cancellationToken);
         plan = HoldExchange.Improve(plan, options.MotionModel, cancellationToken);
         plan = CenterHold.MakeRoom(plan, options.MotionModel, cancellationToken);
         plan = PinchStrike.Improve(plan, options.MotionModel, options.PinchDelaySeconds, cancellationToken);
         plan = PalmTrill.Improve(plan, options.MotionModel, options.PinchDelaySeconds, cancellationToken);
         plan = FastPairedSweeps(plan, options.MotionModel, cancellationToken);
+        plan = ContinuousRotations(plan, options.MotionModel, cancellationToken);
+        plan = RelayButtonSweeps(plan, options.MotionModel, cancellationToken);
         plan = PalmGroups.Improve(plan, options.MotionModel, cancellationToken);
         plan = WifiExit.CompleteRims(plan, options.MotionModel, cancellationToken);
         plan = SlideFingers.Improve(plan, options.MotionModel, cancellationToken);
         plan = PalmGroups.AlignTaps(plan, options.MotionModel, cancellationToken);
-        return HandPreparation.Improve(plan, options.MotionModel, cancellationToken);
+        plan = MoveSweepsToRim(plan, options.MotionModel, cancellationToken);
+        plan = SweepStarArcs(plan, options.MotionModel, cancellationToken);
+        plan = SlowSlide.PrepareCircles(plan, options.MotionModel, cancellationToken);
+        plan = HandPreparation.Improve(plan, options.MotionModel, cancellationToken);
+        plan = SlideFinish.AdvanceSlides(plan, options.MotionModel, cancellationToken);
+        plan = SymmetricSlides.Improve(plan, options.MotionModel, cancellationToken);
+        plan = SlideFinish.AdvanceSlides(plan, options.MotionModel, cancellationToken, catchUp: true);
+        return SlideFinish.CentreScreenSweeps(plan, options.MotionModel, cancellationToken);
     }
 
     private static HandPlan PlanRoute(Chart chart, HumanPlannerOptions options, CancellationToken cancellationToken, bool quick)

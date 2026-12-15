@@ -9,10 +9,11 @@ internal static class PairedSlides
 
     private enum RouteKind { Direct, Split, TurnBack }
 
-    private enum Finish { ShortReturn, Close, Full }
+    private enum Finish { ShortReturn, Close, Separate, Full }
 
     private sealed record Route(ChartNote Note, HandFrame[] Frames, Finish Ending = Finish.Full, ChartPoint? Axis = null)
     {
+        public bool Inward => Ending is Finish.ShortReturn or Finish.Close;
         public double Start => Frames[0].Time;
         public double End => Frames[^1].Time;
         public double Duration => End - Start;
@@ -347,13 +348,13 @@ internal static class PairedSlides
             if (model.HasCollision(first.Frames, second.Frames)) continue;
             var closest = first.Frames.Zip(second.Frames).MinBy(f => f.First.Position.DistanceTo(f.Second.Position));
             // 纵掌的前缘接近时，掌心仍相距一整掌。此时左右反序也会绞臂。
-            var near = first.Ending != Finish.Full || model.Geometry.DistanceMillimeters(
+            var near = first.Inward || model.Geometry.DistanceMillimeters(
                 closest.First.Position, closest.Second.Position) < 4 * model.HandBodyRadiusMillimeters;
             var xGap = closest.First.Position.X - closest.Second.Position.X;
             foreach (var (one, two, gap) in new[] { (first, second, xGap), (second, first, -xGap) })
             foreach (var (l, r) in ExitTimings(one, two, left, right, model, chord))
             {
-                var effort = l.Ending != Finish.Full
+                var effort = l.Inward
                     ? Math.Abs(Math.Log(2 * l.Duration / Math.Min(a.Duration, b.Duration)))
                     : Math.Max(l.Note.Duration / l.Duration, r.Note.Duration / r.Duration);
                 var cost = Cost(left, l, model) + Cost(right, r, model);
@@ -654,10 +655,17 @@ internal static class PairedSlides
                 ca[i] = new(a.SlideStartTime + t * a.Duration + delay, p);
                 cb[i] = new(b.SlideStartTime + t * b.Duration + delay, q);
             }
+            // 起点连线上的投影可能换序，实际轨道仍分居左右。两掌沿原轨始终留得下手宽时，
+            // 先各自划到尾点。原轨赶不上前后拍或判定失败时仍可试分页。
+            var side = Math.Sign(p0.X - q0.X);
+            var diameter = 2 * model.HandBodyRadiusMillimeters / model.Geometry.JudgementRadiusMillimeters;
+            var ending = kind == RouteKind.Direct && equalDuration &&
+                ca.Zip(cb).All(pair => side * (pair.First.Position.X - pair.Second.Position.X) >= diameter)
+                ? Finish.Separate : Finish.Full;
             foreach (var shift in new[] { 0, .06, -.06, .12, -.12 })
             {
-                var first = new Route(a, ContactFrames(ca, InputChannel.Touch, shift));
-                var second = new Route(b, ContactFrames(cb, InputChannel.Touch, shift));
+                var first = new Route(a, ContactFrames(ca, InputChannel.Touch, shift), ending);
+                var second = new Route(b, ContactFrames(cb, InputChannel.Touch, shift), ending);
                 yield return (first, second);
                 // 有下一拍外键时把收手压到早窗前。速度和判定仍检查实际生成的轨迹。
                 var scale = (deadline - first.Start) / Math.Max(first.Duration, second.Duration);

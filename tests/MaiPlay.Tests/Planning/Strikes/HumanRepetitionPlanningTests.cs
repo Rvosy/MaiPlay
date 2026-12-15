@@ -149,6 +149,37 @@ public sealed class HumanRepetitionPlanningTests
     }
 
     [Theory]
+    [InlineData(147, 1.001, "5,,2,3,2,6,7,6,,2")]
+    [InlineData(154, 1.003, "1,,6,7,6,2,3,2,,8")]
+    [InlineData(140, 1.002, "4,,7,6,7,3,2,3,,5")]
+    public void BackToBackTrianglesAlternateThroughTheSideChange(int bpm, double first, string notes)
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart($"({bpm}){{16}}{notes},E", first: first));
+        PlanAssert.Solved(plan);
+        var hands = TapHands(plan, 8)[1..^1];
+        Assert.All(hands.Zip(hands.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
+    }
+
+    [Fact]
+    public void IsolatedTriangleUsesTheFreeHandForTheMiddleBeat()
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(150){16}2,3,2,E", first: 1.002));
+        PlanAssert.Solved(plan);
+        var hands = TapHands(plan, 3);
+        Assert.Equal(hands[0], hands[2]);
+        Assert.NotEqual(hands[0], hands[1]);
+    }
+
+    [Fact]
+    public void TriangleLeavesTheOtherHandOnItsHold()
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(150){16}7h[2:1],,2,3,2,E", first: 1.003));
+        PlanAssert.Solved(plan);
+        var hold = plan.Strokes.Single(s => plan.Chart.Notes[s.NoteId].Kind == NoteKind.Hold);
+        Assert.All(TapHands(plan, 3), hand => Assert.NotEqual(hold.Hand, hand));
+    }
+
+    [Theory]
     [InlineData("3,4,3", "6,5,6")]
     [InlineData("6,5,6", "3,4,3")]
     public void ShortReversalsCanAlternateOutsideATrill(string first, string second)

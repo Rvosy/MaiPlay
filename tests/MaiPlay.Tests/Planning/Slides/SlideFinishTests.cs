@@ -5,6 +5,55 @@ namespace MaiPlay.Tests;
 public sealed class SlideFinishTests
 {
     [Theory]
+    [InlineData("1>4[4:1]", 1)]
+    [InlineData("8<5[0.5##0.32]", 1.002)]
+    [InlineData("1>4[4:1]/8<5[4:1]", 1.003)]
+    public void OrdinaryArcsLeadTheStarThroughTheMiddleAndFinishSlightlyEarly(string source, double first)
+    {
+        var chart = SimaiParser.ParseChart($"(120){{4}}{source},E", first: first);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        foreach (var note in chart.Notes.Where(n => n.Kind == NoteKind.Slide))
+        {
+            var stroke = Assert.Single(plan.Strokes, s => s.NoteId == note.Id);
+            Assert.Equal(note.SlideStartTime, stroke.Start, 6);
+            var midpoint = note.SlidePath!.PointAt(.5);
+            var closest = plan.Replay.TrackFor(stroke.Hand)!.Frames.Where(f => f.Time >= stroke.Start && f.Time < stroke.End)
+                .MinBy(f => f.Position.DistanceTo(midpoint))!;
+            Assert.True(closest.Time < stroke.Start + note.Duration / 2 - PlaybackSession.LogicStep);
+            var hit = plan.Results.Single(e => e.Note.Id == note.Id);
+            Assert.InRange(hit.DifferenceSeconds!.Value, -.03, -.005);
+            Assert.InRange(stroke.End, hit.Time, note.EndTime);
+        }
+    }
+
+    [Fact]
+    public void AcceleratingStaggeredArcsMustNotLoseTheSharedTailHit()
+    {
+        var chart = SimaiParser.ParseChart("(190){4}3p7[8:1]/4q8[8:1],3/4,{8}2b,1,3,8,4,E", first: 1);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        var tails = plan.Results.Where(e => e.Note.Kind == NoteKind.Slide).ToArray();
+        Assert.Equal(2, tails.Length);
+        Assert.Equal(tails[0].Time, tails[1].Time);
+        Assert.All(tails, hit => Assert.True(hit.DifferenceSeconds < .06));
+    }
+
+    [Fact]
+    public void RestrikeStillHasTimeToTransferFromTheButtonBeforeAccelerating()
+    {
+        var chart = SimaiParser.ParseChart("(120){4}1-5[0.5##0.15],1,E", first: 1.002);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        var slide = Assert.Single(plan.Strokes, s => s.Technique == HandTechnique.Slide);
+        var strike = plan.Strokes.Last(s => s.Hand == slide.Hand && s.Channel == InputChannel.Button);
+        var travel = new HumanMotionModel().ButtonTransferTime(plan.Replay.PoseAt(strike.Hand, strike.End)!.Position,
+            plan.Replay.PoseAt(slide.Hand, slide.Start)!.Position);
+        Assert.True(slide.Start >= strike.End + travel - 1e-8);
+        Assert.InRange(slide.End - slide.Start, .13, .145);
+    }
+
+    [Theory]
     [InlineData("1,2,3,4,,,1,2,3,4,,,1,2,3,4", 1)]
     [InlineData("8,7,6,5,,,8,7,6,5,,,8,7,6,5", -1)]
     [InlineData("5,6,7,8,1,2,3,4", 1)]
@@ -24,7 +73,7 @@ public sealed class SlideFinishTests
             Assert.Equal(InputChannel.Touch, tail.Channel);
             var first = HandReplay.FrameIndexAt(frames, tail.Start);
             var last = HandReplay.FrameIndexAt(frames, tail.End);
-            var center = SlidePath.ButtonPosition(chart.Notes[tail.NoteId].StartPosition);
+            var center = ContactTrajectoryCompiler.TouchCentre($"A{chart.Notes[tail.NoteId].StartPosition}");
             double Angle(ChartPoint p) => Math.Atan2(p.Y, p.X);
             double Progress(int i) => direction * Math.IEEERemainder(Angle(frames[i].Position) - Angle(center), 2 * Math.PI);
             double Speed(int i) => (Progress(i) - Progress(i - 1)) / (frames[i].Time - frames[i - 1].Time);
@@ -34,8 +83,10 @@ public sealed class SlideFinishTests
             for (var i = first + 1; i <= last; i++)
             {
                 Assert.True(Speed(i) > 0 && Speed(i) < Speed(i - 1));
-                Assert.Equal(frames[first].Position.DistanceTo(default), frames[i].Position.DistanceTo(default), 6);
+                Assert.True(Math.Abs(frames[i].Position.DistanceTo(default) - center.DistanceTo(default)) <=
+                    Math.Abs(frames[i - 1].Position.DistanceTo(default) - center.DistanceTo(default)) + 1e-8);
             }
+            Assert.InRange(frames[last - 1].Position.DistanceTo(center), 0, 1e-8);
             Assert.NotEmpty(frames[last - 1].Contacts);
             Assert.Empty(frames[last].Contacts);
             if (tail != tails[^1])

@@ -209,9 +209,9 @@ public sealed class SlowSlideTests
             var parts = plan.Strokes.Where(s => s.NoteId == note.Id).ToArray();
             Assert.Equal(2, parts.Length);
             Assert.Equal(start, parts[0].Start, 6);
-            Assert.InRange(parts[0].End - start, .25, 1);
+            Assert.InRange(parts[0].End - start, PlaybackSession.LogicStep, .1);
             Assert.True(parts[1].Start >= start + 4);
-            Assert.InRange(session.SlideTrace.Last(t => t.NoteId == note.Id).RemainingAreas, 1, 2);
+            Assert.Equal(1, session.SlideTrace.Last(t => t.NoteId == note.Id).RemainingAreas);
             Assert.Null(session.GetResult(note));
             Assert.Empty(plan.Replay.PoseAt(parts[0].Hand, start + 1)!.Contacts);
             Assert.InRange(Math.Abs(plan.Results.Single(e => e.Note.Id == note.Id).DifferenceSeconds!.Value),

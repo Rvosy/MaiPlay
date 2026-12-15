@@ -60,16 +60,26 @@ dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --regress artif
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/samples.json samples artifacts/regression/samples
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --regress artifacts/regression/samples
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/high.json .reference/charts/game-extracted artifacts/regression/high
+dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/slide-pairs.json .reference/charts/game-extracted artifacts/regression/slide-pairs
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/holdout.json .reference/charts/game-extracted artifacts/regression/holdout
 ```
 
 | 清单 | 何时运行 | 覆盖范围 |
 |---|---|---|
 | [samples.json](../../tests/HandRegression/samples.json) | 日常测试 | 5 张内置谱面。测试自动核对导出、重判、已解和慢星换手。跨版本对照用保存的基线。 |
-| [high.json](../../tests/HandRegression/high.json) | 每次改手顺 | [高难实谱研究](../../reports/technique-study/alternation.md)的 110 张谱。另检查逐音交互、四键如龙扫和对拍。 |
+| [high.json](../../tests/HandRegression/high.json) | 每次改手顺 | [高难实谱研究](../../reports/technique-study/alternation.md)的 110 张谱和《殿ッ！？ご乱心！？》Master，共 111 张。另检查逐音交互、连续三角、四键如龙扫和对拍。 |
+| [slide-pairs.json](../../tests/HandRegression/slide-pairs.json) | 修改双星预处理或分页时 | 4 张实谱，包含反向整圈、错开起点和多组连发。用 `--regress artifacts/regression/slide-pairs` 对照。复看《天火明命》Master 29.03 秒和 113.61 秒两组相连双星，检查两手同拍起滑、分侧接尾和下一拍双押。另查高难组《VERTeX》的 B 区和《怒槌》的互换起尾长弧。 |
 | [holdout.json](../../tests/HandRegression/holdout.json) | 阶段验收、发布前 | 12 首独立选曲，覆盖 Basic 至 Master，与高难组无同曲。用 `--regress artifacts/regression/holdout` 单独报告。 |
 
+复看高难组《System “Z”》Master 12.65 秒的双弧，右手从 1 划到 4，左手从 5 划到 8，中途各沿原轨。13.98 秒起的三角换边时继续交互。《End Time》Master 100 秒双押后，左手从 8 连扫到 4，右手在 1 接下一组，复看到 101.33 秒的交互起拍。
+
 留出组用于观察改动能否迁移。选曲避开高难组和已有手元研究中的案例，历史扫描可能已经接触这些谱面。若根据某张留出谱调整算法，把它移入回归集，另选未用于调试的谱面补位。小样本不能代表整库。
+
+### 更新转换曲库
+
+先备份现有谱面和基线，核对播放器与回归目录中的 `maidata.txt`，再运行[整库验收](../OFFICIAL-CHARTS.md#验收范围)。同名歌曲的 `report.json` 统计相同，也可能使用不同的连接 Slide 时长。
+
+源文件指纹变化后，用原基线的求解器和原清单在新曲库上另建基线。先核对同一求解器换库后的失分、缺口和手顺，再用待测版本对照新基线。保留旧数据和失败案例，勿改写快照中的指纹。多轮调整结束后，另对照本轮开始前的版本，检查各次修改叠加后的变化。
 
 ### 怎样读报告
 

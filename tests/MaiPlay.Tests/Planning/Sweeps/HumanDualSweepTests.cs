@@ -5,6 +5,27 @@ namespace MaiPlay.Tests;
 public sealed class HumanDualSweepTests
 {
     [Theory]
+    [InlineData("8,1/7,2/6,3/5,4", "0.056818", 1.003)]
+    [InlineData("1,8/2,3/7,6/4,5", "0.052", 1.001)]
+    [InlineData("3,2/4,1/5,8/6,7", "0.060", 1.002)]
+    [InlineData("1,2/6,3/7,4/8,5", "0.055", 1.004)]
+    public void SingleEndsDoNotTurnOneLaneOfAPairedSweepIntoAccompaniment(string keys, string step, double first)
+    {
+        var chart = SimaiParser.ParseChart($"(120){{#{step}}}{keys},E", first: first);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        Assert.All(plan.Strokes, s => Assert.Equal(InputChannel.Button, s.Channel));
+        var middle = plan.Strokes.Where(s => chart.Notes[s.NoteId].Time > chart.Notes[0].Time &&
+            chart.Notes[s.NoteId].Time < chart.Notes[^1].Time).GroupBy(s => s.Hand).ToArray();
+        Assert.Equal(2, middle.Length);
+        foreach (var lane in middle)
+        {
+            Assert.Equal(3, lane.Count());
+            foreach (var (from, to) in lane.Zip(lane.Skip(1))) Assert.Equal(from.NoteId, to.SweepFromNoteId);
+        }
+    }
+
+    [Theory]
     [InlineData("2,3,4h[#0.2]/5h[#0.2]", 4)]
     [InlineData("2,3,5h[#0.2]/4h[#0.2]", 4)]
     [InlineData("7,6,4h[#0.2]/5h[#0.2]", 5)]

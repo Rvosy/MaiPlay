@@ -5,6 +5,133 @@ namespace MaiPlay.Tests;
 public sealed class HumanRotationTests
 {
     [Theory]
+    [InlineData("5,4,3,2,5,4,3,2,1/5b$<8[0.338##0.169]", "0.04223", 1.003)]
+    [InlineData("1,2,3,4,1,2,3,4,5/1b$<6[0.338##0.169]", "0.045", 1.001)]
+    public void RepeatedArcsStayOnScreenThroughTheChordWithAStar(string keys, string interval, double first)
+    {
+        var chart = SimaiParser.ParseChart($"(120){{#{interval}}}{keys},E", first: first);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        var arcs = plan.Strokes.Where(s => chart.Notes[s.NoteId] is { Kind: NoteKind.Tap, IsStar: false }).ToArray();
+        Assert.Equal(9, arcs.Length);
+        Assert.All(arcs, s => Assert.Equal(InputChannel.Touch, s.Channel));
+        Assert.NotEqual(arcs[3].Hand, arcs[4].Hand);
+        foreach (var arc in new[] { arcs[..4], arcs[4..] })
+            foreach (var (from, to) in arc.Zip(arc.Skip(1))) Assert.Equal(from.NoteId, to.SweepFromNoteId);
+    }
+
+    [Theory]
+    [InlineData("1,2,3,4,5/1,6,7,8,1$>5[0.675##0.338]/5", 1.002)]
+    [InlineData("8,7,6,5,4/8,3,2,1,8$<4[0.675##0.338]/4", 1.004)]
+    public void ScreenSweepContinuesPastAnAccompanimentToTheStarHead(string keys, double first)
+    {
+        var chart = SimaiParser.ParseChart($"(120){{#0.056}}{keys},E", first: first);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        var head = Assert.Single(plan.Strokes, s => chart.Notes[s.NoteId] is { Kind: NoteKind.Tap, IsStar: true });
+        var lane = plan.Strokes.Where(s => s.Hand == head.Hand && chart.Notes[s.NoteId].Kind == NoteKind.Tap).ToArray();
+        Assert.Equal(9, lane.Length);
+        Assert.All(lane, s => Assert.Equal(InputChannel.Touch, s.Channel));
+        foreach (var (from, to) in lane.Zip(lane.Skip(1))) Assert.Equal(from.NoteId, to.SweepFromNoteId);
+    }
+
+    [Theory]
+    [InlineData(1, 1, "0.030", 1.003)]
+    [InlineData(6, -1, "0.036", 1.001)]
+    public void FastRotationCanSettleOnOneOfTwoHolds(int start, int direction, string interval, double first)
+    {
+        int Key(int i) => (start - 1 + i * direction + 16) % 8 + 1;
+        var lap = string.Join(',', Enumerable.Range(1, 15).Select(Key));
+        var chart = SimaiParser.ParseChart($"(120){{#{interval}}}{Key(0)}/{Key(-1)},{lap}," +
+            $"{Key(0)}h[#0.3]/{Key(4)}h[#0.3],E", first: first);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        var held = plan.Strokes.Single(s => s.NoteId == chart.Notes.Count - 2);
+        Assert.All(plan.Strokes.Where(s => s.Hand == held.Hand), s => Assert.Equal(InputChannel.Touch, s.Channel));
+        Assert.Equal(17, plan.Strokes.Count(s => s.Hand == held.Hand));
+        Assert.Contains(plan.Replay.PoseAt(held.Hand, held.Start + .15)!.Contacts, c => c.Channel == InputChannel.Touch);
+    }
+
+    [Theory]
+    [InlineData(2, 1, "0.0564", 1.001)]
+    [InlineData(7, -1, "0.070", 1.003)]
+    public void RepeatedChordsLeaveOneHandFreeToRotate(int start, int direction, string interval, double first)
+    {
+        int Key(int i) => (start - 1 + i * direction + 24) % 8 + 1;
+        var beats = Enumerable.Range(0, 13).Select(i => (i % 6) switch
+        {
+            0 => $"{Key(i)}/{Key(i - 3)}h[#0]",
+            2 => $"{Key(i - 5)}h[#0]/{Key(i)}",
+            _ => Key(i).ToString()
+        });
+        var chart = SimaiParser.ParseChart($"(120){{#{interval}}}{string.Join(',', beats)},E", first: first);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        var sweep = plan.Strokes.Where(s => chart.Notes[s.NoteId].Kind == NoteKind.Tap).ToArray();
+        var hand = Assert.Single(sweep.Select(s => s.Hand).Distinct());
+        Assert.All(sweep, s => Assert.Equal(InputChannel.Touch, s.Channel));
+        foreach (var (from, to) in sweep.Zip(sweep.Skip(1))) Assert.Equal(from.NoteId, to.SweepFromNoteId);
+        Assert.All(plan.Strokes.Except(sweep), s =>
+        {
+            Assert.NotEqual(hand, s.Hand);
+            Assert.Equal(InputChannel.Button, s.Channel);
+        });
+    }
+
+    [Fact]
+    public void ComfortableUnaccompaniedLapStaysOnButtons()
+    {
+        var plan = HumanPlanner.Plan(SimaiParser.ParseChart("(120){#0.070}7,6,5,4,3,2,1,8,7,E", first: 1.003));
+        PlanAssert.Solved(plan);
+        Assert.All(plan.Strokes, s => Assert.Equal(InputChannel.Button, s.Channel));
+    }
+
+    [Theory]
+    [InlineData("0.035", InputChannel.Touch)]
+    [InlineData("0.048", InputChannel.Button)]
+    public void OffbeatTapsInfluenceTheChoiceWithoutForcingSlowLapsInside(string halfStep, InputChannel channel)
+    {
+        var chart = SimaiParser.ParseChart($"(120){{#{halfStep}}}1,,2,7,3,,4,7,5,,6,3,7,,8,3,1,E", first: 1.002);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        // 起拍允许空手先接。检查随后八键保持连续，四个插拍均由另一手处理。
+        var line = plan.Strokes.Where(s => s.NoteId != 0 && s.NoteId % 3 != 2).ToArray();
+        Assert.Equal(8, line.Length);
+        Assert.All(line, s => Assert.Equal(channel, s.Channel));
+        if (channel == InputChannel.Touch)
+        {
+            var hand = Assert.Single(line.Select(s => s.Hand).Distinct());
+            Assert.All(plan.Strokes.Where(s => s.NoteId % 3 == 2), s => Assert.NotEqual(hand, s.Hand));
+            foreach (var (from, to) in line.Zip(line.Skip(1))) Assert.Equal(from.NoteId, to.SweepFromNoteId);
+        }
+    }
+
+    [Theory]
+    [InlineData("6,7,8,1", 1.003)]
+    [InlineData("3,2,1,8", 1.001)]
+    public void FingersRunAlongTheScreenEdgeWhileTheOtherHandHolds(string keys, double first)
+    {
+        var chart = SimaiParser.ParseChart($"(120){{#0.059}}4h[#1],,,{keys},E", first: first);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        Assert.Equal(InputChannel.Button, plan.Strokes.Single(s => s.NoteId == 0).Channel);
+        VerifyScreenRotation(plan, 1);
+    }
+
+    [Fact]
+    public void VeryFastSweepOnlyMovesOutAsFarAsItsAngularSpeedAllows()
+    {
+        var chart = SimaiParser.ParseChart("(120){#0.0225}3,2,1,8,7,6,5,E", first: 1.002);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        var model = new HumanMotionModel();
+        var limit = .0225 * model.MaxSpeedMillimetersPerSecond / (model.Geometry.JudgementRadiusMillimeters * Math.PI / 4);
+        var frames = plan.Replay.TrackFor(plan.Strokes[0].Hand)!.Frames;
+        Assert.All(frames.Where(f => f.Time >= plan.Strokes[0].Start && f.Time <= plan.Strokes[^1].Start),
+            f => Assert.InRange(f.Position.DistanceTo(default), .8, limit + 1e-8));
+    }
+
+    [Theory]
     [InlineData(257, -1, 4)]
     [InlineData(264, 1, 6)]
     [InlineData(280, -1, 8)]
@@ -79,7 +206,9 @@ public sealed class HumanRotationTests
         foreach (var frame in frames.Where(f => f.Time >= rotation[0].Start && f.Time <= rotation[^1].Start))
         {
             Assert.Contains(frame.Contacts, c => c.Channel == InputChannel.Touch);
-            Assert.True(frame.Position.DistanceTo(default) < 1);
+            var outerEdge = frame.Contacts.Max(c => new ChartPoint(frame.Position.X + c.Offset.X,
+                frame.Position.Y + c.Offset.Y).DistanceTo(default) + c.Radius);
+            Assert.Equal(1, outerEdge, 6);
         }
     }
 }

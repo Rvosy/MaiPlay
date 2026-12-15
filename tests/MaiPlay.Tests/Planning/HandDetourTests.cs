@@ -4,6 +4,52 @@ namespace MaiPlay.Tests;
 
 public sealed class HandDetourTests
 {
+    [Theory]
+    [InlineData(HandSide.Left, .22)]
+    [InlineData(HandSide.Right, .23)]
+    public void AirborneButtonHandPassesBelowTheSlidingArm(HandSide moving, double interval)
+    {
+        var other = moving == HandSide.Left ? HandSide.Right : HandSide.Left;
+        ChartPoint Point(int key, double radius = 1) =>
+            SlidePath.ButtonPosition(moving == HandSide.Left ? key : 9 - key, radius);
+        // 一手持续划星，另一手在每段起滑后半个点按的时间击打下一颗星头。
+        int[] path = [6, 8, 2, 4];
+        var taps = new List<HandFrame>();
+        var slide = new List<HandFrame>();
+        var samples = (int)Math.Ceiling(interval * PlaybackSession.LogicHz);
+        for (var i = 0; i < path.Length - 1; i++)
+        {
+            var time = 1.003 + i * interval;
+            var key = Point(path[i + 1], CabinetGeometry.ButtonRadius);
+            taps.Add(new(time + .0125, key, ContactTrajectoryCompiler.Fingers(key, InputChannel.Button)));
+            taps.Add(new(time + .0375, key, []));
+            for (var j = 0; j < samples; j++)
+            {
+                var u = (double)j / samples;
+                var p = ChartPoint.Lerp(Point(path[i]), Point(path[i + 1]), u);
+                slide.Add(new(time + interval * u, p, [
+                    new("index", InputChannel.Touch, new(-.035, 0), .035) { RigidGroup = "slide-tips" },
+                    new("middle", InputChannel.Touch, new(.035, 0), .035) { RigidGroup = "slide-tips" }
+                ]));
+            }
+        }
+        slide.Add(new(1.003 + 3 * interval, Point(path[^1]), []));
+        HandTrack[] tracks = [new(moving, taps), new(other, slide)];
+        var model = new HumanMotionModel();
+        var original = new HandPlan(new Chart("", "", "", 5, "", [], 2), tracks, new HandReplay(tracks), [], [], 0, 0, [])
+        {
+            Diagnostics = new(model.Analyze(tracks), 0, [], new Dictionary<string, int>())
+        };
+        var plan = HandPreparation.Improve(original, model, default);
+        Assert.Equal(original.Replay.Events, plan.Replay.Events);
+        Assert.True(plan.Diagnostics!.Movement.SatisfiesMotionConstraints);
+        var before = new PlayerMotion(original.Replay);
+        var after = new PlayerMotion(plan.Replay);
+        var times = Enumerable.Range(0, samples).Select(i => 1.003 + i * PlaybackSession.LogicStep).ToArray();
+        Assert.Contains(times, t => PlayerMotion.Overlap(before.At(t)));
+        Assert.DoesNotContain(times, t => PlayerMotion.Overlap(after.At(t)));
+    }
+
     [Fact]
     public void FlightPreservesSlideMomentumAndPreparesTheNextDirectionWithoutChangingInputs()
     {

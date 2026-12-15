@@ -18,6 +18,9 @@ internal static class StrikeRhythm
         double Gap(int i) => rows[i][0].Time - rows[i - 1][0].Time;
         int Key(int i) => rows[i][0].StartPosition;
         bool OnBeat(int i, double step) => Math.Abs(Gap(i) - step) <= PlaybackSession.LogicStep;
+        bool Triangle(int i, double step) => Single(i) && Single(i + 1) && Single(i + 2) &&
+            OnBeat(i + 1, step) && OnBeat(i + 2, step) && Key(i) == Key(i + 2) &&
+            Math.Abs(PatternAnalyzer.ButtonStep(Key(i), Key(i + 1))) == 1;
         bool NearbyChord(int i, int key) => Plain(i) && rows[i].Length == 2 &&
             rows[i].All(n => Math.Abs(PatternAnalyzer.ButtonStep(key, n.StartPosition)) <= 1);
 
@@ -45,6 +48,27 @@ internal static class StrikeRhythm
 
             if (!Single(i) || !Single(i + 1) || step * 2 < interval) continue;
             var key = Key(i);
+            // 等拍三角整组交互。换边时上一组打间拍的手接下一组首拍，给两手各留两拍移位。
+            if ((i == 0 || Gap(i) >= interval) && Triangle(i, step))
+            {
+                var end = i + 3;
+                while (Triangle(end, step) && OnBeat(end, step)) end += 3;
+                if (end == rows.Length || Gap(end) >= interval)
+                {
+                    var run = rows[i..end].Select(r => strikes[r[0].Id]).ToArray();
+                    if (run.Chunk(3).Any(g => g.All(s => s.Hand == g[0].Hand)))
+                    {
+                        var first = run[0].Hand;
+                        var original = plan;
+                        Apply(run, run.Select((_, k) => k % 2 == 0 ? first : Other(first)).ToArray(), "alternating-triangle");
+                        if (plan != original && TechniqueVerification.LessOverlap(plan, original,
+                            run[0].Start - PlayerMotion.FocusWindow, run[^1].End + PlayerMotion.FocusWindow))
+                            plan = original;
+                        i = end - 1;
+                        continue;
+                    }
+                }
+            }
             // 连续换位的二连。每组内同手，组间绕手，让上一手有三拍移到下一个落点。
             if (step <= HumanMotionModel.FastSweepIntervalSeconds && Key(i + 1) == key &&
                 (i == 0 || !Single(i - 1) || Key(i - 1) != key || !OnBeat(i, step)))

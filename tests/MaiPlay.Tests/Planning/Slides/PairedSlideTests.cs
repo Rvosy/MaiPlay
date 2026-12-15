@@ -5,6 +5,31 @@ namespace MaiPlay.Tests;
 public sealed class PairedSlideTests
 {
     [Theory]
+    [InlineData(147, 1.001, "1>4[16:1]/5<8[16:1],,,1/5,,,,,5,,3,4,,6")]
+    [InlineData(155, 1.003, "1/5,,,1>4[16:1]/5<8[16:1],,,1/5,,,,,5/1")]
+    [InlineData(165, 1.003, "8<5[16:1]/4>1[16:1],,,4/8,,,,,1")]
+    [InlineData(135, 1.002, "8<5[16:1]/4>1[16:1],,,4/8,,,,,8")]
+    public void SeparateArcsFollowTheirOwnTailsAfterRestrikes(int bpm, double first, string notes)
+    {
+        var chart = SimaiParser.ParseChart($"({bpm}){{16}}{notes},E", first: first);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        var slides = plan.Strokes.Where(s => s.Technique == HandTechnique.Slide).ToArray();
+        Assert.Equal(2, slides.Length);
+        Assert.NotEqual(slides[0].Hand, slides[1].Hand);
+        foreach (var stroke in slides)
+        {
+            var note = chart.Notes[stroke.NoteId];
+            var track = plan.Replay.TrackFor(stroke.Hand)!;
+            var side = stroke.Hand == HandSide.Left ? -1 : 1;
+            Assert.All(track.Frames.Where(f => f.Time >= stroke.Start && f.Time <= stroke.End),
+                f => Assert.True(side * f.Position.X > 0));
+            var solo = PlanVerification.Replay(chart, new HandReplay([track]), default);
+            Assert.Contains(solo.Results, r => r.Note.Id == note.Id && r.Grade == AchievementGrade.Perfect);
+        }
+    }
+
+    [Theory]
     [InlineData(147, 1, "8:1")]
     [InlineData(180, 2, "8:1")]
     [InlineData(240, 4, "8:1")]

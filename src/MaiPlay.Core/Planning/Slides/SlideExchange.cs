@@ -5,6 +5,72 @@ namespace MaiPlay.Core;
 /// <summary>两条长轨迎面相遇时，两手分别向外抬起，在原来一侧接住另一条轨的后半段。</summary>
 internal static class SlideExchange
 {
+    // 同起点直星连续复打时，打星头的手在同位复打后继续划，另一手负责两次伴奏。
+    // 以相邻组已经稳定的分工为准，避免只在中间一组把两手对调。
+    internal static HandPlan KeepRepeatedStarts(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        var notes = plan.Chart.Notes;
+        var taps = notes.Where(n => n.Kind != NoteKind.Slide).OrderBy(n => n.Time).ToArray();
+        var slides = notes.Where(n => n.SlidePath?.Segments is [{ Shape: "-" }]).ToLookup(n => n.Time);
+        var linked = plan.Diagnostics!.SlideConnections.SelectMany(c => new[] { c.PreviousId, c.NextId }).ToHashSet();
+        var rows = new Dictionary<int, ChartNote>();
+        for (var i = 0; i + 3 < taps.Length; i++)
+        {
+            var head = taps[i];
+            if (!head.IsStar || slides[head.Time].ToArray() is not [var slide] || linked.Contains(slide.Id) ||
+                head.StartPosition != slide.StartPosition || taps[i + 2].StartPosition != head.StartPosition ||
+                taps[i + 1].StartPosition != taps[i + 3].StartPosition ||
+                (head.StartPosition <= 4) == (taps[i + 1].StartPosition <= 4)) continue;
+            var step = (slide.SlideStartTime - head.Time) / 2;
+            if (step <= 0 || slide.Duration > 2 * step + PlaybackSession.LogicStep ||
+                taps[i..(i + 4)].Where((n, k) => n.Kind != NoteKind.Tap || k > 0 && n.IsStar ||
+                    Math.Abs(n.Time - head.Time - k * step) > PlaybackSession.LogicStep).Any()) continue;
+            rows.Add(i, slide);
+        }
+        foreach (var (i, slide) in rows)
+        {
+            var hand = slide.StartPosition <= 4 ? HandSide.Right : HandSide.Left;
+            var other = hand == HandSide.Right ? HandSide.Left : HandSide.Right;
+            bool Continues(int j) => rows.TryGetValue(j, out var adjacent) &&
+                adjacent.StartPosition == slide.StartPosition &&
+                Math.Abs(adjacent.Time - slide.Time - (j - i) * (slide.SlideStartTime - slide.Time) / 2) <= PlaybackSession.LogicStep &&
+                plan.Strokes.Any(s => s.NoteId == adjacent.Id && s.Hand == hand);
+            if (!Continues(i - 4) && !Continues(i + 4)) continue;
+            var ids = taps[i..(i + 4)].Append(slide).Select(n => n.Id).ToHashSet();
+            var old = plan.Strokes.Where(s => ids.Contains(s.NoteId)).ToArray();
+            if (old.Length != ids.Count || old.DistinctBy(s => s.NoteId).Count() != ids.Count ||
+                old.Any(s => s.SweepFromNoteId != null || (s.NoteId == slide.Id ?
+                    s is not { Technique: HandTechnique.Slide, Method: "free" } :
+                    s is not { Channel: InputChannel.Button, Technique: HandTechnique.Strike })) ||
+                !TechniqueVerification.SelfContained(plan, ids)) continue;
+            HandSide Assigned(PlannedStroke s) => notes[s.NoteId].StartPosition == slide.StartPosition ? hand : other;
+            if (old.All(s => s.Hand == Assigned(s))) continue;
+            token.ThrowIfCancellationRequested();
+            // 只移交完整的落手和抬手。复打与起滑重叠、另一手仍被占用时保留原打法。
+            var paths = new Dictionary<HandSide, List<HandFrame>> { [hand] = [], [other] = [] };
+            bool Transfer(PlannedStroke stroke)
+            {
+                var path = paths[Assigned(stroke)];
+                if (path.Count > 0 && stroke.Start - path[^1].Time < PlaybackSession.LogicStep) return false;
+                var frames = plan.Replay.TrackFor(stroke.Hand)!.Frames;
+                var start = HandReplay.FrameIndexAt(frames, stroke.Start);
+                var end = HandReplay.FrameIndexAt(frames, stroke.End);
+                if (start < 0 || end <= start || frames[start].Time != stroke.Start || frames[end].Time != stroke.End ||
+                    frames[start].Contacts.Count == 0 || frames[end].Contacts.Count != 0) return false;
+                for (var j = start; j <= end; j++) path.Add(frames[j]);
+                return true;
+            }
+            if (!old.All(Transfer)) continue;
+            var tracks = TechniqueVerification.Join(plan, ids, h => paths[h], model);
+            var added = old.Select(s => s with { Hand = Assigned(s) }).ToArray();
+            if (tracks == null || TechniqueVerification.Replace(plan, tracks, added, model, token) is not { } candidate) continue;
+            if (candidate.Diagnostics!.Movement.ProjectedCrossingSeconds <= plan.Diagnostics!.Movement.ProjectedCrossingSeconds &&
+                !TechniqueVerification.LessOverlap(candidate, plan, slide.Time - PlayerMotion.FocusWindow,
+                    slide.EndTime + PlayerMotion.FocusWindow)) plan = candidate;
+        }
+        return plan;
+    }
+
     // 弧星的尾端正好指向重复扫的起键。星头打完可换手，让靠近第一串的手起扫，划星手接第二串。
     internal static HandPlan RelaySweeps(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {

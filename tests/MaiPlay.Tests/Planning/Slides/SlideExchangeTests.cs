@@ -8,8 +8,43 @@ public sealed class SlideExchangeTests
     private readonly HumanMotionModel _model = new();
 
     [Theory]
+    [InlineData(264, 1.003, "1$-5[8:1],7,1,7,1$-4[8:1],8,1,8,1$-3[8:1],5,1,5", HandSide.Right)]
+    [InlineData(252, 1.001, "8$-4[8:1],2,8,2,8$-5[8:1],1,8,1,8$-6[8:1],4,8,4", HandSide.Left)]
+    public void RepeatedStraightSlidesKeepTheHeadAndRestrikeTogether(int bpm, double start, string keys, HandSide hand)
+    {
+        var chart = SimaiParser.ParseChart($"({bpm}){{8}}{keys},E", first: start);
+        var plan = HumanPlanner.Plan(chart);
+        PlanAssert.Solved(plan);
+        var taps = plan.Strokes.Where(s => s.Channel == InputChannel.Button)
+            .OrderBy(s => chart.Notes[s.NoteId].Time).ToArray();
+        var slides = plan.Strokes.Where(s => s.Technique == HandTechnique.Slide).ToArray();
+        Assert.Equal(12, taps.Length);
+        Assert.Equal(3, slides.Length);
+        foreach (var (group, slide) in taps.Chunk(4).Zip(slides))
+        {
+            Assert.Equal(hand, group[0].Hand);
+            Assert.Equal(hand, group[2].Hand);
+            Assert.Equal(hand, slide.Hand);
+            Assert.NotEqual(hand, group[1].Hand);
+            Assert.Equal(group[1].Hand, group[3].Hand);
+            Assert.True(group[0].End < group[2].Start && group[2].End < slide.Start);
+            Assert.Empty(plan.Replay.PoseAt(hand, group[2].End)!.Contacts);
+        }
+    }
+
+    [Theory]
+    [InlineData("1$-5[8:1],7,1,7,1$-4[8:1],8,1,6")]
+    [InlineData("1$-5[8:1],7,1,7,,,1$-4[8:1],8,1,8")]
+    public void DifferentAccompanimentOrPauseDoesNotLinkTheGroups(string keys)
+    {
+        var chart = SimaiParser.ParseChart($"(260){{8}}{keys},E", first: 1.003);
+        var plan = HumanPlanner.Plan(chart);
+        Assert.Same(plan, SlideExchange.KeepRepeatedStarts(plan, _model, default));
+    }
+
+    [Theory]
     [InlineData("(120){#0.022}4x$>5[0.68##7],{#8.4}5x$<4[0.68##7],4,E", true)]
-    [InlineData("(120)5<4[0.5##1]/4>5[0.5##1],E", false)]
+    [InlineData("(120)5<4[0.5##0.48]/4>5[0.5##0.48],E", false)]
     public void PlannerRequiresTimeForALiftAndReturn(string source, bool exchange)
     {
         var plan = HumanPlanner.Plan(SimaiParser.ParseChart(source, first: 1));
