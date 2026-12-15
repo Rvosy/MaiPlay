@@ -1,6 +1,6 @@
 # 第三方许可证文本
 
-这些文件保留依赖的原始许可证和通知。MaiPlay 0.2.0 的 GPL-3.0 许可见根目录 `LICENSE`；本目录的 MajdataPlay 原许可证及归属须一并保留。来源对照 `src/MaiPlay/obj/project.assets.json` 的实际 NuGet 解析版本；收集日期为 2026-10-07。
+这些文件保留依赖的原始许可证和通知。MaiPlay 的 GPL-3.0 许可见根目录 `LICENSE`；本目录的 MajdataPlay 原许可证及归属须一并保留。来源对照 `src/MaiPlay/obj/project.assets.json` 的实际 NuGet 解析版本；收集日期为 2026-10-07。
 
 | 组件与版本 | 本目录文件 | 来源 |
 | --- | --- | --- |
@@ -16,7 +16,7 @@
 | Avalonia.Angle.Windows.Natives 2.1.25547.20250602 | `ANGLE-LICENSE.txt` | 本地 NuGet 同版本 `LICENSE` 原文；ANGLE 源码提交为 `cb8b4e1307a9d8f5ff56b8c5973bea4158ffead8` |
 | ANGLE 内使用的 xxHash | `ANGLE-xxHash-LICENSE.txt` | [上述 ANGLE 提交内的许可证](https://github.com/AvaloniaUI/angle/blob/cb8b4e1307a9d8f5ff56b8c5973bea4158ffead8/src/common/third_party/xxhash/LICENSE) |
 | ANGLE 的 ASTC Encoder、RapidJSON、Abseil、zlib 源码依赖 | `ANGLE-ASTC-Encoder-LICENSE.txt`、`ANGLE-RapidJSON-LICENSE.txt`、`ANGLE-Abseil-LICENSE.txt`、`ANGLE-zlib-LICENSE.txt` | 按上述 ANGLE 提交的 [DEPS](https://github.com/AvaloniaUI/angle/blob/cb8b4e1307a9d8f5ff56b8c5973bea4158ffead8/DEPS) 固定版本，原文来源见下文 |
-| .NET Runtime 10.0.5 | `DotNet-Runtime-LICENSE.txt`、`DotNet-Runtime-THIRD-PARTY-NOTICES.txt` | 本地 `microsoft.netcore.app.runtime.win-x64/10.0.5` 包内原文；正文与官方 [LICENSE.TXT](https://github.com/dotnet/runtime/blob/v10.0.5/LICENSE.TXT)、[THIRD-PARTY-NOTICES.TXT](https://github.com/dotnet/runtime/blob/v10.0.5/THIRD-PARTY-NOTICES.TXT) 一致，保留包内 Windows 换行 |
+| .NET Runtime 10.0.x | `DotNet-Runtime-LICENSE.txt`、`DotNet-Runtime-THIRD-PARTY-NOTICES.txt` | 源码保存 `microsoft.netcore.app.runtime.win-x64/10.0.5` 包内原文；正文与官方 [LICENSE.TXT](https://github.com/dotnet/runtime/blob/v10.0.5/LICENSE.TXT)、[THIRD-PARTY-NOTICES.TXT](https://github.com/dotnet/runtime/blob/v10.0.5/THIRD-PARTY-NOTICES.TXT) 一致。Actions 打包时使用当次运行时包中的原文，实际版本见 app/MaiPlay.runtimeconfig.json |
 
 ANGLE 的附加依赖原文来自：
 
@@ -27,4 +27,4 @@ ANGLE 的附加依赖原文来自：
 
 SkiaSharp 与 HarfBuzzSharp 的完整原生依赖通知在当前包中相同，仍分别保留来源；已核对 Win32、Linux、macOS、WebAssembly 包内通知的 SHA-256 均为 `21504C46C4C58AA64C1055BD2DCBC5F9A136B4B8C412ED3CC6740E22C5B127F5`。这些长通知包含各自携带的第三方组件许可，不能只保留顶层 MIT 文本。
 
-本目录应随发布包一起保留；自包含发布还应保留运行时发布产物自带的许可证/通知。升级依赖或运行时后，应重新核对版本与文本。Avalonia.BuildServices 和测试依赖只参与构建/测试，没有作为应用运行组件列入此清单。参考验收用的歌曲、皮肤、上游 SFX 不属于发布资产。
+本目录应随发布包一起保留；自包含发布还应保留运行时发布产物自带的许可证/通知。升级依赖或运行时后，应重新核对版本与文本。Avalonia.BuildServices 和测试依赖只参与构建/测试，没有作为应用运行组件列入此清单。用于验收的外部曲库和额外皮肤包不随程序发布。默认资源见 THIRD-PARTY-NOTICES.md。

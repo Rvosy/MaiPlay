@@ -1,0 +1,89 @@
+name: Windows 便携包
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 运行测试
+        run: dotnet test tests/MaiPlay.Tests -c Release
+
+      - name: 构建 Windows x64 自包含应用
+        run: |
+          $project = 'src/MaiPlay/MaiPlay.csproj'
+          $version = ([xml](Get-Content $project -Raw)).Project.PropertyGroup.Version
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -notmatch '^v(\d+\.\d+\.\d+)$') {
+              throw "无效的版本标签 $env:GITHUB_REF_NAME"
+            }
+            $version = $Matches[1]
+          }
+          dotnet publish $project -p:PublishProfile=Portable "-p:Version=$version"
+
+      - name: 检查文件并打包
+        run: |
+          $root = Resolve-Path artifacts/MaiPlay-latest
+          $config = Get-Content "$root/app/MaiPlay.runtimeconfig.json" -Raw | ConvertFrom-Json
+          $runtime = $config.runtimeOptions.includedFrameworks | Where-Object name -eq 'Microsoft.NETCore.App'
+          $nuget = $env:NUGET_PACKAGES ?? "$HOME/.nuget/packages"
+          $pack = "$nuget/microsoft.netcore.app.runtime.win-x64/$($runtime.version)"
+          Copy-Item "$pack/LICENSE.TXT" "$root/licenses/DotNet-Runtime-LICENSE.txt"
+          Copy-Item "$pack/THIRD-PARTY-NOTICES.TXT" "$root/licenses/DotNet-Runtime-THIRD-PARTY-NOTICES.txt"
+          $required = @(
+            'MaiPlay.exe', 'app/MaiPlay.dll', 'app/coreclr.dll', 'app/av_libglesv2.dll',
+            'app/Assets/Light2-星鹿/TapSkins/tap.png', 'app/Assets/Models/Cabinet.glb',
+            'app/Assets/SFX/tap_perfect.wav', 'app/Assets/Laugh.ogg',
+            'app/samples/HandReplay/maidata.txt', 'app/samples/HandReplay/track.wav',
+            'licenses/LICENSE', 'licenses/THIRD-PARTY-NOTICES.md'
+          )
+          foreach ($file in $required) {
+            if (!(Test-Path "$root/$file" -PathType Leaf)) { throw "缺少发布文件 $file" }
+          }
+          [IO.Compression.ZipFile]::CreateFromDirectory($root.Path, "$PWD/MaiPlay-win-x64.zip")
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: MaiPlay-win-x64.zip
+          archive: false
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: MaiPlay-win-x64.zip
+          skip-decompress: true
+      - name: 发布 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<EOF
+          下载 **MaiPlay-win-x64.zip**，完整解压后双击 **MaiPlay.exe**。支持 Windows x64，无需另装 .NET。
+
+          第一次打开就有示例谱面。点「计算手顺」，算好后按空格播放。也可以拖入自己的歌曲文件夹或单曲 ZIP，试试慢放、双视角和镜像。
+
+          [上手指南]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/guide/player.md) · [在 B 站看《系ぎて》白谱演示](https://www.bilibili.com/video/BV1t8UAzFEmJ/)
+
+          下方 Source code 是对应版本的源码。
+          EOF
+          gh release create "$GITHUB_REF_NAME" MaiPlay-win-x64.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "MaiPlay $GITHUB_REF_NAME" --notes-file notes.md
