@@ -111,4 +111,34 @@ public sealed class HandDetourTests
         Assert.Contains(times, t => PlayerMotion.Overlap(before.At(t)));
         Assert.DoesNotContain(times, t => PlayerMotion.Overlap(after.At(t)));
     }
+
+    [Theory]
+    [InlineData(HandSide.Right, .16)]
+    [InlineData(HandSide.Left, .2)]
+    public void FreeHandAvoidsStationaryPalmWithoutMovingEitherContact(HandSide moving, double gap)
+    {
+        ChartPoint Position(int key) => SlidePath.ButtonPosition(moving == HandSide.Right ? key : 9 - key);
+        var other = moving == HandSide.Right ? HandSide.Left : HandSide.Right;
+        HandContact palm = new("palm", InputChannel.Touch, default, ContactTrajectoryCompiler.PalmRadius);
+        HandTrack[] tracks =
+        [
+            new(moving, [new(.975, Position(1), [palm]), new(1, Position(1), []),
+                new(1 + gap, Position(4), [palm]), new(1.05 + gap, Position(4), [])]),
+            new(other, [new(.96, Position(3), [palm]), new(1.36, Position(3), [])])
+        ];
+        var model = new HumanMotionModel();
+        var original = new HandPlan(new Chart("", "", "", 5, "", [], 1.4), tracks, new HandReplay(tracks), [], [], 0, 0, [])
+        {
+            Diagnostics = new(model.Analyze(tracks), 0, [], new Dictionary<string, int>())
+        };
+        var plan = HandPreparation.ClearReturns(original, model, default);
+        Assert.Equal(original.Replay.Events, new HandReplay(plan.Tracks).Events);
+        Assert.True(plan.Diagnostics!.Movement.SatisfiesMotionConstraints);
+        var times = Enumerable.Range(0, (int)Math.Ceiling(gap * PlaybackSession.LogicHz))
+            .Select(i => 1 + i * PlaybackSession.LogicStep).ToArray();
+        var before = new PlayerMotion(original.Replay);
+        var after = new PlayerMotion(plan.Replay);
+        Assert.Contains(times, t => PlayerMotion.Overlap(before.At(t)));
+        Assert.DoesNotContain(times, t => PlayerMotion.Overlap(after.At(t)));
+    }
 }

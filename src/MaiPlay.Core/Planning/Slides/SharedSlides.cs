@@ -5,6 +5,77 @@ namespace MaiPlay.Core;
 /// <summary>并行折线与重合圆弧可共享手势。按各自的判定队列核验中段进度和收尾。</summary>
 internal static class SharedSlides
 {
+    // 多对反向整圈从相邻键依次展开。两手守住各自的半圈，下划、回带、再下划，按队列共同收尾。
+    internal static HandPlan RecoverCircles(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        if (!plan.Errors.Any(e => e.Note.Kind == NoteKind.Slide)) return plan;
+        var circles = plan.Chart.Notes.Where(n => n.SlidePath?.Segments is [{ Shape: "<" or ">" } arc] &&
+            arc.Start == arc.End).OrderBy(n => n.SlideStartTime).ToArray();
+        foreach (var group in circles.GroupBy(n => Math.Round(n.Duration, 7)))
+        {
+            var rows = group.GroupBy(n => Math.Round(n.SlideStartTime, 7)).Select(g => g.ToArray()).ToArray();
+            for (var i = 0; i + 3 < rows.Length; i++)
+            {
+                var run = rows[i..(i + 4)];
+                if (run.Any(r => r.Length != 2 || r[0].SlidePath!.Segments[0].Shape == r[1].SlidePath!.Segments[0].Shape))
+                    continue;
+                var pair = run[0];
+                var direction = PatternAnalyzer.ButtonStep(pair[1].StartPosition, pair[0].StartPosition);
+                if (Math.Abs(direction) != 1) continue;
+                var span = pair[0].Duration;
+                var start = pair[0].SlideStartTime;
+                var beat = span / 8;
+                if (run.Where((r, j) => Math.Abs(r[0].SlideStartTime - start - beat * j) > PlaybackSession.LogicStep ||
+                    !r.Any(n => (n.StartPosition - pair[0].StartPosition - direction * j) % 8 == 0) ||
+                    !r.Any(n => (n.StartPosition - pair[1].StartPosition + direction * j) % 8 == 0)).Any()) continue;
+                var ids = run.SelectMany(r => r).Select(n => n.Id).ToHashSet();
+                if (!plan.Errors.Any(e => ids.Contains(e.Note.Id)) || !TechniqueVerification.SelfContained(plan, ids) ||
+                    plan.Diagnostics!.SlideConnections.Any(c => ids.Contains(c.PreviousId) || ids.Contains(c.NextId))) continue;
+                token.ThrowIfCancellationRequested();
+                var exit = plan.Errors.Select(e => e.Note).Where(n => n.Kind == NoteKind.Tap &&
+                    n.Time + 1e-7 >= run[^1][0].EndTime && n.Time - run[^1][0].EndTime <= model.PreferredStrikeIntervalSeconds &&
+                    pair.Any(c => c.StartPosition == n.StartPosition) && plan.Gaps.Any(g => g.NoteId == n.Id)).ToArray();
+                var radius = SlidePath.TouchPosition("A1").DistanceTo(default);
+                var left = SlidePath.ButtonPosition(pair[0].StartPosition).X < 0 ? pair[0] : pair[1];
+                var strokes = new List<PlannedStroke>();
+                var tracks = TechniqueVerification.Join(plan, ids, hand =>
+                {
+                    var n = hand == HandSide.Left ? left : pair.First(t => t != left);
+                    var step = n == pair[0] ? direction : -direction;
+                    var points = new List<ContactPoint>();
+                    var time = start;
+                    void Sweep(int from, int to, double end)
+                    {
+                        var count = (int)Math.Ceiling((end - time) * PlaybackSession.LogicHz);
+                        for (var k = points.Count == 0 ? 0 : 1; k <= count; k++)
+                        {
+                            var u = (double)k / count;
+                            var key = n.StartPosition + step * (from + (to - from) * PlayerMotion.Ease(u, .25));
+                            points.Add(new(time + (end - time) * u, SlidePath.Polar((key - 2.5) * Math.PI / 4, radius)));
+                        }
+                        time = end;
+                    }
+                    // 一扇区一拍。半圈前半拍折返，在首对的尾区停留一拍，再赶到末对的尾区。
+                    Sweep(0, 3, start + (span - beat) / 2);
+                    Sweep(3, 0, pair[0].EndTime - beat / 2);
+                    Sweep(0, 0, pair[0].EndTime + beat / 2);
+                    Sweep(0, 3, run[^1][0].EndTime - beat / 2);
+                    strokes.Add(new(n.Id, hand, start, time, InputChannel.Touch, HandTechnique.Slide) { Method = "shared-circle" });
+                    var frames = ContactFrames(points.ToArray(), InputChannel.Touch, 0);
+                    var tap = exit.FirstOrDefault(t => t.StartPosition == n.StartPosition);
+                    if (tap == null) return frames;
+                    var p = SlidePath.ButtonPosition(tap.StartPosition, CabinetGeometry.ButtonRadius);
+                    strokes.Add(new(tap.Id, hand, tap.Time, tap.Time + Pulse, InputChannel.Button));
+                    return [.. frames, new(tap.Time, p, Fingers(p, InputChannel.Button)), new(tap.Time + Pulse, p, [])];
+                }, model);
+                if (tracks == null) continue;
+                var covered = run.Skip(1).SelectMany(r => r).Select(n => new CoveredDemand(n.Id, [pair[0].Id, pair[1].Id])).ToArray();
+                plan = TechniqueVerification.Replace(plan, tracks, strokes, model, token, replaced: ids, covered: covered) ?? plan;
+            }
+        }
+        return plan;
+    }
+
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
         var paths = plan.Chart.Notes.Where(n => n.SlidePath is { IsWifi: false }).ToArray();

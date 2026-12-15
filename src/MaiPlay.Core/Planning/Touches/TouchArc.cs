@@ -58,6 +58,63 @@ internal static class TouchArc
         _ => SlidePath.TouchPosition("A1").DistanceTo(default)
     };
 
+    // 两串外圈 Touch 隔半个盘面同向推进。允许同一对触区相差一个采样，按较晚一侧同步走弧。
+    internal static HandPlan RecoverPairs(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        if (!plan.Errors.Any(e => e.Note.Kind == NoteKind.Touch)) return plan;
+        var demands = GameplayDemandCompiler.Compile(plan.Chart, token);
+        bool Pair(int i) => i + 1 < demands.Count &&
+            demands[i + 1].Start - demands[i].Start <= PlaybackSession.LogicStep &&
+            demands[i].Note.Kind == NoteKind.Touch && demands[i + 1].Note.Kind == NoteKind.Touch &&
+            demands[i].Target[0] is 'A' or 'D' && demands[i + 1].Target[0] == demands[i].Target[0] &&
+            Math.Abs(SectorStep(demands[i], demands[i + 1])) == 8;
+        for (var i = 0; i < demands.Count; i++)
+        {
+            if (!Pair(i)) continue;
+            var left = new List<GameplayDemand>();
+            var right = new List<GameplayDemand>();
+            var direction = 0;
+            for (var j = i; Pair(j); j += 2)
+            {
+                var a = demands[j];
+                var b = demands[j + 1];
+                if (j == i ? TouchCentre(a.Target).X > 0 : Math.Abs(SectorStep(left[^1], a)) > 1) (a, b) = (b, a);
+                if (j > i)
+                {
+                    var step = SectorStep(left[^1], a);
+                    if (Math.Abs(step) != 1 || direction != 0 && step != direction ||
+                        a.Start - left[^1].Start > HumanMotionModel.FastSweepIntervalSeconds) break;
+                    direction = step;
+                }
+                left.Add(a);
+                right.Add(b);
+            }
+            if (left.Count < 3) continue;
+            i += 2 * left.Count - 1;
+            var ids = left.Concat(right).Select(n => n.Id).ToHashSet();
+            if (!plan.Errors.Any(e => ids.Contains(e.Note.Id)) || !TechniqueVerification.SelfContained(plan, ids)) continue;
+            var start = Math.Max(left[0].Start, right[0].Start);
+            var interval = Radius(left[0]) * Math.PI / 8 * model.Geometry.JudgementRadiusMillimeters / model.PreparationSpeed;
+            foreach (var delay in new[] { Pulse, 2 * Pulse, 0 })
+            {
+                var strokes = new List<PlannedStroke>();
+                var tracks = TechniqueVerification.Join(plan, ids, hand =>
+                {
+                    var line = hand == HandSide.Left ? left : right;
+                    var timed = line.Select((n, k) => n with { Start = start + delay + interval * k }).ToArray();
+                    var arc = Trace(hand, timed, "paired-touch-arc");
+                    strokes.AddRange(arc.Strokes);
+                    return arc.Frames;
+                }, model);
+                if (tracks == null || TechniqueVerification.Replace(plan, tracks, strokes, model, token) is not { } result)
+                    continue;
+                plan = result;
+                break;
+            }
+        }
+        return plan;
+    }
+
     internal static HandPlan Improve(HandPlan plan, HumanMotionModel model, CancellationToken token)
     {
         if (plan.Chart.Notes.Count(n => n.Kind == NoteKind.Touch) < 3) return plan;

@@ -42,6 +42,68 @@ internal static class LoopSlides
         return plan;
     }
 
+    // 同向对径回环在圆心附近相遇两次。沿两个环心的连线分侧，掌缘经过中间的判定区。
+    internal static HandPlan SeparateLoops(HandPlan plan, HumanMotionModel model, CancellationToken token)
+    {
+        var groups = plan.Chart.Notes.Where(n => n.SlidePath?.Segments is [{ Shape: "pp" or "qq" }])
+            .GroupBy(n => Math.Round(n.EndTime, 7));
+        foreach (var group in groups)
+        {
+            if (group.ToArray() is not [var a, var b] ||
+                a.SlidePath!.Segments[0].Shape != b.SlidePath!.Segments[0].Shape ||
+                Math.Abs(a.StartPosition - b.StartPosition) != 4 || Math.Abs(a.EndPosition - b.EndPosition) != 4 ||
+                plan.Diagnostics!.SlideConnections.Any(c => group.Any(n => n.Id == c.PreviousId || n.Id == c.NextId))) continue;
+            token.ThrowIfCancellationRequested();
+            var failed = plan.Errors.Any(e => group.Contains(e.Note));
+            plan = ParallelLoops(plan, a, b, failed, model, token) ?? plan;
+        }
+        return plan;
+    }
+
+    private static HandPlan? ParallelLoops(HandPlan plan, ChartNote a, ChartNote b, bool failed,
+        HumanMotionModel model, CancellationToken token)
+    {
+        var ids = new HashSet<int> { a.Id, b.Id };
+        if (!TechniqueVerification.SelfContained(plan, ids)) return null;
+        var old = plan.Strokes.Where(s => ids.Contains(s.NoteId)).ToArray();
+        if (old.Length > 2) return null;
+        var start = Math.Max(a.SlideStartTime, b.SlideStartTime);
+        var end = Math.Min(a.EndTime, b.EndTime);
+        if (end - start <= PlaybackSession.LogicStep) return null;
+        var from = Math.Min(start, old.Select(s => s.Start).DefaultIfEmpty(start).Min()) - PlayerMotion.FocusWindow;
+        var until = end + PlayerMotion.FocusWindow;
+        var count = (int)Math.Ceiling((end - start) * PlaybackSession.LogicHz);
+        if (!failed)
+        {
+            var motion = PlayerMotion.ForReplay(plan.Replay);
+            if (!Enumerable.Range((int)Math.Ceiling(start * PlaybackSession.LogicHz), count)
+                .Any(i => PlayerMotion.Overlap(motion.At(i * PlaybackSession.LogicStep)))) return null;
+        }
+        var gap = Math.Max(model.HandBodyRadiusMillimeters / model.Geometry.JudgementRadiusMillimeters,
+            (SlidePath.TouchPosition("B1").DistanceTo(default) + PalmRadius) / 2);
+        if (SlidePath.ButtonPosition(a.StartPosition).X > 0) (a, b) = (b, a);
+        var strokes = new List<PlannedStroke>();
+        var tracks = TechniqueVerification.Join(plan, ids, hand =>
+        {
+            var note = hand == HandSide.Left ? a : b;
+            var path = note.SlidePath!;
+            var mid = path.PointAtDistance(.5);
+            var axis = SlidePath.Polar(Math.Atan2(mid.Y, mid.X), 1);
+            var points = new ContactPoint[count + 1];
+            for (var i = 0; i <= count; i++)
+            {
+                var p = path.PointAtDistance((double)i / count);
+                var shift = Math.Max(0, gap - p.X * axis.X - p.Y * axis.Y);
+                points[i] = new(start + (end - start) * i / count, new(p.X + shift * axis.X, p.Y + shift * axis.Y));
+            }
+            strokes.Add(new(note.Id, hand, start, end, InputChannel.Touch, HandTechnique.Slide) { Method = "parallel-loops" });
+            return ContactFrames(points, InputChannel.Touch, 0);
+        }, model);
+        if (tracks == null || TechniqueVerification.Replace(plan, tracks, strokes, model, token) is not { } proposal)
+            return null;
+        return failed || TechniqueVerification.LessOverlap(plan, proposal, from, until) ? proposal : null;
+    }
+
     // 对径起滑、同尾的 pp/qq。两手清入口，一手先离开，让另一掌画完共用环，最后分侧收拢。
     private static HandPlan? CommonLoop(HandPlan plan, ChartNote a, ChartNote b, HumanMotionModel model,
         CancellationToken token)

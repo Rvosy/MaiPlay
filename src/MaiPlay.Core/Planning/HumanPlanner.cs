@@ -51,11 +51,22 @@ public static partial class HumanPlanner
         plan = MoveSweepsToRim(plan, options.MotionModel, cancellationToken);
         plan = SweepStarArcs(plan, options.MotionModel, cancellationToken);
         plan = SlowSlide.PrepareCircles(plan, options.MotionModel, cancellationToken);
+        if (!plan.IsSolved)
+        {
+            plan = ImproveConvergingSweep(plan, options.MotionModel, cancellationToken, recoverShared: true);
+            plan = RecoverSweeps(plan, options.MotionModel, cancellationToken);
+            plan = TouchArc.RecoverPairs(plan, options.MotionModel, cancellationToken);
+            plan = SlideRepetition.Improve(plan, options.MotionModel, cancellationToken);
+            plan = SharedSlides.RecoverCircles(plan, options.MotionModel, cancellationToken);
+        }
+        plan = LoopSlides.SeparateLoops(plan, options.MotionModel, cancellationToken);
+        plan = UnwindPairedSweeps(plan, options.MotionModel, cancellationToken);
         plan = HandPreparation.Improve(plan, options.MotionModel, cancellationToken);
         plan = SlideFinish.AdvanceSlides(plan, options.MotionModel, cancellationToken);
         plan = SymmetricSlides.Improve(plan, options.MotionModel, cancellationToken);
         plan = SlideFinish.AdvanceSlides(plan, options.MotionModel, cancellationToken, catchUp: true);
-        return SlideFinish.CentreScreenSweeps(plan, options.MotionModel, cancellationToken);
+        plan = SlideFinish.CentreScreenSweeps(plan, options.MotionModel, cancellationToken);
+        return HandPreparation.ClearReturns(plan, options.MotionModel, cancellationToken);
     }
 
     private static HandPlan PlanRoute(Chart chart, HumanPlannerOptions options, CancellationToken cancellationToken, bool quick)

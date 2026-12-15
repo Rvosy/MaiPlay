@@ -1,7 +1,7 @@
 namespace MaiPlay.Core;
 
 /// <summary>分手和接触确定后，利用离屏的余量回正或提前移到下一拍上方。</summary>
-internal static class HandPreparation
+internal static partial class HandPreparation
 {
     private sealed record Change(HandSide Hand, int Release, int Next, double Start, double End, HandFrame[] Air, bool Detour = false);
 
@@ -31,7 +31,7 @@ internal static class HandPreparation
         while (changes.Count > 0)
         {
             token.ThrowIfCancellationRequested();
-            var tracks = plan.Tracks.Select(Apply).ToArray();
+            var tracks = plan.Tracks.Select(t => Apply(t, changes)).ToArray();
             if (tracks.Sum(t => (t.Frames[^1].Time - t.Frames[0].Time) * PlaybackSession.LogicHz +
                 t.Frames.Count + 1) > HandReplay.MaximumSamples) return plan;
             var replay = new HandReplay(tracks);
@@ -63,20 +63,6 @@ internal static class HandPreparation
             return plan with { Tracks = tracks, Replay = replay, Diagnostics = plan.Diagnostics! with { Movement = movement } };
         }
         return plan;
-
-        HandTrack Apply(HandTrack track)
-        {
-            var frames = new List<HandFrame>();
-            var index = 0;
-            foreach (var c in changes.Where(c => c.Hand == track.Hand))
-            {
-                while (index <= c.Release) frames.Add(track.Frames[index++]);
-                frames.AddRange(c.Air);
-                index = c.Next;
-            }
-            frames.AddRange(track.Frames.Skip(index));
-            return new(track.Hand, frames);
-        }
     }
 
     private static bool HitsSlide(PlayerMotion motion, HandSide hand, double start, double end)
