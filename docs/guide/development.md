@@ -62,6 +62,7 @@ dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --regress artif
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/high.json .reference/charts/game-extracted artifacts/regression/high
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/slide-pairs.json .reference/charts/game-extracted artifacts/regression/slide-pairs
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/pose-study.json .reference/charts/game-extracted artifacts/regression/pose-study
+dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/mixed-rhythm.json .reference/charts/game-extracted artifacts/regression/mixed-rhythm
 dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline tests/HandRegression/holdout.json .reference/charts/game-extracted artifacts/regression/holdout
 ```
 
@@ -71,6 +72,7 @@ dotnet run --project tests/MaiPlay.GameplayHarness -c Release -- --baseline test
 | [high.json](../../tests/HandRegression/high.json) | 每次改手顺 | [高难实谱研究](../../reports/technique-study/alternation.md)的 110 张谱和《殿ッ！？ご乱心！？》Master，共 111 张。另检查逐音交互、连续三角、四键如龙扫和对拍。 |
 | [slide-pairs.json](../../tests/HandRegression/slide-pairs.json) | 修改双星预处理或分页时 | 4 张实谱，包含反向整圈、错开起点和多组连发。用 `--regress artifacts/regression/slide-pairs` 对照。复看《天火明命》Master 29.03 秒和 113.61 秒两组相连双星，检查两手同拍起滑、分侧接尾和下一拍双押。另查高难组《VERTeX》的 B 区和《怒槌》的互换起尾长弧。 |
 | [pose-study.json](../../tests/HandRegression/pose-study.json) | 每次改手顺 | 4 张从留出集移入的姿势样本，包含《Ragnarok》Master 78.26 秒错拍起滑的双回环。用 `--regress artifacts/regression/pose-study` 对照。 |
+| [mixed-rhythm.json](../../tests/HandRegression/mixed-rhythm.json) | 每次改手顺 | 《Dazzle hop》Master。用 `--regress artifacts/regression/mixed-rhythm` 核对 31 秒和 103 秒起的[外键与 Touch 协调段](../../reports/technique-study/mixed-rhythm.md)，复看上方换手、同键回弹和下方借手。 |
 | [holdout.json](../../tests/HandRegression/holdout.json) | 阶段验收、发布前 | 12 首独立选曲，覆盖 Basic 至 Master，与高难组和姿势样本无同曲。用 `--regress artifacts/regression/holdout` 单独报告。 |
 
 复看《Alea jacta est!》Re:Master 90.74 秒的双回环和 114.81 秒起的交互。右手从 1 接 8，再按住 7，左手从 5 接 4，再按住 3。松手后原位起扫，检查双手在半圈处打开，并能在收尾后接回 7 的纵连。对照[整曲验收记录](../../reports/technique-study/paired-rotation.md)。

@@ -99,6 +99,9 @@ public static partial class HumanPlanner
                 contact[i] = contactFrames[i] with { Time = contactFrames[i].Time + shift };
             prepared.ShiftedContacts.Add((contactFrames, shift), contact);
         }
+        // 夹音的时移是分手的一部分，不能在 AlignTaps 里当作独立点按移回原拍。
+        if (step.Beat.MixedInterval > 0 && technique == "free" && demand.Note.Kind == NoteKind.Touch)
+            technique = "mixed-rhythm";
         var action = new Action(demand.Id, demand.Note, hand, channel, contact, from, departure,
             continues ? before!.DemandId : null,
             start, end, inChain ? continuesSlide ? "one-stroke-continue" : predecessor is not null && predecessor.Hand != hand
@@ -155,6 +158,25 @@ public static partial class HumanPlanner
         // 整掌时移会同时带偏多个触区，按偏离的击打时长计价，仍保留错峰落掌的候选。
         var timingCost = motion.Technique is "cluster-hold" or "cluster-touch"
             ? Math.Abs(shift) / Pulse : Math.Abs(shift) * 3;
+        if (step.Beat.MixedInterval > 0)
+        {
+            // 以掌宽计跨过中线的距离。上方跨身容易横挡另一臂，下方仍可借手接远跳。
+            var reach = Math.Max(0, hand == HandSide.Left ? first.X : -first.X);
+            var widths = reach * model.Geometry.JudgementRadiusMillimeters / (2 * model.HandBodyRadiusMillimeters);
+            repeatCost += HumanMotionModel.CrossingClearanceCost * widths * (1 - first.Y / CabinetGeometry.ButtonFaceRadius);
+            // 按真实释放到落手的余量比较进屏和出屏，不给换面另设硬上限。
+            if (before != null && before.Channel != channel)
+            {
+                var travel = channel == InputChannel.Touch ? model.ButtonTransferTime(from, first)
+                    : model.ButtonTransferTime(first, from);
+                repeatCost += Math.Pow(travel / (start - before.End), 2);
+            }
+            if (channel == InputChannel.Touch)
+            {
+                // 优先原拍。偏过半拍后，允许靠向邻拍与另一手对齐。
+                timingCost = Math.Min(1, 2 * Math.Abs(shift) / step.Beat.MixedInterval);
+            }
+        }
         var cost = clearanceCost + transition.Cost + motion.Cost + timingCost + crossingChange +
             repeatCost + seamCost + turnCost + (liftSweep ? .25 : 0);
         return new(hand == HandSide.Left ? action : state.Left, hand == HandSide.Right ? action : state.Right,

@@ -2,7 +2,7 @@ namespace MaiPlay.Core;
 
 /// <summary>先按名义拍点建立跨段关系。选择哪只手、是否接受引导仍由实际占用和移动决定。</summary>
 internal readonly record struct HandContinuity(bool TwoHandChord, double? PreviousPairedTime, ChartNote? Lead,
-    int? ReturnFrom = null, int? KeepKeyFrom = null)
+    int? ReturnFrom = null, int? KeepKeyFrom = null, double MixedInterval = 0)
 {
     public static Dictionary<int, HandContinuity> Compile(IReadOnlyList<GameplayDemand> demands,
         double cadence = HumanMotionModel.DefaultPreferredStrikeIntervalSeconds)
@@ -37,6 +37,8 @@ internal readonly record struct HandContinuity(bool TwoHandChord, double? Previo
             }
             lastPair = pair ? notes[0].Time : null;
         }
+
+        LinkMixedRhythms(beats, cadence, links);
 
         // 周围还有别的键时，留一手接下一列。孤立纵连照常比较双手交替，
         // 特别快的拍距也保留拆手偏好。按整列看前后，避免只保住头尾几拍。
@@ -82,5 +84,44 @@ internal readonly record struct HandContinuity(bool TwoHandChord, double? Previo
             links[n.Id] = new(false, null, launch.Note);
         }
         return links;
+    }
+
+    // 单手能逐拍回弹的等距单押中，至少两次从外键进内屏再回外键。
+    // 夹音前后各看两拍，把进出内屏时的外键衔接也交给搜索。双押、星头、长按和变拍会断开。
+    private static void LinkMixedRhythms(ChartNote[][] beats, double cadence, Dictionary<int, HandContinuity> links)
+    {
+        bool Single(int i) => beats[i] is [{ Kind: NoteKind.Tap, IsStar: false } or { Kind: NoteKind.Touch }];
+        double Gap(int i) => beats[i][0].Time - beats[i - 1][0].Time;
+        for (var i = 0; i + 1 < beats.Length; i++)
+        {
+            if (!Single(i) || !Single(i + 1)) continue;
+            var step = Gap(i + 1);
+            if (step < cadence - 1e-8 || step > 2 * cadence + 1e-8) continue;
+            var end = i + 2;
+            while (end < beats.Length && Single(end) && Math.Abs(Gap(end) - step) <= PlaybackSession.LogicStep) end++;
+            const int context = 2;
+            var previous = -1;
+            var last = -1;
+            for (var j = i + 1; j < end - 1; j++)
+            {
+                if (beats[j][0].Kind != NoteKind.Touch || beats[j - 1][0].Kind != NoteKind.Tap) continue;
+                var start = j;
+                while (j + 1 < end && beats[j + 1][0].Kind == NoteKind.Touch) j++;
+                if (j + 1 == end) break;
+                // 前后两组的外键衔接有重叠才连起来，长串点按两头的孤立 Touch 不互相影响。
+                if (previous >= 0 && start - context <= last + context)
+                {
+                    for (var k = Math.Max(i, previous - context); k <= Math.Min(end - 1, j + context); k++)
+                    {
+                        var id = beats[k][0].Id;
+                        links[id] = links.GetValueOrDefault(id) with { MixedInterval = step };
+                    }
+                }
+                previous = start;
+                last = j;
+            }
+            // 最后一拍也可能是新节奏的起拍。
+            i = end - 2;
+        }
     }
 }
